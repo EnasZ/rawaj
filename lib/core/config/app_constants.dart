@@ -1,0 +1,91 @@
+/// Application-wide constants, schema version, and RBAC permission keys for BizFlow.
+abstract final class AppConstants {
+  static const String appName = 'BizFlow';
+  static const String appVersion = '1.0.0';
+
+  /// Incremented to 11 in Sprint 13 (RAWAJ ERP Phase 2) for:
+  /// Customers, Credit & Partial Payment Sales, Customer Receipts & Ledger,
+  /// Employees & HR, Daily Attendance, Advances & Salary Payouts.
+  static const int schemaVersion = 11;
+
+  /// Default currency code for new companies (can be changed during setup).
+  static const String defaultCurrency = 'SAR';
+
+  /// Fixed-point scaling factor for quantities and unit costs (4 decimal places).
+  static const int quantityScaleFactor = 10000;
+  static const int quantityScale = 10000;
+
+  /// Responsive layout breakpoints (Windows Desktop vs Android Tablet vs Mobile).
+  static const double desktopBreakpoint = 1024.0;
+  static const double tabletBreakpoint = 680.0;
+}
+
+/// Canonical Initial Role Codes required across Sprints 2–13.
+abstract final class RoleCodes {
+  static const String owner = 'OWNER';
+  static const String manager = 'MANAGER';
+  static const String cashier = 'CASHIER';
+  static const String warehouseKeeper = 'WAREHOUSE_KEEPER';
+  static const String accountant = 'ACCOUNTANT';
+
+  static const List<String> systemRoleCodes = [
+    owner,
+    manager,
+    cashier,
+    warehouseKeeper,
+    accountant,
+  ];
+}
+
+/// Granular Permission Keys enforced in Domain & Data layers.
+abstract final class PermissionKeys {
+  static const String companyManage = 'company.manage';
+  static const String branchManage = 'branch.manage';
+  static const String warehouseManage = 'warehouse.manage';
+  static const String userManage = 'user.manage';
+  static const String roleManage = 'role.manage';
+  static const String catalogManage = 'catalog.manage';
+  static const String posOperate = 'pos.operate';
+  static const String posCancelOrReturn = 'pos.cancel_or_return';
+  static const String inventoryOperate = 'inventory.operate';
+  static const String inventoryAdjust = 'inventory.adjust';
+  static const String purchasesManage = 'purchases.manage';
+  static const String cashOperate = 'cash.operate';
+  static const String cashTreasuryManage = 'cash.treasury_manage';
+  static const String accountingViewReports = 'accounting.view_reports';
+  static const String auditView = 'audit.view';
+  static const String backupManage = 'backup.manage';
+  static const String syncManage = 'sync.manage';
+  static const String restaurantOperate = 'restaurant.operate';
+  static const String restaurantManageRecipes = 'restaurant.manage_recipes';
+  static const String customersManage = 'customers.manage';
+  static const String customersOperate = 'customers.operate';
+  static const String employeesManage = 'employees.manage';
+  static const String employeesPayroll = 'employees.payroll';
+
+  static const List<String> allPermissions = [
+    companyManage,
+    branchManage,
+    warehouseManage,
+    userManage,
+    roleManage,
+    catalogManage,
+    posOperate,
+    posCancelOrReturn,
+    inventoryOperate,
+    inventoryAdjust,
+    purchasesManage,
+    cashOperate,
+    cashTreasuryManage,
+    accountingViewReports,
+    auditView,
+    backupManage,
+    syncManage,
+    restaurantOperate,
+    restaurantManageRecipes,
+    customersManage,
+    customersOperate,
+    employeesManage,
+    employeesPayroll,
+  ];
+}

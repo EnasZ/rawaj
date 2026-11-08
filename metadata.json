@@ -1,0 +1,6 @@
+{
+  "name": "رَواج | RAWAJ — كل أعمالك في مكان واحد",
+  "description": "نظام رَواج (RAWAJ ERP) المتكامل لإدارة الأعمال والشركات والفروع والمخازن ونقاط البيع والمطاعم والكافيهات والحسابات والتقارير.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

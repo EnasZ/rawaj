@@ -1,0 +1,2333 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'package:bizflow/core/config/app_constants.dart';
+import 'package:bizflow/core/security/permission_guard.dart';
+import 'package:bizflow/core/utils/id_generator.dart';
+
+/// Core Drift Table Mixin enforcing Company isolation, soft-deletes,
+/// and offline synchronization metadata across all mutable business tables.
+mixin TenantSyncColumns on Table {
+  TextColumn get id => text().withLength(min: 36, max: 36)();
+  TextColumn get companyId => text().named('company_id')();
+  IntColumn get createdAt => integer().named('created_at')();
+  IntColumn get updatedAt => integer().named('updated_at')();
+  IntColumn get deletedAt => integer().named('deleted_at').nullable()();
+  IntColumn get syncVersion =>
+      integer().named('sync_version').withDefault(const Constant(1))();
+  TextColumn get syncStatus =>
+      text().named('sync_status').withDefault(const Constant('LOCAL_ONLY'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Self-contained Drift + SQLite3 Database Engine for BizFlow.
+/// Enforces WAL mode, foreign keys, composite cross-company relational constraints,
+/// and schema migrations (v1 -> v2 -> v3).
+class AppDatabase extends GeneratedDatabase {
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openDefault());
+
+  /// Opens an in-memory SQLite database for deterministic unit & repository tests.
+  factory AppDatabase.forTesting() {
+    return AppDatabase(
+      NativeDatabase.memory(
+        setup: (rawDb) {
+          rawDb.execute('PRAGMA foreign_keys = ON;');
+        },
+      ),
+    );
+  }
+
+  /// Opens a file-backed SQLite database at [filePath] with WAL & foreign keys enabled.
+  factory AppDatabase.openFileAt(String filePath) {
+    return AppDatabase(
+      NativeDatabase(
+        File(filePath),
+        setup: (rawDb) {
+          rawDb.execute('PRAGMA journal_mode = WAL;');
+          rawDb.execute('PRAGMA synchronous = NORMAL;');
+          rawDb.execute('PRAGMA foreign_keys = ON;');
+        },
+      ),
+    );
+  }
+
+  static QueryExecutor _openDefault() {
+    return LazyDatabase(() async {
+      final appDir = await getApplicationSupportDirectory();
+      final dbDir = Directory(p.join(appDir.path, 'BizFlow', 'databases'));
+      if (!await dbDir.exists()) {
+        await dbDir.create(recursive: true);
+      }
+      final file = File(p.join(dbDir.path, 'bizflow_foundation.sqlite'));
+      return NativeDatabase.createInBackground(
+        file,
+        setup: (rawDb) {
+          rawDb.execute('PRAGMA journal_mode = WAL;');
+          rawDb.execute('PRAGMA synchronous = NORMAL;');
+          rawDb.execute('PRAGMA foreign_keys = ON;');
+        },
+      );
+    });
+  }
+
+  @override
+  int get schemaVersion => AppConstants.schemaVersion;
+
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables => const [];
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (Migrator m) async {
+          await _createAllTables();
+        },
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await _migrateToV2();
+          }
+          if (from < 3) {
+            await _migrateToV3();
+          }
+          if (from < 4) {
+            await _migrateToV4();
+          }
+          if (from < 5) {
+            await _migrateToV5();
+          }
+          if (from < 6) {
+            await _migrateToV6();
+          }
+          if (from < 7) {
+            await _migrateToV7();
+          }
+          if (from < 8) {
+            await _migrateToV8();
+          }
+          if (from < 9) {
+            await _migrateToV9();
+          }
+          if (from < 10) {
+            await _migrateToV10();
+          }
+          if (from < 11) {
+            await _migrateToV11();
+          }
+        },
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON;');
+          await _createAllTables();
+        },
+      );
+
+  Future<void> _createAllTables() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS companies (
+        id TEXT PRIMARY KEY NOT NULL,
+        code TEXT NOT NULL UNIQUE,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        tax_number TEXT,
+        base_currency TEXT NOT NULL DEFAULT 'SAR',
+        allow_negative_stock INTEGER NOT NULL DEFAULT 1,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS branches (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        phone TEXT,
+        address TEXT,
+        invoice_prefix TEXT NOT NULL,
+        is_main_branch INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code),
+        UNIQUE(company_id, invoice_prefix)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS warehouses (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        is_default_pos_warehouse INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code),
+        UNIQUE(company_id, branch_id, id),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS roles (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT NOT NULL,
+        is_system_role INTEGER NOT NULL DEFAULT 1,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS role_permissions (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        role_id TEXT NOT NULL,
+        permission_key TEXT NOT NULL,
+        is_allowed INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        UNIQUE(role_id, permission_key),
+        FOREIGN KEY (company_id, role_id) REFERENCES roles(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        default_branch_id TEXT,
+        role_code TEXT NOT NULL DEFAULT 'OWNER',
+        username TEXT NOT NULL,
+        full_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, username),
+        FOREIGN KEY (company_id, role_code) REFERENCES roles(company_id, code) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS user_branch_assignments (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        user_id TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(company_id, user_id, branch_id),
+        FOREIGN KEY (company_id, user_id) REFERENCES users(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT,
+        actor_user_id TEXT NOT NULL,
+        action_key TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        details_json TEXT NOT NULL DEFAULT '{}',
+        created_at INTEGER NOT NULL
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_audit_company_date ON audit_logs(company_id, created_at DESC);',
+    );
+
+    // -------------------------------------------------------------------------
+    // SPRINT 3: PRODUCT CATALOG, CATEGORIES, UNITS, VARIANTS & BARCODES
+    // -------------------------------------------------------------------------
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        parent_id TEXT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS units_of_measure (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        allow_decimal_qty INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS products (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        category_id TEXT,
+        base_unit_id TEXT NOT NULL,
+        sku TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        description TEXT,
+        track_inventory INTEGER NOT NULL DEFAULT 1,
+        has_variants INTEGER NOT NULL DEFAULT 0,
+        track_expiry INTEGER NOT NULL DEFAULT 0,
+        tax_rate_bps INTEGER NOT NULL DEFAULT 1500,
+        is_tax_inclusive INTEGER NOT NULL DEFAULT 1,
+        reorder_level_scaled INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, sku),
+        FOREIGN KEY (company_id, base_unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS product_variants (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        product_id TEXT NOT NULL,
+        variant_code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        size_label TEXT,
+        color_label TEXT,
+        attributes_json TEXT NOT NULL DEFAULT '{}',
+        purchase_price_minor INTEGER NOT NULL DEFAULT 0,
+        sale_price_minor INTEGER NOT NULL DEFAULT 0,
+        min_sale_price_minor INTEGER NOT NULL DEFAULT 0,
+        wholesale_price_minor INTEGER NOT NULL DEFAULT 0,
+        reorder_level_scaled INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, product_id, variant_code),
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS product_barcodes (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        barcode TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        unit_purchase_price_minor INTEGER NOT NULL DEFAULT 0,
+        unit_sale_price_minor INTEGER NOT NULL DEFAULT 0,
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, barcode),
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stock_balances (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        quantity_on_hand_scaled INTEGER NOT NULL DEFAULT 0,
+        reserved_quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        weighted_avg_cost_scaled INTEGER NOT NULL DEFAULT 0,
+        last_movement_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, warehouse_id, variant_id),
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_company_search ON products(company_id, is_active, name_ar);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_product_barcodes_lookup ON product_barcodes(company_id, barcode);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_stock_balances_branch_wh ON stock_balances(company_id, branch_id, warehouse_id);',
+    );
+
+    // -------------------------------------------------------------------------
+    // SPRINT 4: INVENTORY MOVEMENTS, STOCKTAKING SESSIONS & STOCK TRANSFERS
+    // -------------------------------------------------------------------------
+    // Immutable ledger of all inventory movements. Protected by SQLite BEFORE DELETE
+    // and BEFORE UPDATE triggers so completed movements can never be deleted or altered.
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stock_movements (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        entered_quantity_scaled INTEGER NOT NULL,
+        quantity_delta_scaled INTEGER NOT NULL,
+        balance_before_scaled INTEGER NOT NULL,
+        balance_after_scaled INTEGER NOT NULL,
+        unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+        reference_type TEXT NOT NULL,
+        reference_id TEXT,
+        idempotency_key TEXT NOT NULL,
+        reason_note TEXT,
+        actor_user_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_warehouse_date ON stock_movements(company_id, warehouse_id, created_at DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_variant_date ON stock_movements(company_id, variant_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_stock_movements_delete
+      BEFORE DELETE ON stock_movements
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_MOVEMENT: Completed stock movements cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_stock_movements_update
+      BEFORE UPDATE ON stock_movements
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_MOVEMENT: Completed stock movements are immutable and cannot be modified.');
+      END;
+    ''');
+
+    // Stocktaking sessions (DRAFT -> COMPLETED / CANCELLED)
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stocktaking_sessions (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        session_number TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        notes TEXT,
+        created_by_user_id TEXT NOT NULL,
+        completed_by_user_id TEXT,
+        created_at INTEGER NOT NULL,
+        completed_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, session_number),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stocktaking_lines (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        session_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        expected_qty_scaled INTEGER NOT NULL,
+        counted_qty_scaled INTEGER NOT NULL,
+        discrepancy_qty_scaled INTEGER NOT NULL,
+        reason_note TEXT,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, session_id, variant_id),
+        FOREIGN KEY (company_id, session_id) REFERENCES stocktaking_sessions(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    // Inter-warehouse and Inter-branch Stock Transfers (DRAFT -> DISPATCHED -> RECEIVED | CANCELLED)
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stock_transfers (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        transfer_number TEXT NOT NULL,
+        source_branch_id TEXT NOT NULL,
+        source_warehouse_id TEXT NOT NULL,
+        destination_branch_id TEXT NOT NULL,
+        destination_warehouse_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        notes TEXT,
+        idempotency_key TEXT NOT NULL,
+        created_by_user_id TEXT NOT NULL,
+        dispatched_by_user_id TEXT,
+        received_by_user_id TEXT,
+        cancelled_by_user_id TEXT,
+        created_at INTEGER NOT NULL,
+        dispatched_at INTEGER,
+        received_at INTEGER,
+        cancelled_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, transfer_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, source_branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, source_warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, destination_branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, destination_warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stock_transfer_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        transfer_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        unit_quantity_scaled INTEGER NOT NULL,
+        base_quantity_scaled INTEGER NOT NULL,
+        unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        UNIQUE(company_id, transfer_id, variant_id, unit_id),
+        FOREIGN KEY (company_id, transfer_id) REFERENCES stock_transfers(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    // -------------------------------------------------------------------------
+    // SPRINT 5: POINT OF SALE, SALES INVOICES, RETURNS & CASH MOVEMENTS
+    // -------------------------------------------------------------------------
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS branch_invoice_sequences (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        doc_type TEXT NOT NULL,
+        last_number INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, branch_id, doc_type),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS customers (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        phone TEXT,
+        email TEXT,
+        tax_number TEXT,
+        national_address TEXT,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        credit_limit_minor INTEGER NOT NULL DEFAULT 0,
+        opening_balance_minor INTEGER NOT NULL DEFAULT 0,
+        total_invoiced_minor INTEGER NOT NULL DEFAULT 0,
+        total_returned_minor INTEGER NOT NULL DEFAULT 0,
+        total_paid_minor INTEGER NOT NULL DEFAULT 0,
+        current_balance_minor INTEGER NOT NULL DEFAULT 0,
+        payment_terms_days INTEGER NOT NULL DEFAULT 30,
+        notes TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_customers_company_active ON customers(company_id, is_active, name_ar);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS sales_invoices (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        invoice_number TEXT NOT NULL,
+        invoice_type TEXT NOT NULL DEFAULT 'SALE',
+        status TEXT NOT NULL DEFAULT 'COMPLETED',
+        original_invoice_id TEXT,
+        customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
+        customer_name_snapshot TEXT,
+        payment_status TEXT NOT NULL DEFAULT 'PAID',
+        paid_amount_minor INTEGER NOT NULL DEFAULT 0,
+        remaining_amount_minor INTEGER NOT NULL DEFAULT 0,
+        due_date INTEGER,
+        cashier_user_id TEXT NOT NULL,
+        cashier_name_snapshot TEXT NOT NULL,
+        voided_by_user_id TEXT,
+        void_reason TEXT,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        subtotal_minor INTEGER NOT NULL DEFAULT 0,
+        line_discounts_total_minor INTEGER NOT NULL DEFAULT 0,
+        invoice_discount_minor INTEGER NOT NULL DEFAULT 0,
+        tax_total_minor INTEGER NOT NULL DEFAULT 0,
+        net_total_minor INTEGER NOT NULL DEFAULT 0,
+        paid_cash_minor INTEGER NOT NULL DEFAULT 0,
+        change_due_minor INTEGER NOT NULL DEFAULT 0,
+        idempotency_key TEXT NOT NULL,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        voided_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, invoice_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await _upgradeSalesInvoicesToV11IfNeeded();
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoices_branch_date ON sales_invoices(company_id, branch_id, created_at DESC);',
+    );
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoices_customer_payment ON sales_invoices(company_id, customer_id, payment_status);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_sales_invoices_delete
+      BEFORE DELETE ON sales_invoices
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_SALE: Completed sales invoices cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS sales_invoice_lines (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        invoice_id TEXT NOT NULL,
+        original_line_id TEXT,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        barcode_snapshot TEXT,
+        product_sku_snapshot TEXT NOT NULL,
+        product_name_ar_snapshot TEXT NOT NULL,
+        variant_name_ar_snapshot TEXT NOT NULL,
+        unit_name_ar_snapshot TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        quantity_scaled INTEGER NOT NULL,
+        base_quantity_scaled INTEGER NOT NULL,
+        returned_quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        unit_price_minor INTEGER NOT NULL,
+        unit_cost_minor_snapshot INTEGER NOT NULL DEFAULT 0,
+        line_gross_minor INTEGER NOT NULL,
+        line_discount_minor INTEGER NOT NULL DEFAULT 0,
+        allocated_invoice_discount_minor INTEGER NOT NULL DEFAULT 0,
+        tax_rate_bps_snapshot INTEGER NOT NULL DEFAULT 1500,
+        is_tax_inclusive_snapshot INTEGER NOT NULL DEFAULT 1,
+        line_tax_minor INTEGER NOT NULL DEFAULT 0,
+        line_net_minor INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (company_id, invoice_id) REFERENCES sales_invoices(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_sales_invoice_lines_delete
+      BEFORE DELETE ON sales_invoice_lines
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_SALE_LINE: Historical sales invoice lines cannot be deleted.');
+      END;
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoice_lines_invoice ON sales_invoice_lines(company_id, invoice_id);',
+    );
+
+    // =========================================================================
+    // SPRINT 7 TABLES (Cash Shifts, Expense Categories, Cash Expenses)
+    // Created before cash_movements so cash_movements can reference cash_shifts
+    // =========================================================================
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS cash_shifts (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_number TEXT NOT NULL,
+        cashier_user_id TEXT NOT NULL,
+        cashier_name_snapshot TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        opening_cash_minor INTEGER NOT NULL DEFAULT 0,
+        expected_cash_minor INTEGER NOT NULL DEFAULT 0,
+        counted_cash_minor INTEGER,
+        discrepancy_minor INTEGER,
+        discrepancy_status TEXT NOT NULL DEFAULT 'NONE',
+        discrepancy_review_note TEXT,
+        reviewed_by_user_id TEXT,
+        reviewed_at INTEGER,
+        closed_by_user_id TEXT,
+        closing_notes TEXT,
+        opening_notes TEXT,
+        idempotency_key TEXT NOT NULL,
+        close_idempotency_key TEXT,
+        opened_at INTEGER NOT NULL,
+        closed_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, shift_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_cash_shifts_branch_status ON cash_shifts(company_id, branch_id, status, opened_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_cash_shifts_delete
+      BEFORE DELETE ON cash_shifts
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CASH_SHIFT: Cash shifts cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_closed_shift_tamper
+      BEFORE UPDATE ON cash_shifts
+      WHEN OLD.status = 'CLOSED' AND (
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.shift_number != OLD.shift_number OR
+        NEW.cashier_user_id != OLD.cashier_user_id OR
+        NEW.status != 'CLOSED' OR
+        NEW.opening_cash_minor != OLD.opening_cash_minor OR
+        NEW.expected_cash_minor != OLD.expected_cash_minor OR
+        IFNULL(NEW.counted_cash_minor, -999999999) != IFNULL(OLD.counted_cash_minor, -999999999) OR
+        IFNULL(NEW.discrepancy_minor, -999999999) != IFNULL(OLD.discrepancy_minor, -999999999) OR
+        NEW.opened_at != OLD.opened_at OR
+        IFNULL(NEW.closed_at, 0) != IFNULL(OLD.closed_at, 0)
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CLOSED_SHIFT: Closed cash shifts cannot be reopened or have their financial figures altered.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS expense_categories (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        description TEXT,
+        is_system INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS cash_expenses (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_id TEXT NOT NULL,
+        category_id TEXT NOT NULL,
+        category_name_ar_snapshot TEXT NOT NULL,
+        expense_number TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        beneficiary_name TEXT,
+        reference_number TEXT,
+        recorded_by_user_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        notes TEXT,
+        is_reversed INTEGER NOT NULL DEFAULT 0,
+        reversed_by_user_id TEXT,
+        reversal_reason TEXT,
+        reversed_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, expense_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, shift_id) REFERENCES cash_shifts(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, category_id) REFERENCES expense_categories(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_cash_expenses_shift ON cash_expenses(company_id, shift_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_cash_expenses_delete
+      BEFORE DELETE ON cash_expenses
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CASH_EXPENSE: Recorded cash expenses cannot be deleted; use auditable reversal.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_cash_expenses_tamper
+      BEFORE UPDATE ON cash_expenses
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.shift_id != OLD.shift_id OR
+        NEW.category_id != OLD.category_id OR
+        NEW.expense_number != OLD.expense_number OR
+        NEW.amount_minor != OLD.amount_minor OR
+        NEW.recorded_by_user_id != OLD.recorded_by_user_id OR
+        (OLD.is_reversed = 1 AND NEW.is_reversed = 0)
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CASH_EXPENSE: Historical cash expense amounts and attribution cannot be altered.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS cash_movements (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_id TEXT,
+        invoice_id TEXT,
+        source_type TEXT NOT NULL DEFAULT 'POS_INVOICE',
+        source_id TEXT,
+        movement_type TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        cashier_user_id TEXT NOT NULL,
+        authorized_by_user_id TEXT,
+        idempotency_key TEXT NOT NULL,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, shift_id) REFERENCES cash_shifts(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, invoice_id) REFERENCES sales_invoices(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await _upgradeLegacyCashMovementsTableIfNeeded();
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_cash_movements_shift ON cash_movements(company_id, branch_id, shift_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_cash_movements_delete
+      BEFORE DELETE ON cash_movements
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CASH_MOVEMENT: Completed cash movements cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_cash_movements_update
+      BEFORE UPDATE ON cash_movements
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.movement_type != OLD.movement_type OR
+        NEW.amount_minor != OLD.amount_minor OR
+        NEW.cashier_user_id != OLD.cashier_user_id OR
+        IFNULL(NEW.invoice_id, '') != IFNULL(OLD.invoice_id, '')
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CASH_MOVEMENT: Historical cash movements cannot be altered.');
+      END;
+    ''');
+
+    // =========================================================================
+    // SPRINT 6 TABLES (Suppliers, Purchase Invoices, Purchase Lines, Payments)
+    // =========================================================================
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS suppliers (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        phone TEXT,
+        email TEXT,
+        tax_number TEXT,
+        address TEXT,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        opening_balance_minor INTEGER NOT NULL DEFAULT 0,
+        total_invoiced_minor INTEGER NOT NULL DEFAULT 0,
+        total_returned_minor INTEGER NOT NULL DEFAULT 0,
+        total_paid_minor INTEGER NOT NULL DEFAULT 0,
+        current_balance_minor INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS purchase_invoices (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        supplier_id TEXT NOT NULL,
+        supplier_name_snapshot TEXT NOT NULL,
+        invoice_number TEXT NOT NULL,
+        supplier_reference_number TEXT,
+        invoice_type TEXT NOT NULL DEFAULT 'PURCHASE',
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        original_invoice_id TEXT,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        subtotal_minor INTEGER NOT NULL DEFAULT 0,
+        line_discounts_total_minor INTEGER NOT NULL DEFAULT 0,
+        invoice_discount_minor INTEGER NOT NULL DEFAULT 0,
+        additional_costs_minor INTEGER NOT NULL DEFAULT 0,
+        tax_total_minor INTEGER NOT NULL DEFAULT 0,
+        net_total_minor INTEGER NOT NULL DEFAULT 0,
+        paid_amount_minor INTEGER NOT NULL DEFAULT 0,
+        idempotency_key TEXT NOT NULL,
+        receive_idempotency_key TEXT,
+        created_by_user_id TEXT NOT NULL,
+        received_by_user_id TEXT,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        received_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, invoice_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, supplier_id) REFERENCES suppliers(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, original_invoice_id) REFERENCES purchase_invoices(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_purchase_invoices_supplier ON purchase_invoices(company_id, supplier_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_received_purchase_delete
+      BEFORE DELETE ON purchase_invoices
+      WHEN OLD.status != 'DRAFT'
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_PURCHASE: Received purchase invoices and returns cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_received_purchase_financial_tamper
+      BEFORE UPDATE ON purchase_invoices
+      WHEN OLD.status != 'DRAFT' AND (
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.warehouse_id != OLD.warehouse_id OR
+        NEW.supplier_id != OLD.supplier_id OR
+        NEW.invoice_number != OLD.invoice_number OR
+        NEW.invoice_type != OLD.invoice_type OR
+        NEW.subtotal_minor != OLD.subtotal_minor OR
+        NEW.line_discounts_total_minor != OLD.line_discounts_total_minor OR
+        NEW.invoice_discount_minor != OLD.invoice_discount_minor OR
+        NEW.additional_costs_minor != OLD.additional_costs_minor OR
+        NEW.tax_total_minor != OLD.tax_total_minor OR
+        NEW.net_total_minor != OLD.net_total_minor OR
+        NEW.status = 'DRAFT'
+      )
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_PURCHASE_TOTALS: Financial totals and header attribution of received purchases cannot be altered.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS purchase_invoice_lines (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        invoice_id TEXT NOT NULL,
+        original_line_id TEXT,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        product_sku_snapshot TEXT NOT NULL,
+        product_name_ar_snapshot TEXT NOT NULL,
+        variant_name_ar_snapshot TEXT NOT NULL,
+        unit_name_ar_snapshot TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        quantity_scaled INTEGER NOT NULL,
+        base_quantity_scaled INTEGER NOT NULL,
+        returned_quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        unit_cost_minor INTEGER NOT NULL,
+        line_gross_minor INTEGER NOT NULL,
+        line_discount_minor INTEGER NOT NULL DEFAULT 0,
+        allocated_invoice_discount_minor INTEGER NOT NULL DEFAULT 0,
+        allocated_landed_cost_minor INTEGER NOT NULL DEFAULT 0,
+        effective_base_unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+        tax_rate_bps_snapshot INTEGER NOT NULL DEFAULT 1500,
+        is_tax_inclusive_snapshot INTEGER NOT NULL DEFAULT 0,
+        line_tax_minor INTEGER NOT NULL DEFAULT 0,
+        line_net_minor INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (company_id, invoice_id) REFERENCES purchase_invoices(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_purchase_invoice_lines_delete
+      BEFORE DELETE ON purchase_invoice_lines
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_PURCHASE_LINE: Historical purchase invoice lines cannot be deleted.');
+      END;
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_purchase_invoice_lines_invoice ON purchase_invoice_lines(company_id, invoice_id);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_purchase_invoice_lines_tamper
+      BEFORE UPDATE ON purchase_invoice_lines
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.invoice_id != OLD.invoice_id OR
+        NEW.product_id != OLD.product_id OR
+        NEW.variant_id != OLD.variant_id OR
+        NEW.unit_id != OLD.unit_id OR
+        NEW.quantity_scaled != OLD.quantity_scaled OR
+        NEW.base_quantity_scaled != OLD.base_quantity_scaled OR
+        NEW.unit_cost_minor != OLD.unit_cost_minor OR
+        NEW.line_gross_minor != OLD.line_gross_minor OR
+        NEW.line_discount_minor != OLD.line_discount_minor OR
+        NEW.allocated_invoice_discount_minor != OLD.allocated_invoice_discount_minor OR
+        NEW.allocated_landed_cost_minor != OLD.allocated_landed_cost_minor OR
+        NEW.effective_base_unit_cost_minor != OLD.effective_base_unit_cost_minor OR
+        NEW.line_tax_minor != OLD.line_tax_minor OR
+        NEW.line_net_minor != OLD.line_net_minor OR
+        NEW.returned_quantity_scaled < OLD.returned_quantity_scaled OR
+        NEW.returned_quantity_scaled > OLD.quantity_scaled
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_PURCHASE_LINE: Historical purchase line costs and quantities cannot be altered.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS supplier_payments (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        supplier_id TEXT NOT NULL,
+        purchase_invoice_id TEXT,
+        payment_number TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        payment_method TEXT NOT NULL DEFAULT 'CASH',
+        reference_number TEXT,
+        idempotency_key TEXT NOT NULL,
+        recorded_by_user_id TEXT NOT NULL,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, payment_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, supplier_id) REFERENCES suppliers(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, purchase_invoice_id) REFERENCES purchase_invoices(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_supplier_payments_delete
+      BEFORE DELETE ON supplier_payments
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_SUPPLIER_PAYMENT: Recorded supplier payments cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_supplier_payments_update
+      BEFORE UPDATE ON supplier_payments
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.supplier_id != OLD.supplier_id OR
+        NEW.payment_number != OLD.payment_number OR
+        NEW.amount_minor != OLD.amount_minor OR
+        NEW.payment_method != OLD.payment_method OR
+        IFNULL(NEW.purchase_invoice_id, '') != IFNULL(OLD.purchase_invoice_id, '')
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_SUPPLIER_PAYMENT: Recorded supplier payment amounts and attribution cannot be altered.');
+      END;
+    ''');
+
+    // =========================================================================
+    // SPRINT 9 TABLES (Backup History, Verification & Optional Cloud Sync Meta)
+    // =========================================================================
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS backup_records (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        backup_number TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        local_file_path TEXT NOT NULL,
+        storage_target TEXT NOT NULL DEFAULT 'LOCAL',
+        status TEXT NOT NULL DEFAULT 'COMPLETED',
+        is_encrypted INTEGER NOT NULL DEFAULT 0,
+        encryption_algorithm TEXT,
+        sha256_checksum TEXT NOT NULL,
+        plaintext_sha256_checksum TEXT NOT NULL,
+        file_size_bytes INTEGER NOT NULL DEFAULT 0,
+        schema_version INTEGER NOT NULL,
+        drive_file_id TEXT,
+        drive_folder_name TEXT,
+        drive_uploaded_at INTEGER,
+        integrity_verified INTEGER NOT NULL DEFAULT 0,
+        is_pre_restore_safety_backup INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT,
+        notes TEXT,
+        created_by_user_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, backup_number)
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_backup_records_company_date ON backup_records(company_id, created_at DESC);',
+    );
+
+    // =========================================================================
+    // SPRINT 10 TABLES (Device Registry, Durable Outbox, Inbox Log, Conflicts)
+    // =========================================================================
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS registered_devices (
+        device_id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        device_name TEXT NOT NULL,
+        platform TEXT NOT NULL DEFAULT 'WINDOWS',
+        app_version TEXT NOT NULL DEFAULT '1.0.0',
+        server_base_url TEXT NOT NULL DEFAULT 'https://sync.bizflow.local',
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        registered_by_user_id TEXT NOT NULL,
+        revoked_by_user_id TEXT,
+        revocation_reason TEXT,
+        revoked_at INTEGER,
+        last_pull_sequence INTEGER NOT NULL DEFAULT 0,
+        last_sync_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, device_id),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS sync_outbox_operations (
+        operation_id TEXT PRIMARY KEY NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        source_device_id TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation_type TEXT NOT NULL,
+        base_sync_version INTEGER NOT NULL DEFAULT 1,
+        applied_sync_version INTEGER,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_at_ms INTEGER,
+        client_created_at_ms INTEGER NOT NULL,
+        server_received_at_ms INTEGER,
+        server_sequence INTEGER,
+        last_error_code TEXT,
+        last_error_message TEXT,
+        updated_at_ms INTEGER NOT NULL,
+        UNIQUE(company_id, idempotency_key),
+        UNIQUE(company_id, operation_id),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sync_outbox_pending ON sync_outbox_operations(company_id, status, client_created_at_ms ASC);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS sync_inbox_applied_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        server_sequence INTEGER NOT NULL,
+        operation_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        source_device_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation_type TEXT NOT NULL,
+        applied_sync_version INTEGER NOT NULL DEFAULT 1,
+        client_created_at_ms INTEGER NOT NULL,
+        server_received_at_ms INTEGER NOT NULL,
+        applied_locally_at_ms INTEGER NOT NULL,
+        UNIQUE(company_id, server_sequence),
+        UNIQUE(company_id, idempotency_key)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS sync_conflicts_local (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        source_device_id TEXT NOT NULL,
+        operation_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        conflict_code TEXT NOT NULL,
+        base_sync_version INTEGER NOT NULL,
+        server_sync_version INTEGER NOT NULL,
+        client_payload_json TEXT NOT NULL,
+        server_payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        resolution_strategy TEXT,
+        resolved_by_user_id TEXT,
+        resolution_notes TEXT,
+        client_created_at_ms INTEGER NOT NULL,
+        detected_at_ms INTEGER NOT NULL,
+        resolved_at_ms INTEGER,
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    // =========================================================================
+    // SPRINT 12 TABLES: RESTAURANT & CAFE OPERATIONS
+    // (Tables, Open Orders, Items & Modifiers, KDS, Bill Splits, Recipes & Waste)
+    // =========================================================================
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS dining_tables (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        section_name_ar TEXT NOT NULL DEFAULT 'الصالة الرئيسية',
+        capacity INTEGER NOT NULL DEFAULT 4,
+        status TEXT NOT NULL DEFAULT 'AVAILABLE',
+        active_order_id TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, branch_id, code),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_dining_tables_branch_status ON dining_tables(company_id, branch_id, status);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS product_recipes (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        yield_quantity_scaled INTEGER NOT NULL DEFAULT 10000,
+        prep_notes TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, variant_id),
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS product_recipe_ingredients (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        recipe_id TEXT NOT NULL,
+        ingredient_product_id TEXT NOT NULL,
+        ingredient_variant_id TEXT NOT NULL,
+        ingredient_unit_id TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        quantity_scaled INTEGER NOT NULL,
+        wastage_percent_bps INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, recipe_id, ingredient_variant_id),
+        FOREIGN KEY (company_id, recipe_id) REFERENCES product_recipes(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, ingredient_product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, ingredient_variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, ingredient_unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS restaurant_orders (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        table_id TEXT,
+        order_number TEXT NOT NULL,
+        order_type TEXT NOT NULL DEFAULT 'DINE_IN',
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        guest_count INTEGER NOT NULL DEFAULT 1,
+        customer_name TEXT,
+        customer_phone TEXT,
+        waiter_user_id TEXT NOT NULL,
+        waiter_name_snapshot TEXT NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        subtotal_minor INTEGER NOT NULL DEFAULT 0,
+        modifiers_total_minor INTEGER NOT NULL DEFAULT 0,
+        discount_minor INTEGER NOT NULL DEFAULT 0,
+        tax_total_minor INTEGER NOT NULL DEFAULT 0,
+        net_total_minor INTEGER NOT NULL DEFAULT 0,
+        paid_amount_minor INTEGER NOT NULL DEFAULT 0,
+        estimated_food_cost_minor INTEGER NOT NULL DEFAULT 0,
+        merged_into_order_id TEXT,
+        cancelled_by_user_id TEXT,
+        cancellation_reason TEXT,
+        idempotency_key TEXT NOT NULL,
+        notes TEXT,
+        opened_at INTEGER NOT NULL,
+        completed_at INTEGER,
+        cancelled_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, order_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, table_id) REFERENCES dining_tables(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, merged_into_order_id) REFERENCES restaurant_orders(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_restaurant_orders_branch_status ON restaurant_orders(company_id, branch_id, status, opened_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_restaurant_orders_delete
+      BEFORE DELETE ON restaurant_orders
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_RESTAURANT_ORDER: Restaurant orders cannot be deleted; use auditable cancellation or merge.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS restaurant_order_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        product_sku_snapshot TEXT NOT NULL,
+        product_name_ar_snapshot TEXT NOT NULL,
+        variant_name_ar_snapshot TEXT NOT NULL,
+        unit_name_ar_snapshot TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        quantity_scaled INTEGER NOT NULL,
+        billed_quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        unit_price_minor INTEGER NOT NULL,
+        modifiers_unit_price_minor INTEGER NOT NULL DEFAULT 0,
+        line_discount_minor INTEGER NOT NULL DEFAULT 0,
+        tax_rate_bps_snapshot INTEGER NOT NULL DEFAULT 1500,
+        is_tax_inclusive_snapshot INTEGER NOT NULL DEFAULT 1,
+        line_tax_minor INTEGER NOT NULL DEFAULT 0,
+        line_net_minor INTEGER NOT NULL,
+        estimated_unit_food_cost_minor INTEGER NOT NULL DEFAULT 0,
+        estimated_line_food_cost_minor INTEGER NOT NULL DEFAULT 0,
+        kitchen_status TEXT NOT NULL DEFAULT 'PENDING',
+        kitchen_station TEXT NOT NULL DEFAULT 'MAIN_KITCHEN',
+        special_notes TEXT,
+        ingredients_deducted INTEGER NOT NULL DEFAULT 0,
+        deduction_idempotency_key TEXT,
+        sent_to_kitchen_at INTEGER,
+        preparing_started_at INTEGER,
+        ready_at INTEGER,
+        served_at INTEGER,
+        cancelled_at INTEGER,
+        cancelled_by_user_id TEXT,
+        cancellation_reason TEXT,
+        was_wasted_on_cancel INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, order_id) REFERENCES restaurant_orders(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_restaurant_order_items_order ON restaurant_order_items(company_id, order_id, kitchen_status);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_restaurant_order_items_delete
+      BEFORE DELETE ON restaurant_order_items
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_RESTAURANT_ORDER_ITEM: Historical restaurant order items cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS restaurant_order_item_modifiers (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL,
+        order_item_id TEXT NOT NULL,
+        modifier_code TEXT NOT NULL,
+        modifier_name_ar TEXT NOT NULL,
+        price_delta_minor INTEGER NOT NULL DEFAULT 0,
+        ingredient_product_id TEXT,
+        ingredient_variant_id TEXT,
+        ingredient_unit_id TEXT,
+        ingredient_conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        ingredient_quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        estimated_modifier_cost_minor INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (company_id, order_id) REFERENCES restaurant_orders(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, order_item_id) REFERENCES restaurant_order_items(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, ingredient_product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, ingredient_variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, ingredient_unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_restaurant_order_item_modifiers_item ON restaurant_order_item_modifiers(company_id, order_id, order_item_id);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS restaurant_bill_splits (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        order_id TEXT NOT NULL,
+        sales_invoice_id TEXT NOT NULL,
+        split_number TEXT NOT NULL,
+        split_label_ar TEXT NOT NULL,
+        subtotal_minor INTEGER NOT NULL,
+        discount_minor INTEGER NOT NULL DEFAULT 0,
+        tax_total_minor INTEGER NOT NULL DEFAULT 0,
+        net_total_minor INTEGER NOT NULL,
+        paid_cash_minor INTEGER NOT NULL,
+        change_due_minor INTEGER NOT NULL DEFAULT 0,
+        items_snapshot_json TEXT NOT NULL DEFAULT '[]',
+        cashier_user_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, split_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, order_id) REFERENCES restaurant_orders(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, sales_invoice_id) REFERENCES sales_invoices(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_restaurant_bill_splits_order ON restaurant_bill_splits(company_id, order_id);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_restaurant_bill_splits_delete
+      BEFORE DELETE ON restaurant_bill_splits
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_RESTAURANT_BILL_SPLIT: Settled restaurant bill splits cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS kitchen_waste_records (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        waste_number TEXT NOT NULL,
+        waste_type TEXT NOT NULL DEFAULT 'RAW_INGREDIENT',
+        order_id TEXT,
+        order_item_id TEXT,
+        product_id TEXT NOT NULL,
+        variant_id TEXT NOT NULL,
+        unit_id TEXT NOT NULL,
+        product_name_ar_snapshot TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        quantity_scaled INTEGER NOT NULL,
+        total_cost_minor INTEGER NOT NULL DEFAULT 0,
+        reason_code TEXT NOT NULL DEFAULT 'SPOILAGE',
+        reason_note TEXT,
+        recorded_by_user_id TEXT NOT NULL,
+        authorized_by_user_id TEXT,
+        idempotency_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, waste_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, order_id) REFERENCES restaurant_orders(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, order_item_id) REFERENCES restaurant_order_items(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, variant_id) REFERENCES product_variants(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, unit_id) REFERENCES units_of_measure(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_kitchen_waste_branch_date ON kitchen_waste_records(company_id, branch_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_kitchen_waste_delete
+      BEFORE DELETE ON kitchen_waste_records
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_KITCHEN_WASTE: Recorded kitchen waste logs cannot be deleted.');
+      END;
+    ''');
+
+    // =========================================================================
+    // SPRINT 13 (SCHEMA V11): CUSTOMERS, RECEIPTS, LEDGER & EMPLOYEES / HR
+    // =========================================================================
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS customer_receipts (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_id TEXT,
+        customer_id TEXT NOT NULL,
+        sales_invoice_id TEXT,
+        cash_movement_id TEXT REFERENCES cash_movements(id) ON DELETE RESTRICT,
+        receipt_number TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        payment_method TEXT NOT NULL DEFAULT 'CASH',
+        reference_number TEXT,
+        recorded_by_user_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        notes TEXT,
+        is_reversed INTEGER NOT NULL DEFAULT 0,
+        reversed_by_user_id TEXT,
+        reversal_reason TEXT,
+        reversed_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, receipt_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, shift_id) REFERENCES cash_shifts(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, customer_id) REFERENCES customers(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, sales_invoice_id) REFERENCES sales_invoices(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_customer_receipts_customer_date ON customer_receipts(company_id, customer_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_customer_receipts_delete
+      BEFORE DELETE ON customer_receipts
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CUSTOMER_RECEIPT: Recorded customer receipts cannot be deleted; use auditable reversal.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_customer_receipts_tamper
+      BEFORE UPDATE ON customer_receipts
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.customer_id != OLD.customer_id OR
+        NEW.receipt_number != OLD.receipt_number OR
+        NEW.amount_minor != OLD.amount_minor OR
+        NEW.recorded_by_user_id != OLD.recorded_by_user_id OR
+        (OLD.is_reversed = 1 AND NEW.is_reversed = 0)
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CUSTOMER_RECEIPT: Historical customer receipt amounts and attribution cannot be altered.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS customer_ledger_entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        entry_type TEXT NOT NULL,
+        reference_type TEXT NOT NULL,
+        reference_id TEXT NOT NULL,
+        reference_number TEXT NOT NULL,
+        debit_minor INTEGER NOT NULL DEFAULT 0,
+        credit_minor INTEGER NOT NULL DEFAULT 0,
+        balance_before_minor INTEGER NOT NULL DEFAULT 0,
+        balance_after_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        actor_user_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, customer_id) REFERENCES customers(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_customer_ledger_customer_date ON customer_ledger_entries(company_id, customer_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_customer_ledger_delete
+      BEFORE DELETE ON customer_ledger_entries
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CUSTOMER_LEDGER: Customer ledger entries cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_customer_ledger_update
+      BEFORE UPDATE ON customer_ledger_entries
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.customer_id != OLD.customer_id OR
+        NEW.entry_type != OLD.entry_type OR
+        NEW.reference_type != OLD.reference_type OR
+        NEW.reference_id != OLD.reference_id OR
+        NEW.debit_minor != OLD.debit_minor OR
+        NEW.credit_minor != OLD.credit_minor OR
+        NEW.balance_before_minor != OLD.balance_before_minor OR
+        NEW.balance_after_minor != OLD.balance_after_minor OR
+        NEW.created_at != OLD.created_at
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_CUSTOMER_LEDGER: Historical customer ledger financial entries cannot be modified.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS employees (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        full_name_ar TEXT NOT NULL,
+        full_name_en TEXT,
+        phone TEXT,
+        national_id TEXT,
+        job_title_ar TEXT NOT NULL,
+        department_ar TEXT,
+        employment_type TEXT NOT NULL DEFAULT 'FULL_TIME',
+        base_salary_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        hire_date INTEGER NOT NULL,
+        outstanding_advances_minor INTEGER NOT NULL DEFAULT 0,
+        total_advances_minor INTEGER NOT NULL DEFAULT 0,
+        total_salaries_paid_minor INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_employees_company_branch ON employees(company_id, branch_id, is_active);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS employee_attendance (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        employee_id TEXT NOT NULL,
+        attendance_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PRESENT',
+        check_in_at INTEGER,
+        check_out_at INTEGER,
+        worked_minutes INTEGER NOT NULL DEFAULT 480,
+        overtime_minutes INTEGER NOT NULL DEFAULT 0,
+        recorded_by_user_id TEXT NOT NULL,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, employee_id, attendance_date),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, employee_id) REFERENCES employees(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_employee_attendance_date ON employee_attendance(company_id, branch_id, attendance_date DESC);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS employee_financial_transactions (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_id TEXT,
+        employee_id TEXT NOT NULL,
+        cash_movement_id TEXT REFERENCES cash_movements(id) ON DELETE RESTRICT,
+        transaction_number TEXT NOT NULL,
+        transaction_type TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        gross_salary_minor INTEGER NOT NULL DEFAULT 0,
+        advance_deducted_minor INTEGER NOT NULL DEFAULT 0,
+        other_deductions_minor INTEGER NOT NULL DEFAULT 0,
+        bonuses_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        payment_method TEXT NOT NULL DEFAULT 'CASH',
+        period_month TEXT,
+        idempotency_key TEXT NOT NULL,
+        recorded_by_user_id TEXT NOT NULL,
+        notes TEXT,
+        is_reversed INTEGER NOT NULL DEFAULT 0,
+        reversed_by_user_id TEXT,
+        reversal_reason TEXT,
+        reversed_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, transaction_number),
+        UNIQUE(company_id, idempotency_key),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, shift_id) REFERENCES cash_shifts(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, employee_id) REFERENCES employees(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_employee_fin_tx_employee_date ON employee_financial_transactions(company_id, employee_id, created_at DESC);',
+    );
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_employee_fin_tx_delete
+      BEFORE DELETE ON employee_financial_transactions
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_EMPLOYEE_TX: Recorded employee financial transactions cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_employee_fin_tx_tamper
+      BEFORE UPDATE ON employee_financial_transactions
+      WHEN
+        NEW.company_id != OLD.company_id OR
+        NEW.branch_id != OLD.branch_id OR
+        NEW.employee_id != OLD.employee_id OR
+        NEW.transaction_number != OLD.transaction_number OR
+        NEW.transaction_type != OLD.transaction_type OR
+        NEW.amount_minor != OLD.amount_minor OR
+        NEW.recorded_by_user_id != OLD.recorded_by_user_id OR
+        (OLD.is_reversed = 1 AND NEW.is_reversed = 0)
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_EMPLOYEE_TX: Historical employee financial transaction amounts and attribution cannot be altered.');
+      END;
+    ''');
+  }
+
+  Future<void> _migrateToV2() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV3() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedDefaultUnitsForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV4() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV5() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV6() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _upgradeLegacyCashMovementsTableIfNeeded() async {
+    final cols = await customSelect('PRAGMA table_info(cash_movements);').get();
+    if (cols.isEmpty) {
+      return;
+    }
+    final hasShiftId = cols.any((c) => c.read<String>('name') == 'shift_id');
+    if (!hasShiftId) {
+      await customStatement('''
+        CREATE TABLE IF NOT EXISTS cash_shifts (
+          id TEXT PRIMARY KEY NOT NULL,
+          company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+          branch_id TEXT NOT NULL,
+          shift_number TEXT NOT NULL,
+          cashier_user_id TEXT NOT NULL,
+          cashier_name_snapshot TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'OPEN',
+          currency_code TEXT NOT NULL DEFAULT 'SAR',
+          opening_cash_minor INTEGER NOT NULL DEFAULT 0,
+          expected_cash_minor INTEGER NOT NULL DEFAULT 0,
+          counted_cash_minor INTEGER,
+          discrepancy_minor INTEGER,
+          discrepancy_status TEXT NOT NULL DEFAULT 'NONE',
+          discrepancy_review_note TEXT,
+          reviewed_by_user_id TEXT,
+          reviewed_at INTEGER,
+          closed_by_user_id TEXT,
+          closing_notes TEXT,
+          opening_notes TEXT,
+          idempotency_key TEXT NOT NULL,
+          close_idempotency_key TEXT,
+          opened_at INTEGER NOT NULL,
+          closed_at INTEGER,
+          updated_at INTEGER NOT NULL,
+          sync_version INTEGER NOT NULL DEFAULT 1,
+          sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+          UNIQUE(company_id, id),
+          UNIQUE(company_id, shift_number),
+          UNIQUE(company_id, idempotency_key),
+          FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+        );
+      ''');
+      await customStatement(
+        'DROP TRIGGER IF EXISTS trg_prevent_cash_movements_delete;',
+      );
+      await customStatement(
+        'DROP TRIGGER IF EXISTS trg_prevent_cash_movements_update;',
+      );
+
+      await customStatement('''
+        CREATE TABLE cash_movements_v7 (
+          id TEXT PRIMARY KEY NOT NULL,
+          company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+          branch_id TEXT NOT NULL,
+          shift_id TEXT,
+          invoice_id TEXT,
+          source_type TEXT NOT NULL DEFAULT 'POS_INVOICE',
+          source_id TEXT,
+          movement_type TEXT NOT NULL,
+          amount_minor INTEGER NOT NULL,
+          currency_code TEXT NOT NULL DEFAULT 'SAR',
+          cashier_user_id TEXT NOT NULL,
+          authorized_by_user_id TEXT,
+          idempotency_key TEXT NOT NULL,
+          notes TEXT,
+          created_at INTEGER NOT NULL,
+          sync_version INTEGER NOT NULL DEFAULT 1,
+          sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+          UNIQUE(company_id, idempotency_key),
+          FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+          FOREIGN KEY (company_id, shift_id) REFERENCES cash_shifts(company_id, id) ON DELETE RESTRICT,
+          FOREIGN KEY (company_id, invoice_id) REFERENCES sales_invoices(company_id, id) ON DELETE RESTRICT
+        );
+      ''');
+
+      await customStatement('''
+        INSERT INTO cash_movements_v7 (
+          id, company_id, branch_id, shift_id, invoice_id, source_type, source_id,
+          movement_type, amount_minor, currency_code, cashier_user_id,
+          authorized_by_user_id, idempotency_key, notes, created_at, sync_version, sync_status
+        )
+        SELECT
+          id, company_id, branch_id, NULL, invoice_id, 'POS_INVOICE', invoice_id,
+          movement_type, amount_minor, currency_code, cashier_user_id,
+          NULL, idempotency_key, notes, created_at, sync_version, sync_status
+        FROM cash_movements;
+      ''');
+
+      await customStatement('DROP TABLE cash_movements;');
+      await customStatement(
+        'ALTER TABLE cash_movements_v7 RENAME TO cash_movements;',
+      );
+    }
+  }
+
+  Future<void> _migrateToV7() async {
+    await _upgradeLegacyCashMovementsTableIfNeeded();
+    await _createAllTables();
+
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV8() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV9() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  Future<void> _migrateToV10() async {
+    await _createAllTables();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+      await seedDefaultUnitsForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  /// Safely upgrades a pre-existing v10 `sales_invoices` table by adding the
+  /// Schema v11 customer and payment tracking columns and backfilling existing
+  /// cash invoices so `paid_amount_minor = net_total_minor` and `payment_status = 'PAID'`.
+  Future<void> _upgradeSalesInvoicesToV11IfNeeded() async {
+    final cols = await customSelect('PRAGMA table_info(sales_invoices);').get();
+    if (cols.isEmpty) {
+      return;
+    }
+    final existingNames = cols.map((c) => c.read<String>('name')).toSet();
+
+    if (!existingNames.contains('customer_id')) {
+      await customStatement(
+        'ALTER TABLE sales_invoices ADD COLUMN customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT;',
+      );
+    }
+    if (!existingNames.contains('customer_name_snapshot')) {
+      await customStatement(
+        'ALTER TABLE sales_invoices ADD COLUMN customer_name_snapshot TEXT;',
+      );
+    }
+    if (!existingNames.contains('payment_status')) {
+      await customStatement(
+        "ALTER TABLE sales_invoices ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'PAID';",
+      );
+    }
+    if (!existingNames.contains('paid_amount_minor')) {
+      await customStatement(
+        'ALTER TABLE sales_invoices ADD COLUMN paid_amount_minor INTEGER NOT NULL DEFAULT 0;',
+      );
+      // Backfill existing pre-v11 cash sales so paid_amount_minor matches net_total_minor
+      await customStatement('''
+        UPDATE sales_invoices
+        SET paid_amount_minor = net_total_minor,
+            payment_status = CASE WHEN status = 'VOIDED' THEN 'VOIDED' ELSE 'PAID' END
+        WHERE paid_amount_minor = 0 AND remaining_amount_minor = 0;
+      ''');
+    }
+    if (!existingNames.contains('remaining_amount_minor')) {
+      await customStatement(
+        'ALTER TABLE sales_invoices ADD COLUMN remaining_amount_minor INTEGER NOT NULL DEFAULT 0;',
+      );
+    }
+    if (!existingNames.contains('due_date')) {
+      await customStatement(
+        'ALTER TABLE sales_invoices ADD COLUMN due_date INTEGER;',
+      );
+    }
+  }
+
+  Future<void> _migrateToV11() async {
+    await _createAllTables();
+    await _upgradeSalesInvoicesToV11IfNeeded();
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+      await seedDefaultUnitsForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  /// Seeds the 5 mandatory initial roles (Owner, Manager, Cashier, Warehouse Keeper, Accountant)
+  /// and their default granular permissions for a given [companyId].
+  Future<void> seedSystemRolesForCompany({
+    required String companyId,
+    required int timestamp,
+  }) async {
+    const initialRoles = [
+      (code: RoleCodes.owner, nameAr: 'المالك (Owner)', nameEn: 'Owner'),
+      (code: RoleCodes.manager, nameAr: 'مدير (Manager)', nameEn: 'Manager'),
+      (code: RoleCodes.cashier, nameAr: 'كاشير (Cashier)', nameEn: 'Cashier'),
+      (
+        code: RoleCodes.warehouseKeeper,
+        nameAr: 'أمين مستودع (Warehouse Keeper)',
+        nameEn: 'Warehouse Keeper'
+      ),
+      (
+        code: RoleCodes.accountant,
+        nameAr: 'محاسب (Accountant)',
+        nameEn: 'Accountant'
+      ),
+    ];
+
+    for (final role in initialRoles) {
+      final existing = await customSelect(
+        'SELECT id FROM roles WHERE company_id = ? AND code = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(role.code),
+        ],
+      ).get();
+
+      late final String roleId;
+      if (existing.isEmpty) {
+        roleId = IdGenerator.newUuidV7();
+        await customStatement(
+          '''
+          INSERT INTO roles (
+            id, company_id, code, name_ar, name_en, is_system_role, is_active, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?);
+          ''',
+          [
+            roleId,
+            companyId,
+            role.code,
+            role.nameAr,
+            role.nameEn,
+            timestamp,
+            timestamp,
+          ],
+        );
+      } else {
+        roleId = existing.first.read<String>('id');
+      }
+
+      final perms = AuthorizationGuard.defaultPermissionsForRole(role.code);
+      for (final permKey in perms) {
+        await customStatement(
+          '''
+          INSERT INTO role_permissions (id, company_id, role_id, permission_key, is_allowed, created_at)
+          VALUES (?, ?, ?, ?, 1, ?)
+          ON CONFLICT(role_id, permission_key) DO NOTHING;
+          ''',
+          [
+            IdGenerator.newUuidV7(),
+            companyId,
+            roleId,
+            permKey,
+            timestamp,
+          ],
+        );
+      }
+    }
+
+    await seedDefaultUnitsForCompany(companyId: companyId, timestamp: timestamp);
+    await seedDefaultExpenseCategoriesForCompany(
+      companyId: companyId,
+      timestamp: timestamp,
+    );
+  }
+
+  /// Seeds standard Units of Measurement (Piece, Box, Carton, Kilogram) for a company.
+  Future<void> seedDefaultUnitsForCompany({
+    required String companyId,
+    required int timestamp,
+  }) async {
+    const defaultUnits = [
+      (code: 'PCS', nameAr: 'قطعة / حبة', nameEn: 'Piece', allowDecimal: 0),
+      (code: 'BOX', nameAr: 'علبة / شدة', nameEn: 'Box / Pack', allowDecimal: 0),
+      (code: 'CTN', nameAr: 'كرتون', nameEn: 'Carton', allowDecimal: 0),
+      (code: 'KG', nameAr: 'كيلوجرام', nameEn: 'Kilogram', allowDecimal: 1),
+      (code: 'GRM', nameAr: 'جرام (وصفة)', nameEn: 'Gram', allowDecimal: 1),
+      (code: 'LTR', nameAr: 'لتر', nameEn: 'Liter', allowDecimal: 1),
+      (code: 'ML', nameAr: 'ملليلتر (وصفة)', nameEn: 'Milliliter', allowDecimal: 1),
+    ];
+
+    for (final u in defaultUnits) {
+      await customStatement(
+        '''
+        INSERT INTO units_of_measure (
+          id, company_id, code, name_ar, name_en, allow_decimal_qty, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ON CONFLICT(company_id, code) DO NOTHING;
+        ''',
+        [
+          IdGenerator.newUuidV7(),
+          companyId,
+          u.code,
+          u.nameAr,
+          u.nameEn,
+          u.allowDecimal,
+          timestamp,
+          timestamp,
+        ],
+      );
+    }
+  }
+
+  /// Seeds standard operational Expense Categories for a company.
+  Future<void> seedDefaultExpenseCategoriesForCompany({
+    required String companyId,
+    required int timestamp,
+  }) async {
+    const defaultCategories = [
+      (
+        code: 'EXP-OPS',
+        nameAr: 'مصاريف تشغيلية وضيافة',
+        nameEn: 'Operational & Hospitality'
+      ),
+      (
+        code: 'EXP-UTIL',
+        nameAr: 'كهرباء ومياه ومرافق',
+        nameEn: 'Utilities'
+      ),
+      (
+        code: 'EXP-MAINT',
+        nameAr: 'صيانة وإصلاحات',
+        nameEn: 'Maintenance & Repairs'
+      ),
+      (
+        code: 'EXP-TRANS',
+        nameAr: 'نقل وشحن ومواصلات',
+        nameEn: 'Transport & Delivery'
+      ),
+      (
+        code: 'EXP-MISC',
+        nameAr: 'مصروفات نثرية عامة',
+        nameEn: 'Petty Cash & Miscellaneous'
+      ),
+    ];
+
+    for (final cat in defaultCategories) {
+      await customStatement(
+        '''
+        INSERT INTO expense_categories (
+          id, company_id, code, name_ar, name_en, is_system, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?)
+        ON CONFLICT(company_id, code) DO NOTHING;
+        ''',
+        [
+          IdGenerator.newUuidV7(),
+          companyId,
+          cat.code,
+          cat.nameAr,
+          cat.nameEn,
+          timestamp,
+          timestamp,
+        ],
+      );
+    }
+  }
+}

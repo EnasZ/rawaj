@@ -1,0 +1,64 @@
+name: bizflow
+description: Offline-first multi-company, multi-branch business management and POS system for Windows Desktop and Android.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State Management & Dependency Injection
+  flutter_riverpod: ^2.6.1
+
+  # Declarative Navigation & Route Guards
+  go_router: ^14.6.2
+
+  # Offline-First Relational Persistence (Drift + SQLite3 WAL)
+  drift: ^2.22.1
+  sqlite3_flutter_libs: ^0.5.28
+  sqlite3: ^2.4.7
+  path_provider: ^2.1.5
+  path: ^1.9.0
+
+  # Networking & Optional Branch Synchronization
+  dio: ^5.7.0
+
+  # Functional Error Handling
+  fpdart: ^1.1.1
+
+  # Financial Precision, Identifiers & Localization
+  decimal: ^3.0.2
+  uuid: ^4.5.1
+  intl: any
+
+  # Security, Password Hashing (PBKDF2/Argon2id) & AES-256-GCM Backup Encryption
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.2
+
+  # Optional Encrypted Google Drive Backup Client
+  googleapis: ^13.2.0
+  googleapis_auth: ^1.6.0
+
+  # Thermal Receipt & A4 PDF Reporting
+  pdf: ^3.11.1
+  printing: ^5.13.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  mocktail: ^1.0.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/translations/
+    - assets/fonts/
