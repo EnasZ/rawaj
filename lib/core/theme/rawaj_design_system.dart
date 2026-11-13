@@ -219,7 +219,7 @@ abstract final class RawajTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: RawajColors.lightSurface,
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -228,7 +228,7 @@ abstract final class RawajTheme {
           side: const BorderSide(color: RawajColors.lightBorder, width: 1),
         ),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: RawajColors.lightSurface,
         elevation: 8,
         shape: RoundedRectangleBorder(
@@ -261,7 +261,7 @@ abstract final class RawajTheme {
           borderSide: const BorderSide(color: RawajColors.danger),
         ),
       ),
-      tabBarTheme: TabBarTheme(
+      tabBarTheme: TabBarThemeData(
         labelColor: RawajColors.navy,
         unselectedLabelColor: RawajColors.lightSecondaryText,
         indicatorColor: RawajColors.blue,
@@ -306,7 +306,7 @@ abstract final class RawajTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: RawajColors.darkSurface,
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -315,7 +315,7 @@ abstract final class RawajTheme {
           side: const BorderSide(color: RawajColors.darkBorder, width: 1),
         ),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: RawajColors.darkSurface,
         elevation: 8,
         shape: RoundedRectangleBorder(
@@ -344,7 +344,7 @@ abstract final class RawajTheme {
           borderSide: const BorderSide(color: RawajColors.cyan, width: 1.6),
         ),
       ),
-      tabBarTheme: TabBarTheme(
+      tabBarTheme: TabBarThemeData(
         labelColor: RawajColors.cyan,
         unselectedLabelColor: RawajColors.darkSecondaryText,
         indicatorColor: RawajColors.cyan,
@@ -1334,7 +1334,8 @@ class RawajDropdown<T> extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         DropdownButtonFormField<T>(
-          value: value,
+          key: ValueKey<T?>(value),
+          initialValue: value,
           items: items,
           onChanged: onChanged,
           decoration: InputDecoration(
