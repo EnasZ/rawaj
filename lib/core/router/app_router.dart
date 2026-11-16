@@ -21,6 +21,7 @@ import 'package:bizflow/features/pos_and_sales/presentation/screens/pos_screen.d
 import 'package:bizflow/features/purchases_and_suppliers/presentation/screens/purchases_screen.dart';
 import 'package:bizflow/features/reports_and_dashboard/presentation/screens/reports_screen.dart';
 import 'package:bizflow/features/restaurant_and_cafe/presentation/screens/restaurant_screen.dart';
+import 'package:bizflow/features/settings/presentation/screens/backup_and_sync_screen.dart';
 import 'package:bizflow/features/settings/presentation/screens/settings_screen.dart';
 
 /// Declarative GoRouter configuration with onboarding, authentication, and RBAC route guards (Fixes SEC-02).
@@ -70,6 +71,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             RouteNames.employees => PermissionKeys.employeesManage,
             RouteNames.reports => PermissionKeys.accountingViewReports,
             RouteNames.usersAndRoles => PermissionKeys.userManage,
+            RouteNames.backupAndSync => PermissionKeys.backupManage,
             _ => null,
           };
           if (requiredPerm != null && !ctx.hasPermission(requiredPerm)) {
@@ -164,6 +166,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const UsersAndRolesScreen(),
           ),
           GoRoute(
+            path: RouteNames.backupAndSync,
+            builder: (context, state) => const BackupAndSyncScreen(),
+          ),
+          GoRoute(
             path: RouteNames.settings,
             builder: (context, state) => const SettingsScreen(),
           ),
@@ -172,3 +178,4 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+

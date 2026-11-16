@@ -71,7 +71,7 @@ class DashboardScreen extends ConsumerWidget {
   }
 
   List<({String title, String subtitle, IconData icon, String route})>
-      _permittedModules(AccessContext? ctx, BizStrings strings) {
+      _primaryEightModules(AccessContext? ctx, BizStrings strings) {
     final isAr = strings.isAr;
     final all = <({
       String title,
@@ -124,7 +124,7 @@ class DashboardScreen extends ConsumerWidget {
       ),
       (
         title: isAr ? 'المحلات' : 'Shops & Catalog',
-        subtitle: isAr ? 'الأصناف والباركود والمشتريات' : 'Catalog & Suppliers',
+        subtitle: isAr ? 'الأصناف والباركود والوحدات' : 'Products & Barcodes',
         icon: Icons.storefront_rounded,
         route: RouteNames.catalog,
         requiredPerm: PermissionKeys.catalogManage,
@@ -135,20 +135,6 @@ class DashboardScreen extends ConsumerWidget {
         icon: Icons.restaurant_rounded,
         route: RouteNames.restaurant,
         requiredPerm: PermissionKeys.restaurantOperate,
-      ),
-      (
-        title: isAr ? 'العملاء والبيع الآجل' : 'Customers & Credit',
-        subtitle: isAr ? 'الذمم وسندات القبض وكشف الحساب' : 'Receivables & Receipts',
-        icon: Icons.people_alt_rounded,
-        route: RouteNames.customers,
-        requiredPerm: PermissionKeys.customersOperate,
-      ),
-      (
-        title: isAr ? 'الموظفون والرواتب' : 'Employees & Payroll',
-        subtitle: isAr ? 'الحضور والسلفيات وصرف الرواتب' : 'Attendance & Advances',
-        icon: Icons.badge_rounded,
-        route: RouteNames.employees,
-        requiredPerm: PermissionKeys.employeesManage,
       ),
     ];
 
@@ -167,6 +153,65 @@ class DashboardScreen extends ConsumerWidget {
     ];
   }
 
+  List<({String title, IconData icon, String route})> _secondaryModules(
+    AccessContext? ctx,
+    BizStrings strings,
+  ) {
+    final isAr = strings.isAr;
+    final all = <({
+      String title,
+      IconData icon,
+      String route,
+      String? requiredPerm,
+    })>[
+      (
+        title: isAr ? 'العملاء والبيع الآجل' : 'Customers & Credit',
+        icon: Icons.people_alt_rounded,
+        route: RouteNames.customers,
+        requiredPerm: PermissionKeys.customersOperate,
+      ),
+      (
+        title: isAr ? 'الموظفون والرواتب' : 'Employees & Payroll',
+        icon: Icons.badge_rounded,
+        route: RouteNames.employees,
+        requiredPerm: PermissionKeys.employeesManage,
+      ),
+      (
+        title: isAr ? 'المشتريات والموردون' : 'Purchases & Suppliers',
+        icon: Icons.local_shipping_rounded,
+        route: RouteNames.purchases,
+        requiredPerm: PermissionKeys.purchasesManage,
+      ),
+      (
+        title: isAr ? 'المستخدمون والصلاحيات' : 'Users & Roles',
+        icon: Icons.admin_panel_settings_rounded,
+        route: RouteNames.usersAndRoles,
+        requiredPerm: PermissionKeys.userManage,
+      ),
+      (
+        title: isAr ? 'النسخ الاحتياطي والمزامنة' : 'Backup & Sync',
+        icon: Icons.cloud_sync_rounded,
+        route: RouteNames.backupAndSync,
+        requiredPerm: PermissionKeys.backupManage,
+      ),
+      (
+        title: isAr ? 'الإعدادات' : 'Settings',
+        icon: Icons.settings_rounded,
+        route: RouteNames.settings,
+        requiredPerm: null,
+      ),
+    ];
+
+    return [
+      for (final m in all)
+        if (ctx == null ||
+            ctx.isOwner ||
+            m.requiredPerm == null ||
+            ctx.hasPermission(m.requiredPerm!))
+          (title: m.title, icon: m.icon, route: m.route),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = BizStrings.of(context);
@@ -175,7 +220,8 @@ class DashboardScreen extends ConsumerWidget {
     final accessContext = user?.toAccessContext();
     final reportsAsync = ref.watch(reportsDashboardControllerProvider);
 
-    final modules = _permittedModules(accessContext, strings);
+    final primaryModules = _primaryEightModules(accessContext, strings);
+    final secondaryModules = _secondaryModules(accessContext, strings);
     final nowFormatted = _formatLiveDate(DateTime.now(), isAr);
 
     return reportsAsync.when(
@@ -194,6 +240,17 @@ class DashboardScreen extends ConsumerWidget {
             bundle?.estimatedProfitReport.netSalesRevenueInclTaxMinor ?? 0;
         final netProfitMinor =
             bundle?.estimatedProfitReport.estimatedOperatingProfitMinor ?? 0;
+        final netPurchasesMinor =
+            bundle?.purchasesReport.netPurchasesInclTaxMinor ?? 0;
+        final purchasesInvoicesCount =
+            bundle?.purchasesReport.receivedPurchaseInvoicesCount ?? 0;
+        final productsCount =
+            bundle?.inventoryStockReport.totalSkuVariantsTracked ?? 0;
+        final customersCount =
+            bundle?.customersReport.totalActiveCustomersCount ?? 0;
+        final openShiftsCount = bundle?.shiftsReport.openShiftsCount ?? 0;
+        final expectedCashMinor =
+            bundle?.shiftsReport.totalExpectedCashMinor ?? 0;
         final invoicesCount = bundle?.dailySales.fold<int>(
               0,
               (sum, b) => sum + b.salesInvoicesCount,
@@ -201,9 +258,16 @@ class DashboardScreen extends ConsumerWidget {
             0;
         final lowStockCount =
             bundle?.inventoryStockReport.lowStockItems.length ?? 0;
-        final activeBranchName = dashboardState.branches.isNotEmpty
-            ? dashboardState.branches.first.nameAr
-            : '';
+        final selectedBranchId = dashboardState.filter.branchId;
+        final activeBranchName = selectedBranchId != null
+            ? (dashboardState.branches
+                    .where((b) => b.id == selectedBranchId)
+                    .map((b) => b.nameAr)
+                    .firstOrNull ??
+                (isAr ? 'كل الفروع' : 'All Branches'))
+            : (dashboardState.branches.isNotEmpty
+                ? dashboardState.branches.first.nameAr
+                : (isAr ? 'الفرع الرئيسي' : 'Main Branch'));
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(RawajSpacing.lg),
@@ -213,14 +277,101 @@ class DashboardScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 1. Top RAWAJ Glass Header
+                  // 1. Top RAWAJ Glass Header with Company & Branch Selector
                   RawajGlassHeader(
-                    userFullName: user?.fullName ?? (isAr ? 'مستخدم النظام' : 'System User'),
+                    userFullName: user?.fullName ??
+                        (isAr ? 'مستخدم النظام' : 'System User'),
                     roleLabel: _roleLabelAr(user?.roleCode ?? '', isAr),
                     companyName: dashboardState.companyNameAr,
                     branchName: activeBranchName,
                     formattedDateTime: nowFormatted,
                     onHomeTap: () => context.go(RouteNames.dashboard),
+                    trailingAction: PopupMenuButton<String?>(
+                      tooltip: isAr
+                          ? 'تحديد الشركة والفرع'
+                          : 'Select Company & Branch',
+                      onSelected: (branchId) {
+                        if (branchId == '__MANAGE_COMPANIES__') {
+                          context.go(RouteNames.branches);
+                        } else {
+                          ref
+                              .read(reportsDashboardControllerProvider.notifier)
+                              .setBranchFilter(branchId);
+                        }
+                      },
+                      itemBuilder: (ctx) => [
+                        PopupMenuItem<String?>(
+                          value: null,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.layers_rounded, size: 18),
+                              const SizedBox(width: 8),
+                              Text(
+                                isAr
+                                    ? 'كل الفروع (${dashboardState.companyNameAr})'
+                                    : 'All Branches (${dashboardState.companyNameAr})',
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final b in dashboardState.branches)
+                          PopupMenuItem<String?>(
+                            value: b.id,
+                            child: Row(
+                              children: [
+                                const Icon(Icons.store_rounded, size: 18),
+                                const SizedBox(width: 8),
+                                Text(b.nameAr),
+                              ],
+                            ),
+                          ),
+                        const PopupMenuDivider(),
+                        PopupMenuItem<String?>(
+                          value: '__MANAGE_COMPANIES__',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.apartment_rounded, size: 18),
+                              const SizedBox(width: 8),
+                              Text(
+                                isAr
+                                    ? 'إدارة الشركات والفروع...'
+                                    : 'Manage Companies & Branches...',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: RawajColors.blue.withValues(alpha: 0.12),
+                          borderRadius: RawajRadius.circularSm,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.apartment_rounded,
+                              size: 16,
+                              color: RawajColors.blue,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              activeBranchName,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                          ],
+                        ),
+                      ),
+                    ),
                     onLogoutTap: () {
                       ref.read(authControllerProvider.notifier).logout();
                       context.go(RouteNames.login);
@@ -228,7 +379,7 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: RawajSpacing.lg),
 
-                  // 2. Main 8-Module Launcher Grid + Side Promotional / Quick-Status Panel
+                  // 2. Main 8-Module Launcher Grid + Side Operational Status Panel
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final isDesktop = constraints.maxWidth >= 920;
@@ -245,9 +396,9 @@ class DashboardScreen extends ConsumerWidget {
                           crossAxisSpacing: RawajSpacing.md,
                           childAspectRatio: 1.38,
                         ),
-                        itemCount: modules.length,
+                        itemCount: primaryModules.length,
                         itemBuilder: (context, index) {
-                          final item = modules[index];
+                          final item = primaryModules[index];
                           return RawajDashboardCard(
                             title: item.title,
                             subtitle: item.subtitle,
@@ -258,7 +409,24 @@ class DashboardScreen extends ConsumerWidget {
                       );
 
                       if (!isDesktop) {
-                        return grid;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            grid,
+                            const SizedBox(height: RawajSpacing.md),
+                            _buildSmartManagementSideBanner(
+                              context,
+                              isAr: isAr,
+                              currency: currency,
+                              lowStockCount: lowStockCount,
+                              invoicesCount: invoicesCount,
+                              openShiftsCount: openShiftsCount,
+                              expectedCashMinor: expectedCashMinor,
+                              productsCount: productsCount,
+                              customersCount: customersCount,
+                            ),
+                          ],
+                        );
                       }
 
                       return Row(
@@ -271,23 +439,50 @@ class DashboardScreen extends ConsumerWidget {
                             child: _buildSmartManagementSideBanner(
                               context,
                               isAr: isAr,
+                              currency: currency,
                               lowStockCount: lowStockCount,
                               invoicesCount: invoicesCount,
+                              openShiftsCount: openShiftsCount,
+                              expectedCashMinor: expectedCashMinor,
+                              productsCount: productsCount,
+                              customersCount: customersCount,
                             ),
                           ),
                         ],
                       );
                     },
                   ),
-                  const SizedBox(height: RawajSpacing.lg),
+                  const SizedBox(height: RawajSpacing.md),
 
-                  // 3. Bottom Analytics & Real-Data KPI Strip (Monthly Chart + Total Sales + Total Profits)
+                  // Secondary Quick-Access Strip for remaining ERP modules
+                  if (secondaryModules.isNotEmpty) ...[
+                    Wrap(
+                      spacing: RawajSpacing.sm,
+                      runSpacing: RawajSpacing.xs,
+                      children: [
+                        for (final sec in secondaryModules)
+                          RawajCategoryPill(
+                            label: sec.title,
+                            icon: sec.icon,
+                            isSelected: false,
+                            onTap: () => context.go(sec.route),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: RawajSpacing.md),
+                  ],
+
+                  // 3. Bottom Analytics & Real-Data KPI Strip (Monthly Chart + Total Sales + Total Profits + Purchases Summary)
                   _buildAnalyticsAndKpiStrip(
                     context,
                     isAr: isAr,
                     currency: currency,
                     netSalesMinor: netSalesMinor,
                     netProfitMinor: netProfitMinor,
+                    netPurchasesMinor: netPurchasesMinor,
+                    purchasesInvoicesCount: purchasesInvoicesCount,
+                    productsCount: productsCount,
+                    customersCount: customersCount,
                     invoicesCount: invoicesCount,
                     lowStockCount: lowStockCount,
                     bundle: bundle,
@@ -304,8 +499,13 @@ class DashboardScreen extends ConsumerWidget {
   Widget _buildSmartManagementSideBanner(
     BuildContext context, {
     required bool isAr,
+    required String currency,
     required int lowStockCount,
     required int invoicesCount,
+    required int openShiftsCount,
+    required int expectedCashMinor,
+    required int productsCount,
+    required int customersCount,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return RawajGlassCard(
@@ -319,9 +519,11 @@ class DashboardScreen extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           const RawajLogo(size: 46, showWordmark: false),
-          const SizedBox(height: RawajSpacing.lg),
+          const SizedBox(height: RawajSpacing.md),
           Text(
-            isAr ? 'إدارة أذكى ..\nلنجاح أكبر ..' : 'Smarter Control..\nGreater Growth..',
+            isAr
+                ? 'إدارة أذكى ..\nلنجاح أكبر ..'
+                : 'Smarter Control..\nGreater Growth..',
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w900,
@@ -329,18 +531,18 @@ class DashboardScreen extends ConsumerWidget {
               height: 1.35,
             ),
           ),
-          const SizedBox(height: RawajSpacing.sm),
+          const SizedBox(height: RawajSpacing.xs),
           Text(
             isAr
                 ? 'كل أعمالك في مكان واحد: مخازن، مبيعات، مطاعم، وحسابات مترابطة لحظياً.'
                 : 'All your operations connected in one unified local-first workspace.',
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 12,
               color: Colors.white.withValues(alpha: 0.85),
-              height: 1.45,
+              height: 1.4,
             ),
           ),
-          const SizedBox(height: RawajSpacing.lg),
+          const SizedBox(height: RawajSpacing.md),
           Container(
             padding: const EdgeInsets.all(RawajSpacing.sm),
             decoration: BoxDecoration(
@@ -352,10 +554,10 @@ class DashboardScreen extends ConsumerWidget {
               children: [
                 Text(
                   isAr
-                      ? 'الفواتير المكتملة: $invoicesCount'
-                      : 'Completed Invoices: $invoicesCount',
+                      ? 'المنتجات: $productsCount  |  العملاء: $customersCount'
+                      : 'Products: $productsCount  |  Customers: $customersCount',
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
@@ -363,10 +565,34 @@ class DashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(
                   isAr
-                      ? 'تنبيهات نواقص المخزون: $lowStockCount'
+                      ? 'حالة الوردية: ${openShiftsCount > 0 ? 'مفتوحة ($openShiftsCount)' : 'مغلقة'}'
+                      : 'Shift Status: ${openShiftsCount > 0 ? 'Open ($openShiftsCount)' : 'Closed'}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: openShiftsCount > 0
+                        ? const Color(0xFF6EE7B7)
+                        : Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isAr
+                      ? 'رصيد الخزينة المتوقع: ${_fmtMoney(expectedCashMinor, currency)}'
+                      : 'Expected Cashbox: ${_fmtMoney(expectedCashMinor, currency)}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isAr
+                      ? 'تنبيهات نقص المخزون: $lowStockCount'
                       : 'Low Stock Alerts: $lowStockCount',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: lowStockCount > 0
                         ? const Color(0xFFFCD34D)
@@ -387,6 +613,10 @@ class DashboardScreen extends ConsumerWidget {
     required String currency,
     required int netSalesMinor,
     required int netProfitMinor,
+    required int netPurchasesMinor,
+    required int purchasesInvoicesCount,
+    required int productsCount,
+    required int customersCount,
     required int invoicesCount,
     required int lowStockCount,
     required ComprehensiveBusinessReportBundle? bundle,
@@ -398,7 +628,7 @@ class DashboardScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(RawajSpacing.lg),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 760;
+          final isWide = constraints.maxWidth >= 860;
 
           final chartSection = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -407,7 +637,9 @@ class DashboardScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    isAr ? 'أداء الأعمال هذا الشهر' : 'Monthly Business Performance',
+                    isAr
+                        ? 'أداء الأعمال هذا الشهر'
+                        : 'Monthly Business Performance',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
@@ -439,8 +671,8 @@ class DashboardScreen extends ConsumerWidget {
             title: isAr ? 'إجمالي المبيعات' : 'Total Net Sales',
             formattedValue: _fmtMoney(netSalesMinor, currency),
             subtitle: isAr
-                ? '$invoicesCount فاتورة مكتملة'
-                : '$invoicesCount completed invoices',
+                ? '$invoicesCount فاتورة مبيعات'
+                : '$invoicesCount sales invoices',
             icon: Icons.shopping_bag_outlined,
             accentColor: RawajColors.blue,
           );
@@ -450,11 +682,22 @@ class DashboardScreen extends ConsumerWidget {
             title: isAr ? 'إجمالي الأرباح' : 'Estimated Net Profit',
             formattedValue: _fmtMoney(netProfitMinor, currency),
             subtitle: isAr
-                ? 'صافي الربح التقديري بعد التكلفة والمصروفات'
+                ? 'صافي الربح بعد التكلفة والمصروفات'
                 : 'Net profit after WAC COGS & expenses',
             icon: Icons.insights_rounded,
             accentColor:
                 netProfitMinor >= 0 ? RawajColors.success : RawajColors.danger,
+          );
+
+          final purchasesKpi = _buildKpiMetricColumn(
+            context,
+            title: isAr ? 'ملخص المشتريات' : 'Purchases Summary',
+            formattedValue: _fmtMoney(netPurchasesMinor, currency),
+            subtitle: isAr
+                ? '$purchasesInvoicesCount فاتورة توريد  •  $productsCount صنف  •  $customersCount عميل'
+                : '$purchasesInvoicesCount purchase bills  •  $productsCount SKUs  •  $customersCount customers',
+            icon: Icons.local_shipping_outlined,
+            accentColor: RawajColors.cyan,
           );
 
           if (!isWide) {
@@ -470,6 +713,8 @@ class DashboardScreen extends ConsumerWidget {
                     Expanded(child: profitKpi),
                   ],
                 ),
+                const SizedBox(height: RawajSpacing.md),
+                purchasesKpi,
               ],
             );
           }
@@ -478,11 +723,13 @@ class DashboardScreen extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(flex: 5, child: chartSection),
+                Expanded(flex: 4, child: chartSection),
                 const VerticalDivider(width: RawajSpacing.xl, thickness: 1),
                 Expanded(flex: 3, child: salesKpi),
                 const VerticalDivider(width: RawajSpacing.xl, thickness: 1),
                 Expanded(flex: 3, child: profitKpi),
+                const VerticalDivider(width: RawajSpacing.xl, thickness: 1),
+                Expanded(flex: 3, child: purchasesKpi),
               ],
             ),
           );
@@ -553,6 +800,7 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 }
+
 
 class _PerformanceChartPainter extends CustomPainter {
   final List<double> points;

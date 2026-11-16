@@ -8,10 +8,10 @@ import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 
 /// Responsive & Permission-Aware Navigation Shell for رَواج | RAWAJ:
-/// - Windows Desktop (>= 1100px): Expanded RawajSidebar.
+/// - Windows Desktop (>= 1100px): Collapsible RawajSidebar (expanded by default, user-collapsible).
 /// - Android Tablet (680px - 1099px): Compact RawajSidebar rail.
 /// - Android Phone (< 680px): 4-Icon Floating Bottom Dock (RawajFloatingDock) with zero overflow (Fixes DEF-06 & SEC-02).
-class BizNavigationShell extends StatelessWidget {
+class BizNavigationShell extends StatefulWidget {
   final Widget child;
   final String currentLocation;
   final String companyName;
@@ -29,13 +29,20 @@ class BizNavigationShell extends StatelessWidget {
     required this.onLogout,
   });
 
+  @override
+  State<BizNavigationShell> createState() => _BizNavigationShellState();
+}
+
+class _BizNavigationShellState extends State<BizNavigationShell> {
+  bool _isSidebarCollapsed = false;
+
   List<({
     String route,
     IconData icon,
     IconData selectedIcon,
     String label,
   })> _visibleDestinations(BizStrings strings) {
-    final ctx = accessContext;
+    final ctx = widget.accessContext;
     bool can(String perm) =>
         ctx == null || ctx.isOwner || ctx.hasPermission(perm);
 
@@ -125,6 +132,13 @@ class BizNavigationShell extends StatelessWidget {
           selectedIcon: Icons.admin_panel_settings_rounded,
           label: strings.navUsersAndRoles,
         ),
+      if (can(PermissionKeys.backupManage))
+        (
+          route: RouteNames.backupAndSync,
+          icon: Icons.cloud_sync_outlined,
+          selectedIcon: Icons.cloud_sync_rounded,
+          label: strings.isAr ? 'النسخ الاحتياطي والمزامنة' : 'Backup & Sync',
+        ),
       (
         route: RouteNames.settings,
         icon: Icons.settings_outlined,
@@ -141,7 +155,7 @@ class BizNavigationShell extends StatelessWidget {
     final destinations = _visibleDestinations(strings);
 
     int selectedSidebarIndex = destinations.indexWhere(
-      (d) => currentLocation.startsWith(d.route),
+      (d) => widget.currentLocation.startsWith(d.route),
     );
     if (selectedSidebarIndex < 0) selectedSidebarIndex = 0;
 
@@ -170,7 +184,7 @@ class BizNavigationShell extends StatelessWidget {
     ];
 
     int selectedDockIndex = dockRoutes.indexWhere(
-      (d) => currentLocation.startsWith(d.route),
+      (d) => widget.currentLocation.startsWith(d.route),
     );
     if (selectedDockIndex < 0) selectedDockIndex = 0;
 
@@ -205,9 +219,15 @@ class BizNavigationShell extends StatelessWidget {
                   if (isWide)
                     RawajSidebar(
                       selectedIndex: selectedSidebarIndex,
-                      extended: isDesktop,
-                      companyName: companyName,
-                      branchName: currentUsername,
+                      extended: isDesktop && !_isSidebarCollapsed,
+                      companyName: widget.companyName,
+                      branchName: widget.currentUsername,
+                      onToggleExtended: isDesktop
+                          ? () => setState(
+                                () => _isSidebarCollapsed =
+                                    !_isSidebarCollapsed,
+                              )
+                          : null,
                       items: [
                         for (final d in destinations)
                           (
@@ -222,7 +242,7 @@ class BizNavigationShell extends StatelessWidget {
                         }
                       },
                     ),
-                  Expanded(child: child),
+                  Expanded(child: widget.child),
                 ],
               ),
             ),
@@ -246,3 +266,4 @@ class BizNavigationShell extends StatelessWidget {
     );
   }
 }
+

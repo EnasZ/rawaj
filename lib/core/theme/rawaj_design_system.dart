@@ -1611,6 +1611,7 @@ class RawajSidebar extends StatelessWidget {
   final String companyName;
   final String branchName;
   final List<({IconData icon, IconData selectedIcon, String label})> items;
+  final VoidCallback? onToggleExtended;
 
   const RawajSidebar({
     super.key,
@@ -1620,12 +1621,14 @@ class RawajSidebar extends StatelessWidget {
     required this.companyName,
     required this.branchName,
     required this.items,
+    this.onToggleExtended,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
       width: extended ? 248 : 78,
       decoration: BoxDecoration(
         color: isDark
@@ -1646,7 +1649,22 @@ class RawajSidebar extends StatelessWidget {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const RawajLogo(size: 40, showWordmark: true),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: RawajLogo(size: 40, showWordmark: true),
+                          ),
+                          if (onToggleExtended != null)
+                            IconButton(
+                              tooltip: 'طي القائمة الجانبية',
+                              onPressed: onToggleExtended,
+                              icon: const Icon(
+                                Icons.menu_open_rounded,
+                                size: 20,
+                              ),
+                            ),
+                        ],
+                      ),
                       if (companyName.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Text(
@@ -1668,8 +1686,21 @@ class RawajSidebar extends StatelessWidget {
                         ),
                     ],
                   )
-                : const Center(
-                    child: RawajLogo(size: 38, showWordmark: false),
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Center(
+                        child: RawajLogo(size: 38, showWordmark: false),
+                      ),
+                      if (onToggleExtended != null) ...[
+                        const SizedBox(height: 6),
+                        IconButton(
+                          tooltip: 'توسيع القائمة الجانبية',
+                          onPressed: onToggleExtended,
+                          icon: const Icon(Icons.menu_rounded, size: 20),
+                        ),
+                      ],
+                    ],
                   ),
           ),
           const Divider(height: 1),
@@ -1758,6 +1789,7 @@ class RawajSidebar extends StatelessWidget {
     );
   }
 }
+
 
 typedef RawajNavigation = RawajSidebar;
 

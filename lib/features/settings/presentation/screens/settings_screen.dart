@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/localization/app_localizations.dart';
+import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
 import 'package:bizflow/features/backup_and_restore/presentation/controllers/backup_controller.dart';
+import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
 import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
 import 'package:bizflow/features/sync_and_backend/presentation/controllers/sync_controller.dart';
@@ -23,6 +26,9 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _encryptNewBackup = false;
   bool _uploadToDriveOnBackup = false;
+  bool _autoPrintReceiptOnCheckout = true;
+  bool _showTaxBreakdownOnReceipt = true;
+  String _thermalPaperSize = '80mm';
   final TextEditingController _passphraseController = TextEditingController();
   final TextEditingController _backupNotesController = TextEditingController();
   final TextEditingController _oauthTokenController = TextEditingController();
@@ -188,8 +194,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final strings = BizStrings.of(context);
     final settingsAsync = ref.watch(settingsControllerProvider);
+    final companyAsync = ref.watch(companyControllerProvider);
     final backupAsync = ref.watch(backupControllerProvider);
     final syncAsync = ref.watch(syncControllerProvider);
+    final activeCompany = companyAsync.valueOrNull?.activeCompany;
+    final activeBranches = companyAsync.valueOrNull?.branches ?? const [];
 
     return settingsAsync.when(
       loading: () => const BizLoadingView(),
@@ -206,11 +215,162 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'الإعدادات والنسخ الاحتياطي والتعافي من الكوارث',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'الإعدادات العامة والتهيئة والنسخ الاحتياطي',
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                         ),
+                      ),
+                      BizButton(
+                        label: 'فتح شاشة النسخ الاحتياطي والمزامنة',
+                        icon: Icons.cloud_sync_rounded,
+                        onPressed: () => context.go(RouteNames.backupAndSync),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: BizDesignTokens.spaceLg),
+
+                  // 0. Company, Branch, Currency & Receipt/Printer Settings Card
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'بيانات الشركة والفرع والعملة والفاتورة',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    context.go(RouteNames.branches),
+                                icon: const Icon(
+                                  Icons.apartment_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('إدارة الشركات والفروع'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: BizDesignTokens.spaceSm),
+                          Wrap(
+                            spacing: BizDesignTokens.spaceLg,
+                            runSpacing: BizDesignTokens.spaceSm,
+                            children: [
+                              Chip(
+                                avatar: const Icon(
+                                  Icons.business_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  'الشركة النشطة: ${activeCompany?.nameAr ?? 'رَواج للتجارة والأعمال'}',
+                                ),
+                              ),
+                              Chip(
+                                avatar: const Icon(
+                                  Icons.store_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  'الفروع المسجلة: ${activeBranches.length}',
+                                ),
+                              ),
+                              Chip(
+                                avatar: const Icon(
+                                  Icons.payments_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  'العملة والتنسيق: ${activeCompany?.baseCurrency ?? 'SAR'} (دقة قرش/هللة Minor Units)',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: BizDesignTokens.spaceXl),
+                          Text(
+                            'إعدادات الفاتورة والطباعة الحرارية (Receipt & Printer)',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _autoPrintReceiptOnCheckout,
+                            onChanged: (v) => setState(
+                              () => _autoPrintReceiptOnCheckout = v,
+                            ),
+                            title: const Text(
+                              'طباعة إيصال نقطة البيع تلقائياً فور إتمام الفاتورة',
+                            ),
+                          ),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _showTaxBreakdownOnReceipt,
+                            onChanged: (v) => setState(
+                              () => _showTaxBreakdownOnReceipt = v,
+                            ),
+                            title: const Text(
+                              'إظهار تفصيل الضريبة والحد الائتماني المتبقي على إيصال العميل',
+                            ),
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('مقاس ورق الطابعة الحرارية:'),
+                              DropdownButton<String>(
+                                value: _thermalPaperSize,
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: '80mm',
+                                    child: Text('80mm قياسي'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: '58mm',
+                                    child: Text('58mm مدمج'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'A4',
+                                    child: Text('A4 فاتورة ضريبية'),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _thermalPaperSize = v);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                          const Divider(height: BizDesignTokens.spaceXl),
+                          const ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.info_outline_rounded),
+                            title: Text(
+                              'معلومات التطبيق: رَواج | RAWAJ — كل أعمالك في مكان واحد',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              'الإصدار 2.5.0 • قاعدة بيانات Drift / SQLite Unified Schema v11 • متوافق مع Windows Desktop & Android',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(height: BizDesignTokens.spaceLg),
 
@@ -228,6 +388,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
+
                           const SizedBox(height: BizDesignTokens.spaceSm),
                           ListTile(
                             leading: Icon(

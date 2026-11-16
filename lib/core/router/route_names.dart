@@ -16,5 +16,7 @@ abstract final class RouteNames {
   static const String branches = '/branches';
   static const String reports = '/reports';
   static const String usersAndRoles = '/users-roles';
+  static const String backupAndSync = '/backup-sync';
   static const String settings = '/settings';
 }
+
