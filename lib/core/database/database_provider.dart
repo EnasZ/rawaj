@@ -12,5 +12,5 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 
 /// Provides the cryptographic [PasswordHasher] service.
 final passwordHasherProvider = Provider<PasswordHasher>((ref) {
-  return PasswordHasher();
+  return const PasswordHasher();
 });

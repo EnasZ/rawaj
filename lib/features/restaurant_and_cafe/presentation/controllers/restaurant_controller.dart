@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizflow/core/database/database_provider.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
+import 'package:bizflow/core/utils/id_generator.dart';
 import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
 import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
 import 'package:bizflow/features/catalog_and_products/presentation/controllers/catalog_controller.dart';

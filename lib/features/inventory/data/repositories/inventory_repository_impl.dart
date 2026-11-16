@@ -970,8 +970,9 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         targetBranchId: session.branchId,
         requiredPermission: PermissionKeys.inventoryOperate,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       if (session.status != StocktakingStatus.draft) {
@@ -1057,8 +1058,9 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         targetBranchId: session.branchId,
         requiredPermission: PermissionKeys.inventoryAdjust,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       // Idempotent return if already completed
@@ -1668,8 +1670,9 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         targetBranchId: transfer.sourceBranchId,
         requiredPermission: PermissionKeys.inventoryOperate,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       if (transfer.status != StockTransferStatus.draft) {
@@ -1786,8 +1789,9 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         targetBranchId: transfer.destinationBranchId,
         requiredPermission: PermissionKeys.inventoryOperate,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       if (transfer.status != StockTransferStatus.dispatched) {
@@ -1903,8 +1907,9 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         targetBranchId: transfer.sourceBranchId,
         requiredPermission: PermissionKeys.inventoryOperate,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       if (transfer.status == StockTransferStatus.received) {

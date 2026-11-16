@@ -461,7 +461,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                 border: Border.all(
                                   color: isLow
                                       ? RawajColors.warningAmber
-                                          .withOpacity(0.5)
+                                          .withValues(alpha: 0.5)
                                       : RawajColors.glassBorderLight,
                                 ),
                               ),
@@ -516,7 +516,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                     ),
                                     decoration: BoxDecoration(
                                       color: RawajColors.royalBlue
-                                          .withOpacity(0.12),
+                                          .withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Text(

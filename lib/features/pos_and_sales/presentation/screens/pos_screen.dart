@@ -93,11 +93,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   margin: const EdgeInsets.only(bottom: BizDesignTokens.spaceSm),
                   padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
                   decoration: BoxDecoration(
-                    color: RawajColors.errorCrimson.withOpacity(0.1),
+                    color: RawajColors.errorCrimson.withValues(alpha: 0.1),
                     borderRadius:
                         BorderRadius.circular(BizDesignTokens.radiusMd),
                     border: Border.all(
-                      color: RawajColors.errorCrimson.withOpacity(0.4),
+                      color: RawajColors.errorCrimson.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Row(
@@ -116,11 +116,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   margin: const EdgeInsets.only(bottom: BizDesignTokens.spaceSm),
                   padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
                   decoration: BoxDecoration(
-                    color: RawajColors.successEmerald.withOpacity(0.1),
+                    color: RawajColors.successEmerald.withValues(alpha: 0.1),
                     borderRadius:
                         BorderRadius.circular(BizDesignTokens.radiusMd),
                     border: Border.all(
-                      color: RawajColors.successEmerald.withOpacity(0.4),
+                      color: RawajColors.successEmerald.withValues(alpha: 0.4),
                     ),
                   ),
                   child: Row(
@@ -420,8 +420,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  RawajColors.royalBlue.withOpacity(0.15),
-                  RawajColors.cyanGlow.withOpacity(0.22),
+                  RawajColors.royalBlue.withValues(alpha: 0.15),
+                  RawajColors.cyanGlow.withValues(alpha: 0.22),
                 ],
               ),
               borderRadius: BorderRadius.circular(14),

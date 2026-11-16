@@ -552,8 +552,9 @@ class PosRepositoryImpl implements IPosRepository {
         targetBranchId: origInvoice.branchId,
         requiredPermission: PermissionKeys.posOperate,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       if (origInvoice.invoiceType != SalesInvoiceType.sale) {
@@ -1039,8 +1040,9 @@ class PosRepositoryImpl implements IPosRepository {
         targetBranchId: invoice.branchId,
         requiredPermission: PermissionKeys.posCancelOrReturn,
       );
-      if (permCheck.isLeft()) {
-        return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final permFailure = permCheck.getLeft().toNullable();
+      if (permFailure != null) {
+        return Left(permFailure);
       }
 
       if (invoice.status == SalesInvoiceStatus.voided) {

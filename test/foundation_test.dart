@@ -24,7 +24,7 @@ void main() {
     setUp(() {
       db = AppDatabase.forTesting();
       // Use reduced PBKDF2 iterations in unit tests for fast execution while testing identical logic
-      passwordHasher = PasswordHasher(iterations: 1000);
+      passwordHasher = const PasswordHasher(iterations: 1000);
       settingsRepo = SettingsRepositoryImpl(db);
       companyRepo = CompanyRepositoryImpl(db);
       authRepo = AuthRepositoryImpl(db);

@@ -228,7 +228,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         companyId: companyId,
         branchId: branchId,
       );
-      return allRes.fold(
+      final Either<Failure, DiningTableEntity> result = allRes.fold(
         Left.new,
         (tables) => Right(
           tables.firstWhere(
@@ -236,6 +236,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
           ),
         ),
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -645,7 +646,8 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
       }
       if (ing.quantityScaled <= 0 ||
           !UnitConversionCalculator.isValidConversionFactor(
-            ing.conversionFactorScaled,
+            conversionFactorScaled: ing.conversionFactorScaled,
+            baseUnitAllowsDecimals: true,
           )) {
         return const Left(
           ValidationFailure(
@@ -825,10 +827,11 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         companyId: companyId,
         warehouseIdForCosting: warehouseIdForCosting,
       );
-      return allRecipes.fold(
+      final Either<Failure, ProductRecipeEntity> result = allRecipes.fold(
         Left.new,
         (list) => Right(list.firstWhere((r) => r.id == recipeId)),
       );
+      return result;
     } on _RestaurantTxException catch (e) {
       return Left(e.failure);
     } catch (e) {
@@ -1479,7 +1482,8 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
             m.ingredientUnitId == null ||
             m.ingredientQuantityScaled <= 0 ||
             !UnitConversionCalculator.isValidConversionFactor(
-              m.ingredientConversionFactorScaled,
+              conversionFactorScaled: m.ingredientConversionFactorScaled,
+              baseUnitAllowsDecimals: true,
             )) {
           return const Left(
             ValidationFailure(
@@ -3749,7 +3753,8 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
 
     if (quantityScaled <= 0 ||
         !UnitConversionCalculator.isValidConversionFactor(
-          conversionFactorScaled,
+          conversionFactorScaled: conversionFactorScaled,
+          baseUnitAllowsDecimals: true,
         )) {
       return const Left(
         ValidationFailure(

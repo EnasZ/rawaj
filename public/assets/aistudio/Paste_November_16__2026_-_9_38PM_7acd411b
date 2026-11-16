@@ -1,0 +1,1428 @@
+[{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/catalog_and_products/data/repositories/catalog_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "argument_type_not_assignable",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/argument_type_not_assignable",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The argument type 'String?' can't be assigned to the parameter type 'String'. ",
+	"source": "dart",
+	"startLineNumber": 293,
+	"startColumn": 46,
+	"endLineNumber": 293,
+	"endColumn": 55,
+	"modelVersionId": 1,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/catalog_and_products/data/repositories/catalog_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "argument_type_not_assignable",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/argument_type_not_assignable",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The argument type 'String?' can't be assigned to the parameter type 'String'. ",
+	"source": "dart",
+	"startLineNumber": 294,
+	"startColumn": 46,
+	"endLineNumber": 294,
+	"endColumn": 55,
+	"modelVersionId": 1,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/catalog_and_products/data/repositories/catalog_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 626,
+	"startColumn": 7,
+	"endLineNumber": 626,
+	"endColumn": 13,
+	"modelVersionId": 1,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'conversionFactorScaled' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 647,
+	"startColumn": 37,
+	"endLineNumber": 647,
+	"endColumn": 60,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'baseUnitAllowsDecimals' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 647,
+	"startColumn": 37,
+	"endLineNumber": 647,
+	"endColumn": 60,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "extra_positional_arguments_could_be_named",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/extra_positional_arguments_could_be_named",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Too many positional arguments: 0 expected, but 1 found.\nTry removing the extra positional arguments, or specifying the name for named arguments.",
+	"source": "dart",
+	"startLineNumber": 648,
+	"startColumn": 13,
+	"endLineNumber": 648,
+	"endColumn": 39,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'conversionFactorScaled' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 1481,
+	"startColumn": 39,
+	"endLineNumber": 1481,
+	"endColumn": 62,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'baseUnitAllowsDecimals' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 1481,
+	"startColumn": 39,
+	"endLineNumber": 1481,
+	"endColumn": 62,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "extra_positional_arguments_could_be_named",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/extra_positional_arguments_could_be_named",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Too many positional arguments: 0 expected, but 1 found.\nTry removing the extra positional arguments, or specifying the name for named arguments.",
+	"source": "dart",
+	"startLineNumber": 1482,
+	"startColumn": 15,
+	"endLineNumber": 1482,
+	"endColumn": 49,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'conversionFactorScaled' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 3751,
+	"startColumn": 35,
+	"endLineNumber": 3751,
+	"endColumn": 58,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'baseUnitAllowsDecimals' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 3751,
+	"startColumn": 35,
+	"endLineNumber": 3751,
+	"endColumn": 58,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "extra_positional_arguments_could_be_named",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/extra_positional_arguments_could_be_named",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Too many positional arguments: 0 expected, but 1 found.\nTry removing the extra positional arguments, or specifying the name for named arguments.",
+	"source": "dart",
+	"startLineNumber": 3752,
+	"startColumn": 11,
+	"endLineNumber": 3752,
+	"endColumn": 33,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 231,
+	"startColumn": 7,
+	"endLineNumber": 231,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 828,
+	"startColumn": 7,
+	"endLineNumber": 828,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/presentation/controllers/restaurant_controller.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'IdGenerator'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 328,
+	"startColumn": 23,
+	"endLineNumber": 328,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/presentation/controllers/restaurant_controller.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'IdGenerator'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 479,
+	"startColumn": 23,
+	"endLineNumber": 479,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/restaurant_and_cafe/presentation/controllers/restaurant_controller.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'IdGenerator'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 671,
+	"startColumn": 23,
+	"endLineNumber": 671,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/settings/presentation/screens/backup_and_sync_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'conflictDescription' isn't defined for the type 'SyncConflictEntity'.\nTry importing the library that defines 'conflictDescription', correcting the name to the name of an existing getter, or defining a getter or field named 'conflictDescription'.",
+	"source": "dart",
+	"startLineNumber": 647,
+	"startColumn": 38,
+	"endLineNumber": 647,
+	"endColumn": 57,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/settings/presentation/screens/backup_and_sync_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'resolveConflict' isn't defined for the type 'SyncController'.\nTry correcting the name to the name of an existing method, or defining a method named 'resolveConflict'.",
+	"source": "dart",
+	"startLineNumber": 654,
+	"startColumn": 32,
+	"endLineNumber": 654,
+	"endColumn": 47,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/settings/presentation/screens/backup_and_sync_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'resolveConflict' isn't defined for the type 'SyncController'.\nTry correcting the name to the name of an existing method, or defining a method named 'resolveConflict'.",
+	"source": "dart",
+	"startLineNumber": 664,
+	"startColumn": 32,
+	"endLineNumber": 664,
+	"endColumn": 47,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/settings/presentation/screens/backup_and_sync_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unused_import",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unused_import",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Unused import: 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart'.\nTry removing the import directive.",
+	"source": "dart",
+	"startLineNumber": 12,
+	"startColumn": 8,
+	"endLineNumber": 12,
+	"endColumn": 86,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'createdAt' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'createdAt'.",
+	"source": "dart",
+	"startLineNumber": 120,
+	"startColumn": 7,
+	"endLineNumber": 120,
+	"endColumn": 16,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'updatedAt' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'updatedAt'.",
+	"source": "dart",
+	"startLineNumber": 121,
+	"startColumn": 7,
+	"endLineNumber": 121,
+	"endColumn": 16,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'purchasePriceMinor' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 123,
+	"startColumn": 21,
+	"endLineNumber": 123,
+	"endColumn": 41,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'costPriceMinor' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'costPriceMinor'.",
+	"source": "dart",
+	"startLineNumber": 129,
+	"startColumn": 7,
+	"endLineNumber": 129,
+	"endColumn": 21,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'isDefaultVariant' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'isDefaultVariant'.",
+	"source": "dart",
+	"startLineNumber": 133,
+	"startColumn": 7,
+	"endLineNumber": 133,
+	"endColumn": 23,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'createdAt' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'createdAt'.",
+	"source": "dart",
+	"startLineNumber": 135,
+	"startColumn": 7,
+	"endLineNumber": 135,
+	"endColumn": 16,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'updatedAt' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'updatedAt'.",
+	"source": "dart",
+	"startLineNumber": 136,
+	"startColumn": 7,
+	"endLineNumber": 136,
+	"endColumn": 16,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'productType' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'productType'.",
+	"source": "dart",
+	"startLineNumber": 144,
+	"startColumn": 7,
+	"endLineNumber": 144,
+	"endColumn": 18,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ProductType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 144,
+	"startColumn": 20,
+	"endLineNumber": 144,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'allowNegativeStockOverride' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'allowNegativeStockOverride'.",
+	"source": "dart",
+	"startLineNumber": 146,
+	"startColumn": 7,
+	"endLineNumber": 146,
+	"endColumn": 33,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'updatedAt' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'updatedAt'.",
+	"source": "dart",
+	"startLineNumber": 151,
+	"startColumn": 7,
+	"endLineNumber": 151,
+	"endColumn": 16,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint13_schema_v11_customers_employees_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_named_parameter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_named_parameter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'variants' isn't defined.\nTry correcting the name to an existing named parameter's name, or defining a named parameter with the name 'variants'.",
+	"source": "dart",
+	"startLineNumber": 152,
+	"startColumn": 7,
+	"endLineNumber": 152,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint12_restaurant_and_cafe_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "ambiguous_import",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/ambiguous_import",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'isNull' is defined in the libraries 'package:drift/src/runtime/query_builder/query_builder.dart (via package:drift/drift.dart)' and 'package:matcher/src/core_matchers.dart (via package:flutter_test/flutter_test.dart)'.\nTry using 'as prefix' for one of the import directives, or hiding the name from all but one of the imports.",
+	"source": "dart",
+	"startLineNumber": 427,
+	"startColumn": 34,
+	"endLineNumber": 427,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint5_pos_sales_and_returns_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'adminUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'adminUser', correcting the name to the name of an existing getter, or defining a getter or field named 'adminUser'.",
+	"source": "dart",
+	"startLineNumber": 78,
+	"startColumn": 27,
+	"endLineNumber": 78,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint5_pos_sales_and_returns_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'adminUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'adminUser', correcting the name to the name of an existing getter, or defining a getter or field named 'adminUser'.",
+	"source": "dart",
+	"startLineNumber": 87,
+	"startColumn": 27,
+	"endLineNumber": 87,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint5_pos_sales_and_returns_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unused_import",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unused_import",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Unused import: 'package:bizflow/core/utils/id_generator.dart'.\nTry removing the import directive.",
+	"source": "dart",
+	"startLineNumber": 8,
+	"startColumn": 8,
+	"endLineNumber": 8,
+	"endColumn": 54,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint6_purchases_and_suppliers_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'adminUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'adminUser', correcting the name to the name of an existing getter, or defining a getter or field named 'adminUser'.",
+	"source": "dart",
+	"startLineNumber": 81,
+	"startColumn": 28,
+	"endLineNumber": 81,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint6_purchases_and_suppliers_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'adminUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'adminUser', correcting the name to the name of an existing getter, or defining a getter or field named 'adminUser'.",
+	"source": "dart",
+	"startLineNumber": 160,
+	"startColumn": 28,
+	"endLineNumber": 160,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint7_cash_shifts_and_expenses_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'adminUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'adminUser', correcting the name to the name of an existing getter, or defining a getter or field named 'adminUser'.",
+	"source": "dart",
+	"startLineNumber": 79,
+	"startColumn": 28,
+	"endLineNumber": 79,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint7_cash_shifts_and_expenses_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'adminUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'adminUser', correcting the name to the name of an existing getter, or defining a getter or field named 'adminUser'.",
+	"source": "dart",
+	"startLineNumber": 137,
+	"startColumn": 28,
+	"endLineNumber": 137,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint8_reports_and_dashboard_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'ownerUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'ownerUser', correcting the name to the name of an existing getter, or defining a getter or field named 'ownerUser'.",
+	"source": "dart",
+	"startLineNumber": 98,
+	"startColumn": 28,
+	"endLineNumber": 98,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint8_reports_and_dashboard_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'ownerUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'ownerUser', correcting the name to the name of an existing getter, or defining a getter or field named 'ownerUser'.",
+	"source": "dart",
+	"startLineNumber": 120,
+	"startColumn": 28,
+	"endLineNumber": 120,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint8_reports_and_dashboard_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'ownerUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'ownerUser', correcting the name to the name of an existing getter, or defining a getter or field named 'ownerUser'.",
+	"source": "dart",
+	"startLineNumber": 229,
+	"startColumn": 28,
+	"endLineNumber": 229,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint9_backup_restore_and_drive_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'ownerUser' isn't defined for the type 'CompanySetupBundle'.\nTry importing the library that defines 'ownerUser', correcting the name to the name of an existing getter, or defining a getter or field named 'ownerUser'.",
+	"source": "dart",
+	"startLineNumber": 263,
+	"startColumn": 28,
+	"endLineNumber": 263,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/auth_and_users/data/repositories/auth_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 347,
+	"startColumn": 7,
+	"endLineNumber": 347,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/auth_and_users/data/repositories/auth_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 440,
+	"startColumn": 7,
+	"endLineNumber": 440,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/auth_and_users/data/repositories/auth_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 525,
+	"startColumn": 7,
+	"endLineNumber": 525,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/data/repositories/company_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 696,
+	"startColumn": 7,
+	"endLineNumber": 696,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/data/repositories/company_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 855,
+	"startColumn": 7,
+	"endLineNumber": 855,
+	"endColumn": 13,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/data/repositories/inventory_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 974,
+	"startColumn": 9,
+	"endLineNumber": 974,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/data/repositories/inventory_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 1061,
+	"startColumn": 9,
+	"endLineNumber": 1061,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/data/repositories/inventory_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 1672,
+	"startColumn": 9,
+	"endLineNumber": 1672,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/data/repositories/inventory_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 1790,
+	"startColumn": 9,
+	"endLineNumber": 1790,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/data/repositories/inventory_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 1907,
+	"startColumn": 9,
+	"endLineNumber": 1907,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/data/repositories/pos_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 556,
+	"startColumn": 9,
+	"endLineNumber": 556,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/data/repositories/pos_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unawaited_return_in_try_block",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unawaited_return_in_try_block",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Returning a 'Future' without 'await' inside a try block.\nTry adding an 'await'.",
+	"source": "dart",
+	"startLineNumber": 1043,
+	"startColumn": 9,
+	"endLineNumber": 1043,
+	"endColumn": 15,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint3_catalog_and_barcodes_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "unused_import",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/unused_import",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 4,
+	"message": "Unused import: 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart'.\nTry removing the import directive.",
+	"source": "dart",
+	"startLineNumber": 9,
+	"startColumn": 8,
+	"endLineNumber": 9,
+	"endColumn": 93,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/core/database/database_provider.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "prefer_const_constructors",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/prefer_const_constructors",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "Use 'const' with the constructor to improve performance.\nTry adding the 'const' keyword to the constructor invocation.",
+	"source": "dart",
+	"startLineNumber": 15,
+	"startColumn": 10,
+	"endLineNumber": 15,
+	"endColumn": 26,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/backup_and_restore/data/repositories/backup_repository_impl.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "prefer_const_constructors",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/prefer_const_constructors",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "Use 'const' with the constructor to improve performance.\nTry adding the 'const' keyword to the constructor invocation.",
+	"source": "dart",
+	"startLineNumber": 1011,
+	"startColumn": 9,
+	"endLineNumber": 1011,
+	"endColumn": 79,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/presentation/screens/inventory_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 464,
+	"startColumn": 44,
+	"endLineNumber": 464,
+	"endColumn": 55,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/inventory/presentation/screens/inventory_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 519,
+	"startColumn": 44,
+	"endLineNumber": 519,
+	"endColumn": 55,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/presentation/screens/pos_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 96,
+	"startColumn": 53,
+	"endLineNumber": 96,
+	"endColumn": 64,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/presentation/screens/pos_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 100,
+	"startColumn": 55,
+	"endLineNumber": 100,
+	"endColumn": 66,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/presentation/screens/pos_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 119,
+	"startColumn": 55,
+	"endLineNumber": 119,
+	"endColumn": 66,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/presentation/screens/pos_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 123,
+	"startColumn": 57,
+	"endLineNumber": 123,
+	"endColumn": 68,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/presentation/screens/pos_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 423,
+	"startColumn": 41,
+	"endLineNumber": 423,
+	"endColumn": 52,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/pos_and_sales/presentation/screens/pos_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 424,
+	"startColumn": 40,
+	"endLineNumber": 424,
+	"endColumn": 51,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/foundation_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "prefer_const_constructors",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/prefer_const_constructors",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "Use 'const' with the constructor to improve performance.\nTry adding the 'const' keyword to the constructor invocation.",
+	"source": "dart",
+	"startLineNumber": 27,
+	"startColumn": 24,
+	"endLineNumber": 27,
+	"endColumn": 56,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/sprint2_access_and_isolation_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "prefer_const_constructors",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/prefer_const_constructors",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "Use 'const' with the constructor to improve performance.\nTry adding the 'const' keyword to the constructor invocation.",
+	"source": "dart",
+	"startLineNumber": 28,
+	"startColumn": 16,
+	"endLineNumber": 28,
+	"endColumn": 48,
+	"origin": "extHost1"
+}]

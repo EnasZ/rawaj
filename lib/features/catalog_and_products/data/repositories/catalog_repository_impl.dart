@@ -290,8 +290,8 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           createdAt: r.read<int>('created_at'),
         );
 
-        final variants = await _loadVariants(companyId, product.id);
-        final barcodes = await _loadBarcodes(companyId, product.id);
+        final variants = await _loadVariants(effectiveCompanyId, product.id);
+        final barcodes = await _loadBarcodes(effectiveCompanyId, product.id);
 
         aggregates.add(
           ProductAggregate(
@@ -623,7 +623,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         accessContext: accessContext,
         companyId: companyId,
       );
-      return allRes.fold(
+      final Either<Failure, ProductEntity> result = allRes.fold(
         Left.new,
         (list) {
           final found =
@@ -640,6 +640,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           return Right(found.product);
         },
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(

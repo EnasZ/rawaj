@@ -344,7 +344,7 @@ class AuthRepositoryImpl implements IAuthRepository {
         accessContext: accessContext,
         companyId: companyId,
       );
-      return usersRes.fold(
+      final Either<Failure, UserEntity> result = usersRes.fold(
         Left.new,
         (users) {
           final found = users.where((u) => u.id == targetUserId).firstOrNull;
@@ -360,6 +360,7 @@ class AuthRepositoryImpl implements IAuthRepository {
           return Right(found);
         },
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -437,7 +438,7 @@ class AuthRepositoryImpl implements IAuthRepository {
         accessContext: accessContext,
         companyId: companyId,
       );
-      return usersRes.fold(
+      final Either<Failure, UserEntity> result = usersRes.fold(
         Left.new,
         (users) {
           final found = users.where((u) => u.id == targetUserId).firstOrNull;
@@ -453,6 +454,7 @@ class AuthRepositoryImpl implements IAuthRepository {
           return Right(found);
         },
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -522,7 +524,7 @@ class AuthRepositoryImpl implements IAuthRepository {
         accessContext: accessContext,
         companyId: companyId,
       );
-      return rolesRes.fold(
+      final Either<Failure, RoleEntity> result = rolesRes.fold(
         Left.new,
         (roles) {
           final updated = roles.where((r) => r.id == roleId).firstOrNull;
@@ -538,6 +540,7 @@ class AuthRepositoryImpl implements IAuthRepository {
           return Right(updated);
         },
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(

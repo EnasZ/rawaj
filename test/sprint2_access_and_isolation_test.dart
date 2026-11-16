@@ -25,7 +25,7 @@ void main() {
 
     setUp(() {
       db = AppDatabase.forTesting();
-      hasher = PasswordHasher(iterations: 1000);
+      hasher = const PasswordHasher(iterations: 1000);
       companyRepo = CompanyRepositoryImpl(db);
       authRepo = AuthRepositoryImpl(db);
       setupCompanyUseCase = SetupInitialCompanyUseCase(companyRepo, hasher);

@@ -8,6 +8,7 @@ import 'package:bizflow/core/database/app_database.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
+import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
 import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
 import 'package:bizflow/features/company_and_branches/domain/repositories/i_company_repository.dart';
 
@@ -379,6 +380,17 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           company: company,
           mainBranch: mainBranch,
           defaultWarehouse: defaultWarehouse,
+          adminUser: UserEntity(
+            id: adminUserId,
+            companyId: company.id,
+            defaultBranchId: mainBranch.id,
+            roleCode: RoleCodes.owner,
+            username: adminUsername,
+            fullName: adminFullName,
+            isActive: true,
+            permittedBranchIds: {mainBranch.id},
+            grantedPermissions: PermissionKeys.allPermissions.toSet(),
+          ),
         ),
       );
     } catch (e) {
@@ -693,7 +705,7 @@ class CompanyRepositoryImpl implements ICompanyRepository {
       });
 
       final branchesRes = await getBranchesByCompany(companyId);
-      return branchesRes.fold(
+      final Either<Failure, BranchEntity> result = branchesRes.fold(
         Left.new,
         (list) {
           final updated = list.where((b) => b.id == branchId).firstOrNull;
@@ -709,6 +721,7 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           return Right(updated);
         },
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -852,7 +865,7 @@ class CompanyRepositoryImpl implements ICompanyRepository {
       });
 
       final whRes = await getWarehousesByCompany(companyId, branchId: branchId);
-      return whRes.fold(
+      final Either<Failure, WarehouseEntity> result = whRes.fold(
         Left.new,
         (list) {
           final updated = list.where((w) => w.id == warehouseId).firstOrNull;
@@ -868,6 +881,7 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           return Right(updated);
         },
       );
+      return result;
     } catch (e) {
       return Left(
         DatabaseFailure(

@@ -643,31 +643,43 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
                 const SizedBox(height: RawajSpacing.sm),
                 ...diag.openConflicts.map(
                   (c) => ListTile(
-                    title: Text('${c.conflictCode} — ${c.entityType} (${c.entityId})'),
-                    subtitle: Text(c.conflictDescription),
+                    title: Text(
+                      '${c.conflictCode} — ${c.entityType} (${c.entityId})',
+                    ),
+                    subtitle: Text(
+                      'نسخة العميل الأساسية: v${c.baseSyncVersion} | نسخة الخادم: v${c.serverSyncVersion}',
+                    ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         TextButton(
-                          onPressed: () => ref
-                              .read(syncControllerProvider.notifier)
-                              .resolveConflict(
-                                conflictId: c.id,
-                                resolutionDecision: 'ACCEPT_SERVER',
-                                resolutionNotes: 'اعتماد نسخة الخادم المركزي',
-                              ),
+                          onPressed: syncState.isSyncing
+                              ? null
+                              : () => ref
+                                  .read(syncControllerProvider.notifier)
+                                  .resolveSyncConflict(
+                                    conflictId: c.id,
+                                    strategy: SyncConflictResolutionStrategy
+                                        .acceptServer,
+                                    notes: 'اعتماد نسخة الخادم المركزي',
+                                  ),
                           child: const Text('اعتماد الخادم'),
                         ),
-                        TextButton(
-                          onPressed: () => ref
-                              .read(syncControllerProvider.notifier)
-                              .resolveConflict(
-                                conflictId: c.id,
-                                resolutionDecision: 'RETRY_LOCAL_ADJUSTED',
-                                resolutionNotes: 'إعادة إرسال النسخة المحلية',
-                              ),
-                          child: const Text('إعادة إرسال المحلي'),
-                        ),
+                        if (c.conflictCode !=
+                            'IMMUTABLE_COMPLETED_SALE_CONFLICT')
+                          TextButton(
+                            onPressed: syncState.isSyncing
+                                ? null
+                                : () => ref
+                                    .read(syncControllerProvider.notifier)
+                                    .resolveSyncConflict(
+                                      conflictId: c.id,
+                                      strategy: SyncConflictResolutionStrategy
+                                          .applyClientOverride,
+                                      notes: 'إعادة إرسال النسخة المحلية',
+                                    ),
+                            child: const Text('اعتماد تعديل الفرع'),
+                          ),
                       ],
                     ),
                   ),

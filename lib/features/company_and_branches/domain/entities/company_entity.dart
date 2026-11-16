@@ -1,3 +1,6 @@
+import 'package:bizflow/core/security/permission_guard.dart';
+import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
+
 /// Domain Entities for Company, Branch, Warehouse, and Audit Logs.
 class CompanyEntity {
   final String id;
@@ -98,12 +101,30 @@ class CompanySetupBundle {
   final CompanyEntity company;
   final BranchEntity mainBranch;
   final WarehouseEntity defaultWarehouse;
+  final UserEntity? _adminUser;
 
   const CompanySetupBundle({
     required this.company,
     required this.mainBranch,
     required this.defaultWarehouse,
-  });
+    UserEntity? adminUser,
+  }) : _adminUser = adminUser;
+
+  UserEntity get adminUser =>
+      _adminUser ??
+      UserEntity(
+        id: 'owner-${company.id}',
+        companyId: company.id,
+        defaultBranchId: mainBranch.id,
+        roleCode: RoleCodes.owner,
+        username: 'owner',
+        fullName: 'Owner',
+        isActive: true,
+        permittedBranchIds: {mainBranch.id},
+        grantedPermissions: PermissionKeys.allPermissions.toSet(),
+      );
+
+  UserEntity get ownerUser => adminUser;
 }
 
 class AuditLogEntity {

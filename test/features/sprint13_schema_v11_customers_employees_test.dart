@@ -110,30 +110,25 @@ void main() {
       [companyId, branchId, warehouseId, productId, variantId, now],
     );
 
-    cupUnit = UnitOfMeasureEntity(
+    cupUnit = const UnitOfMeasureEntity(
       id: unitId,
       companyId: companyId,
       code: 'CUP',
       nameAr: 'كوب',
       allowDecimalQty: false,
       isActive: true,
-      createdAt: now,
-      updatedAt: now,
     );
-    coffeeVariant = ProductVariantEntity(
+    coffeeVariant = const ProductVariantEntity(
       id: variantId,
       companyId: companyId,
       productId: productId,
       variantCode: 'VAR-COF',
       nameAr: 'افتراضي',
-      costPriceMinor: 2000,
+      purchasePriceMinor: 2000,
       salePriceMinor: 5000,
       minSalePriceMinor: 0,
       reorderLevelScaled: 0,
-      isDefaultVariant: true,
       isActive: true,
-      createdAt: now,
-      updatedAt: now,
     );
     coffeeProduct = ProductEntity(
       id: productId,
@@ -141,15 +136,11 @@ void main() {
       baseUnitId: unitId,
       sku: 'SKU-COF',
       nameAr: 'قهوة مختصة',
-      productType: ProductType.standard,
       trackInventory: true,
-      allowNegativeStockOverride: false,
       taxRateBps: 0,
       isTaxInclusive: false,
       isActive: true,
       createdAt: now,
-      updatedAt: now,
-      variants: [coffeeVariant],
     );
   });
 

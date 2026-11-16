@@ -1008,7 +1008,10 @@ class BackupRepositoryImpl implements IBackupRepository {
 
       // Ensure all immutability triggers are active and record the safety backup + audit log
       await _db.migration.beforeOpen?.call(
-        OpeningDetails(AppConstants.schemaVersion, AppConstants.schemaVersion),
+        const OpeningDetails(
+          AppConstants.schemaVersion,
+          AppConstants.schemaVersion,
+        ),
       );
       await _insertBackupRecordRow(safetyBackupRecord);
       await _recordAuditLog(
