@@ -113,15 +113,34 @@ class ManageCatalogUseCases {
     );
   }
 
-  /// Creates a Product along with its default Variant and optional Primary Barcode.
-  Future<Either<Failure, ProductAggregate>> createProduct({
+  Future<Either<Failure, UnitOfMeasureEntity>> createUnitOfMeasure({
     required AccessContext accessContext,
     required String companyId,
-    String? categoryId,
-    required String baseUnitId,
-    required bool baseUnitAllowsDecimals,
-    required String sku,
+    required String code,
     required String nameAr,
+    String? nameEn,
+    bool allowDecimalQty = false,
+  }) {
+    return createUnit(
+      accessContext: accessContext,
+      companyId: companyId,
+      code: code,
+      nameAr: nameAr,
+      nameEn: nameEn,
+      allowDecimalQty: allowDecimalQty,
+    );
+  }
+
+  /// Creates a Product along with its default Variant and optional Primary/Additional Barcodes.
+  Future<Either<Failure, ProductAggregate>> createProduct({
+    required AccessContext accessContext,
+    CreateProductInput? input,
+    String? companyId,
+    String? categoryId,
+    String? baseUnitId,
+    bool? baseUnitAllowsDecimals,
+    String? sku,
+    String? nameAr,
     String? nameEn,
     String? description,
     bool trackInventory = true,
@@ -129,22 +148,45 @@ class ManageCatalogUseCases {
     bool trackExpiry = false,
     int taxRateBps = 1500,
     bool isTaxInclusive = true,
-    required int purchasePriceMinor,
-    required int salePriceMinor,
+    int? purchasePriceMinor,
+    int? salePriceMinor,
     int minSalePriceMinor = 0,
     int reorderLevelScaled = 0,
     String? primaryBarcode,
+    List<BarcodeInputSpec> additionalBarcodes = const [],
   }) async {
+    final effectiveCompanyId = input?.companyId ?? companyId ?? accessContext.actorCompanyId;
+    final effectiveCategoryId = input?.categoryId ?? categoryId;
+    final effectiveBaseUnitId = input?.baseUnitId ?? baseUnitId ?? '';
+    final effectiveSku = input?.sku ?? sku ?? '';
+    final effectiveNameAr = input?.nameAr ?? nameAr ?? '';
+    final effectiveNameEn = input?.nameEn ?? nameEn;
+    final effectiveDescription = input?.description ?? description;
+    final effectiveTrackInventory = input?.trackInventory ?? trackInventory;
+    final effectiveHasVariants = input?.hasVariants ?? hasVariants;
+    final effectiveTrackExpiry = input?.trackExpiry ?? trackExpiry;
+    final effectiveTaxRateBps = input?.taxRateBps ?? taxRateBps;
+    final effectiveIsTaxInclusive = input?.isTaxInclusive ?? isTaxInclusive;
+    final effectivePurchasePriceMinor = input?.purchasePriceMinor ?? purchasePriceMinor ?? 0;
+    final effectiveSalePriceMinor = input?.salePriceMinor ?? salePriceMinor ?? 0;
+    final effectiveMinSalePriceMinor = input?.minSalePriceMinor ?? minSalePriceMinor;
+    final effectiveReorderLevelScaled = input?.reorderLevelScaled ?? reorderLevelScaled;
+    final effectivePrimaryBarcode = input?.primaryBarcode ?? primaryBarcode;
+    final effectiveAdditionalBarcodes =
+        input != null && input.additionalBarcodes.isNotEmpty
+            ? input.additionalBarcodes
+            : additionalBarcodes;
+
     final authCheck = AuthorizationGuard.checkCompanyPermission(
       context: accessContext,
-      targetCompanyId: companyId,
+      targetCompanyId: effectiveCompanyId,
       requiredPermission: PermissionKeys.catalogManage,
     );
     if (authCheck.isLeft()) {
       return authCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
     }
 
-    if (sku.trim().isEmpty || nameAr.trim().isEmpty) {
+    if (effectiveSku.trim().isEmpty || effectiveNameAr.trim().isEmpty) {
       return const Left(
         ValidationFailure(
           code: 'ERR_INVALID_PRODUCT_INPUT',
@@ -154,11 +196,11 @@ class ManageCatalogUseCases {
       );
     }
 
-    if (purchasePriceMinor < 0 ||
-        salePriceMinor < 0 ||
-        minSalePriceMinor < 0 ||
-        taxRateBps < 0 ||
-        reorderLevelScaled < 0) {
+    if (effectivePurchasePriceMinor < 0 ||
+        effectiveSalePriceMinor < 0 ||
+        effectiveMinSalePriceMinor < 0 ||
+        effectiveTaxRateBps < 0 ||
+        effectiveReorderLevelScaled < 0) {
       return const Left(
         ValidationFailure(
           code: 'ERR_NEGATIVE_PRICE_OR_THRESHOLD',
@@ -168,7 +210,7 @@ class ManageCatalogUseCases {
       );
     }
 
-    if (minSalePriceMinor > salePriceMinor) {
+    if (effectiveMinSalePriceMinor > effectiveSalePriceMinor) {
       return const Left(
         ValidationFailure(
           code: 'ERR_MIN_PRICE_EXCEEDS_SALE_PRICE',
@@ -179,8 +221,8 @@ class ManageCatalogUseCases {
     }
 
     String? normalizedBarcode;
-    if (primaryBarcode != null && primaryBarcode.trim().isNotEmpty) {
-      final barcodeCheck = validateBarcodeFormat(primaryBarcode);
+    if (effectivePrimaryBarcode != null && effectivePrimaryBarcode.trim().isNotEmpty) {
+      final barcodeCheck = validateBarcodeFormat(effectivePrimaryBarcode);
       if (barcodeCheck.isLeft()) {
         return barcodeCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
       }
@@ -193,49 +235,62 @@ class ManageCatalogUseCases {
 
     final product = ProductEntity(
       id: productId,
-      companyId: companyId,
-      categoryId: categoryId,
-      baseUnitId: baseUnitId,
-      sku: sku.trim().toUpperCase(),
-      nameAr: nameAr.trim(),
-      nameEn: nameEn?.trim(),
-      description: description?.trim(),
-      trackInventory: trackInventory,
-      hasVariants: hasVariants,
-      trackExpiry: trackExpiry,
-      taxRateBps: taxRateBps,
-      isTaxInclusive: isTaxInclusive,
-      reorderLevelScaled: reorderLevelScaled,
+      companyId: effectiveCompanyId,
+      categoryId: effectiveCategoryId,
+      baseUnitId: effectiveBaseUnitId,
+      sku: effectiveSku.trim().toUpperCase(),
+      nameAr: effectiveNameAr.trim(),
+      nameEn: effectiveNameEn?.trim(),
+      description: effectiveDescription?.trim(),
+      trackInventory: effectiveTrackInventory,
+      hasVariants: effectiveHasVariants,
+      trackExpiry: effectiveTrackExpiry,
+      taxRateBps: effectiveTaxRateBps,
+      isTaxInclusive: effectiveIsTaxInclusive,
+      reorderLevelScaled: effectiveReorderLevelScaled,
       isActive: true,
       createdAt: now,
     );
 
     final defaultVariant = ProductVariantEntity(
       id: defaultVariantId,
-      companyId: companyId,
+      companyId: effectiveCompanyId,
       productId: productId,
       variantCode: 'DEFAULT',
-      nameAr: nameAr.trim(),
-      nameEn: nameEn?.trim(),
-      purchasePriceMinor: purchasePriceMinor,
-      salePriceMinor: salePriceMinor,
-      minSalePriceMinor: minSalePriceMinor,
-      reorderLevelScaled: reorderLevelScaled,
+      nameAr: effectiveNameAr.trim(),
+      nameEn: effectiveNameEn?.trim(),
+      purchasePriceMinor: effectivePurchasePriceMinor,
+      salePriceMinor: effectiveSalePriceMinor,
+      minSalePriceMinor: effectiveMinSalePriceMinor,
+      reorderLevelScaled: effectiveReorderLevelScaled,
     );
 
     final barcodes = <ProductBarcodeEntity>[
       if (normalizedBarcode != null)
         ProductBarcodeEntity(
           id: IdGenerator.newUuidV7(),
-          companyId: companyId,
+          companyId: effectiveCompanyId,
           productId: productId,
           variantId: defaultVariantId,
-          unitId: baseUnitId,
+          unitId: effectiveBaseUnitId,
           barcode: normalizedBarcode,
           conversionFactorScaled: AppConstants.quantityScaleFactor, // 1.0000
-          unitPurchasePriceMinor: purchasePriceMinor,
-          unitSalePriceMinor: salePriceMinor,
+          unitPurchasePriceMinor: effectivePurchasePriceMinor,
+          unitSalePriceMinor: effectiveSalePriceMinor,
           isPrimary: true,
+        ),
+      for (final extra in effectiveAdditionalBarcodes)
+        ProductBarcodeEntity(
+          id: IdGenerator.newUuidV7(),
+          companyId: effectiveCompanyId,
+          productId: productId,
+          variantId: defaultVariantId,
+          unitId: extra.unitId,
+          barcode: extra.barcode.trim(),
+          conversionFactorScaled: extra.conversionFactorScaled,
+          unitPurchasePriceMinor: extra.unitPurchasePriceMinor,
+          unitSalePriceMinor: extra.unitSalePriceMinor,
+          isPrimary: extra.isPrimary,
         ),
     ];
 

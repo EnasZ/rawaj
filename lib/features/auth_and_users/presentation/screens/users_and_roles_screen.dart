@@ -90,7 +90,7 @@ class _UsersAndRolesScreenState extends ConsumerState<UsersAndRolesScreen> {
                   ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: selectedRoleCode,
+                    initialValue: selectedRoleCode,
                     items: [
                       for (final code in RoleCodes.systemRoleCodes)
                         DropdownMenuItem(value: code, child: Text(code)),

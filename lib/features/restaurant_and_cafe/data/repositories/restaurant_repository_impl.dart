@@ -8,6 +8,7 @@ import 'package:bizflow/core/database/app_database.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
+import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
 import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
 import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
 import 'package:bizflow/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
@@ -379,7 +380,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -1237,7 +1238,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         ],
       ).get();
       if (existing.isNotEmpty) {
-        return getOrderById(
+        return await getOrderById(
           accessContext: accessContext,
           companyId: companyId,
           orderId: existing.first.read<String>('id'),
@@ -1398,7 +1399,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -1750,7 +1751,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -1922,7 +1923,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -2040,7 +2041,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         }
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -2381,7 +2382,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -2467,7 +2468,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         ],
       ).get();
       if (existingSplit.isNotEmpty) {
-        return getOrderById(
+        return await getOrderById(
           accessContext: accessContext,
           companyId: companyId,
           orderId: orderId,
@@ -3047,7 +3048,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -3237,7 +3238,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: targetOrderId,
@@ -3362,7 +3363,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,
@@ -3515,7 +3516,7 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
         );
       });
 
-      return getOrderById(
+      return await getOrderById(
         accessContext: accessContext,
         companyId: companyId,
         orderId: orderId,

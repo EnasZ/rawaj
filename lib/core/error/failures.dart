@@ -83,3 +83,16 @@ final class InsufficientStockFailure extends Failure {
           messageEn: 'Available warehouse stock is insufficient for this operation.',
         );
 }
+
+final class ConflictFailure extends Failure {
+  const ConflictFailure({
+    required super.code,
+    required super.messageAr,
+    required super.messageEn,
+  });
+}
+
+typedef BranchAccessDeniedFailure = TenantIsolationFailure;
+typedef PermissionDeniedFailure = AuthorizationFailure;
+typedef PermissionFailure = AuthorizationFailure;
+

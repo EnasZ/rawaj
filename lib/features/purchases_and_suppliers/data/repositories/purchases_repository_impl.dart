@@ -9,6 +9,7 @@ import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
 import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:bizflow/features/inventory/data/repositories/inventory_repository_impl.dart';
 import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
 import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
 import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
@@ -23,7 +24,9 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
   final AppDatabase _db;
   final IInventoryRepository _inventoryRepository;
 
-  const PurchasesRepositoryImpl(this._db, this._inventoryRepository);
+  PurchasesRepositoryImpl(this._db, [IInventoryRepository? inventoryRepository])
+      : _inventoryRepository =
+            inventoryRepository ?? InventoryRepositoryImpl(_db);
 
   // ===========================================================================
   // 1. SUPPLIER MANAGEMENT
@@ -217,7 +220,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         );
       });
 
-      return getSupplierById(
+      return await getSupplierById(
         accessContext: accessContext,
         companyId: companyId,
         supplierId: supplierId,
@@ -316,7 +319,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         );
       });
 
-      return getSupplierById(
+      return await getSupplierById(
         accessContext: accessContext,
         companyId: companyId,
         supplierId: supplierId,
@@ -377,7 +380,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return getPurchaseInvoiceById(
+        return await getPurchaseInvoiceById(
           accessContext: accessContext,
           companyId: companyId,
           invoiceId: existingRows.first.read<String>('id'),
@@ -650,7 +653,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         );
       });
 
-      return getPurchaseInvoiceById(
+      return await getPurchaseInvoiceById(
         accessContext: accessContext,
         companyId: companyId,
         invoiceId: invoiceId,
@@ -668,12 +671,36 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
     }
   }
 
+  Future<Either<Failure, PurchaseInvoiceEntity>> createDraftPurchaseInvoice({
+    required AccessContext accessContext,
+    required CreatePurchaseInvoiceInput input,
+  }) {
+    return createPurchaseInvoice(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      branchId: input.branchId,
+      warehouseId: input.warehouseId,
+      supplierId: input.supplierId,
+      supplierReferenceNumber: input.supplierReferenceNumber,
+      currencyCode: input.currencyCode,
+      lines: input.lines.map((l) => l.toDraft()).toList(),
+      invoiceDiscountMinor: input.invoiceDiscountMinor,
+      additionalCostsMinor: input.additionalCostsMinor,
+      paidAmountMinor: input.paidAmountMinor,
+      paymentMethod: input.paymentMethod,
+      receiveImmediately: false,
+      idempotencyKey: input.idempotencyKey,
+      notes: input.notes,
+    );
+  }
+
   @override
   Future<Either<Failure, PurchaseInvoiceEntity>> receivePurchaseInvoice({
     required AccessContext accessContext,
     required String companyId,
     required String invoiceId,
     required String receiveIdempotencyKey,
+    int initialPaidAmountMinor = 0,
     String? notes,
   }) async {
     if (accessContext.actorCompanyId != companyId) {
@@ -780,6 +807,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           '''
           UPDATE purchase_invoices
           SET status = ?,
+              paid_amount_minor = paid_amount_minor + ?,
               receive_idempotency_key = ?,
               received_by_user_id = ?,
               received_at = ?,
@@ -789,6 +817,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           ''',
           [
             PurchaseInvoiceStatus.received.code,
+            initialPaidAmountMinor > 0 ? initialPaidAmountMinor : 0,
             receiveIdempotencyKey.trim(),
             accessContext.actorUserId,
             now,
@@ -808,7 +837,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           invoiceNumber: invoiceNumber,
           currencyCode: currencyCode,
           netTotalMinor: netTotalMinor,
-          initialPaidMinor: 0,
+          initialPaidMinor: initialPaidAmountMinor > 0 ? initialPaidAmountMinor : 0,
           paymentMethod: SupplierPaymentMethod.cash,
           lines: linesMeta,
           timestamp: now,
@@ -830,7 +859,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         );
       });
 
-      return getPurchaseInvoiceById(
+      return await getPurchaseInvoiceById(
         accessContext: accessContext,
         companyId: companyId,
         invoiceId: invoiceId,
@@ -851,6 +880,20 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
   // ===========================================================================
   // 3. PURCHASE RETURNS
   // ===========================================================================
+
+  Future<Either<Failure, PurchaseInvoiceEntity>> submitPurchaseReturn({
+    required AccessContext accessContext,
+    required SubmitPurchaseReturnInput input,
+  }) {
+    return createPurchaseReturn(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      originalInvoiceId: input.originalInvoiceId,
+      returnLines: input.lines,
+      idempotencyKey: input.idempotencyKey,
+      notes: input.notes,
+    );
+  }
 
   @override
   Future<Either<Failure, PurchaseInvoiceEntity>> createPurchaseReturn({
@@ -876,7 +919,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return getPurchaseInvoiceById(
+        return await getPurchaseInvoiceById(
           accessContext: accessContext,
           companyId: companyId,
           invoiceId: existingRows.first.read<String>('id'),
@@ -1329,7 +1372,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         );
       });
 
-      return getPurchaseInvoiceById(
+      return await getPurchaseInvoiceById(
         accessContext: accessContext,
         companyId: companyId,
         invoiceId: returnInvoiceId,

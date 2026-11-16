@@ -291,7 +291,7 @@ class CashRepositoryImpl implements ICashRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return _getShiftByIdInternal(
+        return await _getShiftByIdInternal(
           accessContext: accessContext,
           companyId: companyId,
           shiftId: existingRows.first.read<String>('id'),
@@ -436,7 +436,7 @@ class CashRepositoryImpl implements ICashRepository {
         );
       });
 
-      return _getShiftByIdInternal(
+      return await _getShiftByIdInternal(
         accessContext: accessContext,
         companyId: companyId,
         shiftId: shiftId,
@@ -652,7 +652,7 @@ class CashRepositoryImpl implements ICashRepository {
         );
       });
 
-      return _getShiftByIdInternal(
+      return await _getShiftByIdInternal(
         accessContext: accessContext,
         companyId: companyId,
         shiftId: shiftId,
@@ -763,7 +763,7 @@ class CashRepositoryImpl implements ICashRepository {
         );
       });
 
-      return _getShiftByIdInternal(
+      return await _getShiftByIdInternal(
         accessContext: accessContext,
         companyId: companyId,
         shiftId: shiftId,
@@ -994,7 +994,7 @@ class CashRepositoryImpl implements ICashRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return _getExpenseByIdInternal(
+        return await _getExpenseByIdInternal(
           companyId: companyId,
           expenseId: existingRows.first.read<String>('id'),
         );
@@ -1173,7 +1173,7 @@ class CashRepositoryImpl implements ICashRepository {
         );
       });
 
-      return _getExpenseByIdInternal(
+      return await _getExpenseByIdInternal(
         companyId: companyId,
         expenseId: expenseId,
       );
@@ -1343,7 +1343,7 @@ class CashRepositoryImpl implements ICashRepository {
         );
       });
 
-      return _getExpenseByIdInternal(
+      return await _getExpenseByIdInternal(
         companyId: companyId,
         expenseId: expenseId,
       );

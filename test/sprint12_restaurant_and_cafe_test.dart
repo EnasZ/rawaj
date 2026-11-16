@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
@@ -47,6 +48,8 @@ void main() {
       },
       permittedBranchIds: {branchId},
     );
+
+    const waiterContext = cashierContext;
 
     setUp(() async {
       db = AppDatabase.forTesting();

@@ -7,8 +7,6 @@ import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
 import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
 import 'package:bizflow/features/purchases_and_suppliers/presentation/controllers/purchases_controller.dart';
 
@@ -457,7 +455,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: state.selectedSupplierId,
+                          initialValue: state.selectedSupplierId,
                           decoration: const InputDecoration(
                             labelText: 'المورد',
                             isDense: true,
@@ -484,7 +482,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                       const SizedBox(width: BizDesignTokens.spaceSm),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: state.selectedWarehouseId,
+                          initialValue: state.selectedWarehouseId,
                           decoration: const InputDecoration(
                             labelText: 'مستودع الاستلام',
                             isDense: true,
@@ -772,7 +770,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                 SizedBox(
                   width: 220,
                   child: DropdownButtonFormField<PurchaseInvoiceStatus?>(
-                    value: state.historyFilter.status,
+                    initialValue: state.historyFilter.status,
                     decoration: const InputDecoration(
                       labelText: 'تصفية حسب الحالة',
                       isDense: true,

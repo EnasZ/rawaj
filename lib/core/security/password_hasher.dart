@@ -8,19 +8,20 @@ import 'package:cryptography/cryptography.dart';
 class PasswordHasher {
   final int iterations;
   final int bits;
-  final Random _secureRandom;
+  final Random? _secureRandom;
 
-  PasswordHasher({
+  const PasswordHasher({
     this.iterations = 120000,
     this.bits = 256,
     Random? secureRandom,
-  }) : _secureRandom = secureRandom ?? Random.secure();
+  }) : _secureRandom = secureRandom;
 
   /// Generates a 16-byte cryptographically random salt encoded as hexadecimal.
   String generateSalt({int lengthBytes = 16}) {
+    final rng = _secureRandom ?? Random.secure();
     final bytes = List<int>.generate(
       lengthBytes,
-      (_) => _secureRandom.nextInt(256),
+      (_) => rng.nextInt(256),
     );
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }

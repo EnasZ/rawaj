@@ -29,7 +29,7 @@ abstract interface class ICatalogRepository {
 
   Future<Either<Failure, List<ProductAggregate>>> searchProducts({
     required AccessContext accessContext,
-    required String companyId,
+    String? companyId,
     ProductFilterQuery filter = const ProductFilterQuery(),
   });
 
@@ -44,6 +44,12 @@ abstract interface class ICatalogRepository {
   Future<Either<Failure, ProductEntity>> updateProductMetadata({
     required AccessContext accessContext,
     required ProductEntity product,
+  });
+
+  Future<Either<Failure, ProductEntity>> updateProduct({
+    required AccessContext accessContext,
+    required ProductEntity product,
+    ProductVariantEntity? defaultVariantPriceUpdate,
   });
 
   Future<Either<Failure, ProductEntity>> setProductActiveStatus({
@@ -66,7 +72,8 @@ abstract interface class ICatalogRepository {
   Future<Either<Failure, BarcodeResolutionResult?>> resolveBarcode({
     required AccessContext accessContext,
     required String companyId,
-    required String scannedBarcode,
+    String? scannedBarcode,
+    String? barcode,
   });
 
   /// Exports the company's categories, units, products, variants, and barcodes to JSON.

@@ -12,6 +12,8 @@ abstract interface class IInventoryRepository {
     required String companyId,
     String? branchId,
     String? warehouseId,
+    String? productId,
+    String? variantId,
     bool onlyLowStock = false,
   });
 
@@ -29,19 +31,20 @@ abstract interface class IInventoryRepository {
   /// and company `allow_negative_stock` rules.
   Future<Either<Failure, StockMovementEntity>> recordStockMovement({
     required AccessContext accessContext,
-    required String companyId,
-    required String branchId,
-    required String warehouseId,
-    required String productId,
-    required String variantId,
-    required String unitId,
-    required StockMovementType movementType,
-    required int conversionFactorScaled,
-    required int enteredQuantityScaled,
+    RecordStockMovementInput? input,
+    String? companyId,
+    String? branchId,
+    String? warehouseId,
+    String? productId,
+    String? variantId,
+    String? unitId,
+    StockMovementType? movementType,
+    int? conversionFactorScaled,
+    int? enteredQuantityScaled,
     int unitCostMinor = 0,
-    required String referenceType,
+    String referenceType = 'MANUAL',
     String? referenceId,
-    required String idempotencyKey,
+    String? idempotencyKey,
     String? reasonNote,
   });
 

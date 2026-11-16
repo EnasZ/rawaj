@@ -90,6 +90,7 @@ abstract interface class IPurchasesRepository {
     required String companyId,
     required String invoiceId,
     required String receiveIdempotencyKey,
+    int initialPaidAmountMinor = 0,
     String? notes,
   });
 

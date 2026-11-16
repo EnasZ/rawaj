@@ -460,11 +460,35 @@ class CompanyRepositoryImpl implements ICompanyRepository {
   @override
   Future<Either<Failure, BranchEntity>> createBranch({
     required AccessContext accessContext,
-    required BranchEntity branch,
+    BranchEntity? branch,
+    String? companyId,
+    String? code,
+    String? nameAr,
+    String? nameEn,
+    String? phone,
+    String? address,
+    String? invoicePrefix,
+    bool isMainBranch = false,
+    bool createDefaultWarehouse = false,
+    String? defaultWarehouseNameAr,
   }) async {
+    final effectiveBranch = branch ??
+        BranchEntity(
+          id: IdGenerator.newUuidV7(),
+          companyId: companyId ?? accessContext.actorCompanyId,
+          code: (code ?? 'BR-NEW').trim().toUpperCase(),
+          nameAr: (nameAr ?? '').trim(),
+          nameEn: nameEn?.trim(),
+          phone: phone?.trim(),
+          address: address?.trim(),
+          invoicePrefix: (invoicePrefix ?? 'INV').trim().toUpperCase(),
+          isMainBranch: isMainBranch,
+          isActive: true,
+        );
+
     final check = AuthorizationGuard.checkCompanyPermission(
       context: accessContext,
-      targetCompanyId: branch.companyId,
+      targetCompanyId: effectiveBranch.companyId,
       requiredPermission: PermissionKeys.branchManage,
     );
     if (check.isLeft()) {
@@ -482,16 +506,16 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
           ''',
           [
-            branch.id,
-            branch.companyId,
-            branch.code,
-            branch.nameAr,
-            branch.nameEn,
-            branch.phone,
-            branch.address,
-            branch.invoicePrefix,
-            branch.isMainBranch ? 1 : 0,
-            branch.isActive ? 1 : 0,
+            effectiveBranch.id,
+            effectiveBranch.companyId,
+            effectiveBranch.code,
+            effectiveBranch.nameAr,
+            effectiveBranch.nameEn,
+            effectiveBranch.phone,
+            effectiveBranch.address,
+            effectiveBranch.invoicePrefix,
+            effectiveBranch.isMainBranch ? 1 : 0,
+            effectiveBranch.isActive ? 1 : 0,
             now,
             now,
           ],
@@ -507,30 +531,51 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           ''',
           [
             IdGenerator.newUuidV7(),
-            branch.companyId,
+            effectiveBranch.companyId,
             accessContext.actorUserId,
-            branch.id,
+            effectiveBranch.id,
             now,
           ],
         );
 
+        if (createDefaultWarehouse) {
+          final whId = IdGenerator.newUuidV7();
+          await _db.customStatement(
+            '''
+            INSERT INTO warehouses (
+              id, company_id, branch_id, code, name_ar,
+              is_default_pos_warehouse, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?);
+            ''',
+            [
+              whId,
+              effectiveBranch.companyId,
+              effectiveBranch.id,
+              'WH-${effectiveBranch.code}',
+              (defaultWarehouseNameAr ?? 'مستودع ${effectiveBranch.nameAr}').trim(),
+              now,
+              now,
+            ],
+          );
+        }
+
         await _insertAuditLog(
-          companyId: branch.companyId,
-          branchId: branch.id,
+          companyId: effectiveBranch.companyId,
+          branchId: effectiveBranch.id,
           actorUserId: accessContext.actorUserId,
           actionKey: 'BRANCH_CREATED',
           entityType: 'BRANCH',
-          entityId: branch.id,
+          entityId: effectiveBranch.id,
           details: {
-            'code': branch.code,
-            'nameAr': branch.nameAr,
-            'invoicePrefix': branch.invoicePrefix,
+            'code': effectiveBranch.code,
+            'nameAr': effectiveBranch.nameAr,
+            'invoicePrefix': effectiveBranch.invoicePrefix,
           },
           timestamp: now,
         );
       });
 
-      return Right(branch);
+      return Right(effectiveBranch);
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -678,12 +723,32 @@ class CompanyRepositoryImpl implements ICompanyRepository {
   @override
   Future<Either<Failure, WarehouseEntity>> createWarehouse({
     required AccessContext accessContext,
-    required WarehouseEntity warehouse,
+    WarehouseEntity? warehouse,
+    String? companyId,
+    String? branchId,
+    String? code,
+    String? nameAr,
+    String? nameEn,
+    bool? isDefaultPosWarehouse,
+    bool? isDefaultForBranch,
   }) async {
+    final effectiveWarehouse = warehouse ??
+        WarehouseEntity(
+          id: IdGenerator.newUuidV7(),
+          companyId: companyId ?? accessContext.actorCompanyId,
+          branchId: branchId ?? '',
+          code: (code ?? 'WH-NEW').trim().toUpperCase(),
+          nameAr: (nameAr ?? '').trim(),
+          nameEn: nameEn?.trim(),
+          isDefaultPosWarehouse:
+              isDefaultPosWarehouse ?? isDefaultForBranch ?? true,
+          isActive: true,
+        );
+
     final check = AuthorizationGuard.checkBranchPermission(
       context: accessContext,
-      targetCompanyId: warehouse.companyId,
-      targetBranchId: warehouse.branchId,
+      targetCompanyId: effectiveWarehouse.companyId,
+      targetBranchId: effectiveWarehouse.branchId,
       requiredPermission: PermissionKeys.warehouseManage,
     );
     if (check.isLeft()) {
@@ -701,36 +766,36 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
           ''',
           [
-            warehouse.id,
-            warehouse.companyId,
-            warehouse.branchId,
-            warehouse.code,
-            warehouse.nameAr,
-            warehouse.nameEn,
-            warehouse.isDefaultPosWarehouse ? 1 : 0,
-            warehouse.isActive ? 1 : 0,
+            effectiveWarehouse.id,
+            effectiveWarehouse.companyId,
+            effectiveWarehouse.branchId,
+            effectiveWarehouse.code,
+            effectiveWarehouse.nameAr,
+            effectiveWarehouse.nameEn,
+            effectiveWarehouse.isDefaultPosWarehouse ? 1 : 0,
+            effectiveWarehouse.isActive ? 1 : 0,
             now,
             now,
           ],
         );
 
         await _insertAuditLog(
-          companyId: warehouse.companyId,
-          branchId: warehouse.branchId,
+          companyId: effectiveWarehouse.companyId,
+          branchId: effectiveWarehouse.branchId,
           actorUserId: accessContext.actorUserId,
           actionKey: 'WAREHOUSE_CREATED',
           entityType: 'WAREHOUSE',
-          entityId: warehouse.id,
+          entityId: effectiveWarehouse.id,
           details: {
-            'code': warehouse.code,
-            'nameAr': warehouse.nameAr,
-            'branchId': warehouse.branchId,
+            'code': effectiveWarehouse.code,
+            'nameAr': effectiveWarehouse.nameAr,
+            'branchId': effectiveWarehouse.branchId,
           },
           timestamp: now,
         );
       });
 
-      return Right(warehouse);
+      return Right(effectiveWarehouse);
     } catch (e) {
       return Left(
         DatabaseFailure(

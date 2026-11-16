@@ -20,6 +20,9 @@ enum StockMovementType {
   kitchenCancelReversal('KITCHEN_CANCEL_REVERSAL'),
   kitchenWaste('KITCHEN_WASTE');
 
+  static const StockMovementType manualIssue = issue;
+  static const StockMovementType openingBalance = receipt;
+
   final String code;
   const StockMovementType(this.code);
 
@@ -174,6 +177,8 @@ class WarehouseStockBalanceEntity {
     required this.reorderLevelScaled,
     required this.lastMovementAt,
   });
+
+  int get onHandScaled => quantityOnHandScaled;
 
   int get availableQuantityScaled =>
       quantityOnHandScaled - reservedQuantityScaled;
@@ -381,6 +386,8 @@ class StockTransferEntity {
     this.items = const [],
   });
 
+  StockTransferEntity get transfer => this;
+
   bool get isInterBranch => sourceBranchId != destinationBranchId;
 }
 
@@ -439,6 +446,66 @@ class StockTransferDraftItemInput {
     required this.unitQuantityScaled,
     this.unitCostMinor = 0,
     this.notes,
+  });
+}
+
+typedef StockTransferItemInput = StockTransferDraftItemInput;
+
+class CreateStockTransferInput {
+  final String companyId;
+  final String? transferNumber;
+  final String sourceBranchId;
+  final String sourceWarehouseId;
+  final String destinationBranchId;
+  final String destinationWarehouseId;
+  final List<StockTransferDraftItemInput> items;
+  final String idempotencyKey;
+  final String? notes;
+
+  const CreateStockTransferInput({
+    required this.companyId,
+    this.transferNumber,
+    required this.sourceBranchId,
+    required this.sourceWarehouseId,
+    required this.destinationBranchId,
+    required this.destinationWarehouseId,
+    required this.items,
+    required this.idempotencyKey,
+    this.notes,
+  });
+}
+
+class RecordStockMovementInput {
+  final String companyId;
+  final String branchId;
+  final String warehouseId;
+  final String productId;
+  final String variantId;
+  final String unitId;
+  final StockMovementType movementType;
+  final int conversionFactorScaled;
+  final int enteredQuantityScaled;
+  final int unitCostMinor;
+  final String referenceType;
+  final String? referenceId;
+  final String idempotencyKey;
+  final String? reasonNote;
+
+  const RecordStockMovementInput({
+    required this.companyId,
+    required this.branchId,
+    required this.warehouseId,
+    required this.productId,
+    required this.variantId,
+    required this.unitId,
+    required this.movementType,
+    this.conversionFactorScaled = AppConstants.quantityScaleFactor,
+    required this.enteredQuantityScaled,
+    this.unitCostMinor = 0,
+    this.referenceType = 'MANUAL',
+    this.referenceId,
+    required this.idempotencyKey,
+    this.reasonNote,
   });
 }
 

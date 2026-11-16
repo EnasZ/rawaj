@@ -220,17 +220,89 @@ class BarcodeResolutionResult {
 
 /// Search and filter criteria for querying the company catalog.
 class ProductFilterQuery {
+  final String? companyId;
   final String searchQuery;
   final String? categoryId;
   final bool activeOnly;
   final bool? hasVariantsFilter;
 
   const ProductFilterQuery({
+    this.companyId,
     this.searchQuery = '',
     this.categoryId,
     this.activeOnly = false,
     this.hasVariantsFilter,
   });
+}
+
+typedef ProductSearchFilter = ProductFilterQuery;
+
+/// Input specification for an additional packaging barcode during product creation.
+class BarcodeInputSpec {
+  final String unitId;
+  final String barcode;
+  final int conversionFactorScaled;
+  final int unitPurchasePriceMinor;
+  final int unitSalePriceMinor;
+  final bool isPrimary;
+
+  const BarcodeInputSpec({
+    required this.unitId,
+    required this.barcode,
+    this.conversionFactorScaled = AppConstants.quantityScaleFactor,
+    required this.unitPurchasePriceMinor,
+    required this.unitSalePriceMinor,
+    this.isPrimary = false,
+  });
+}
+
+/// Structured input for creating a Product with its default variant and barcodes.
+class CreateProductInput {
+  final String companyId;
+  final String? categoryId;
+  final String baseUnitId;
+  final bool baseUnitAllowsDecimals;
+  final String sku;
+  final String nameAr;
+  final String? nameEn;
+  final String? description;
+  final bool trackInventory;
+  final bool hasVariants;
+  final bool trackExpiry;
+  final int taxRateBps;
+  final bool isTaxInclusive;
+  final int purchasePriceMinor;
+  final int salePriceMinor;
+  final int minSalePriceMinor;
+  final int reorderLevelScaled;
+  final String? primaryBarcode;
+  final List<BarcodeInputSpec> additionalBarcodes;
+
+  const CreateProductInput({
+    required this.companyId,
+    this.categoryId,
+    required this.baseUnitId,
+    this.baseUnitAllowsDecimals = false,
+    required this.sku,
+    required this.nameAr,
+    this.nameEn,
+    this.description,
+    this.trackInventory = true,
+    this.hasVariants = false,
+    this.trackExpiry = false,
+    this.taxRateBps = 1500,
+    this.isTaxInclusive = true,
+    int? purchasePriceMinor,
+    int? defaultPurchasePriceMinor,
+    int? salePriceMinor,
+    int? defaultSalePriceMinor,
+    this.minSalePriceMinor = 0,
+    this.reorderLevelScaled = 0,
+    this.primaryBarcode,
+    this.additionalBarcodes = const [],
+  })  : purchasePriceMinor =
+            purchasePriceMinor ?? defaultPurchasePriceMinor ?? 0,
+        salePriceMinor = salePriceMinor ?? defaultSalePriceMinor ?? 0;
 }
 
 /// Deterministic, fixed-point unit conversion calculator.
@@ -239,13 +311,15 @@ abstract final class UnitConversionCalculator {
   /// using [conversionFactorScaled] (scaled by 10,000).
   /// Example: 2 Boxes (`20000`) * 12 Pieces/Box (`120000`) / `10000` = 24 Pieces (`240000`).
   static int toBaseQuantityScaled({
-    required int unitQuantityScaled,
+    int? unitQuantityScaled,
+    int? enteredQuantityScaled,
     required int conversionFactorScaled,
   }) {
-    if (unitQuantityScaled <= 0 || conversionFactorScaled <= 0) {
+    final resolvedQty = unitQuantityScaled ?? enteredQuantityScaled ?? 0;
+    if (resolvedQty <= 0 || conversionFactorScaled <= 0) {
       throw ArgumentError('Quantities and conversion factors must be > 0.');
     }
-    return (unitQuantityScaled * conversionFactorScaled) ~/
+    return (resolvedQty * conversionFactorScaled) ~/
         AppConstants.quantityScaleFactor;
   }
 

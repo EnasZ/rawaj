@@ -190,11 +190,17 @@ class DashboardScreen extends ConsumerWidget {
         final currency = dashboardState.currencyCode.isEmpty
             ? 'ر.س'
             : dashboardState.currencyCode;
-        final netSalesMinor = bundle?.salesSummary.netSalesMinor ?? 0;
+        final netSalesMinor =
+            bundle?.estimatedProfitReport.netSalesRevenueInclTaxMinor ?? 0;
         final netProfitMinor =
-            bundle?.profitSummary.estimatedNetProfitMinor ?? 0;
-        final invoicesCount = bundle?.salesSummary.completedSalesCount ?? 0;
-        final lowStockCount = bundle?.inventoryReport.lowStockItems.length ?? 0;
+            bundle?.estimatedProfitReport.estimatedOperatingProfitMinor ?? 0;
+        final invoicesCount = bundle?.dailySales.fold<int>(
+              0,
+              (sum, b) => sum + b.salesInvoicesCount,
+            ) ??
+            0;
+        final lowStockCount =
+            bundle?.inventoryStockReport.lowStockItems.length ?? 0;
         final activeBranchName = dashboardState.branches.isNotEmpty
             ? dashboardState.branches.first.nameAr
             : '';
@@ -446,7 +452,7 @@ class DashboardScreen extends ConsumerWidget {
             subtitle: isAr
                 ? 'صافي الربح التقديري بعد التكلفة والمصروفات'
                 : 'Net profit after WAC COGS & expenses',
-            icon: Icons.Insights_rounded,
+            icon: Icons.insights_rounded,
             accentColor:
                 netProfitMinor >= 0 ? RawajColors.success : RawajColors.danger,
           );
@@ -488,13 +494,13 @@ class DashboardScreen extends ConsumerWidget {
   List<double> _extractPerformanceSeries(
     ComprehensiveBusinessReportBundle? bundle,
   ) {
-    final topItems = bundle?.salesSummary.topSellingProducts ?? const [];
+    final topItems = bundle?.bestSellingProducts ?? const [];
     if (topItems.isEmpty) {
       return const [0, 0, 0, 0, 0, 0];
     }
     return topItems
         .take(8)
-        .map((item) => item.netRevenueMinor / 100.0)
+        .map((item) => item.netRevenueInclTaxMinor / 100.0)
         .toList();
   }
 

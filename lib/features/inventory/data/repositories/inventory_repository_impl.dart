@@ -28,6 +28,8 @@ class InventoryRepositoryImpl implements IInventoryRepository {
     required String companyId,
     String? branchId,
     String? warehouseId,
+    String? productId,
+    String? variantId,
     bool onlyLowStock = false,
   }) async {
     if (accessContext.actorCompanyId != companyId) {
@@ -48,6 +50,14 @@ class InventoryRepositoryImpl implements IInventoryRepository {
       if (warehouseId != null && warehouseId.isNotEmpty) {
         whereBuffer.write(' AND w.id = ?');
         variables.add(Variable.withString(warehouseId));
+      }
+      if (productId != null && productId.isNotEmpty) {
+        whereBuffer.write(' AND p.id = ?');
+        variables.add(Variable.withString(productId));
+      }
+      if (variantId != null && variantId.isNotEmpty) {
+        whereBuffer.write(' AND v.id = ?');
+        variables.add(Variable.withString(variantId));
       }
 
       // Join warehouses x active tracked variants with left join on stock_balances
@@ -213,23 +223,41 @@ class InventoryRepositoryImpl implements IInventoryRepository {
   @override
   Future<Either<Failure, StockMovementEntity>> recordStockMovement({
     required AccessContext accessContext,
-    required String companyId,
-    required String branchId,
-    required String warehouseId,
-    required String productId,
-    required String variantId,
-    required String unitId,
-    required StockMovementType movementType,
-    required int conversionFactorScaled,
-    required int enteredQuantityScaled,
+    RecordStockMovementInput? input,
+    String? companyId,
+    String? branchId,
+    String? warehouseId,
+    String? productId,
+    String? variantId,
+    String? unitId,
+    StockMovementType? movementType,
+    int? conversionFactorScaled,
+    int? enteredQuantityScaled,
     int unitCostMinor = 0,
-    required String referenceType,
+    String referenceType = 'MANUAL',
     String? referenceId,
-    required String idempotencyKey,
+    String? idempotencyKey,
     String? reasonNote,
   }) async {
-    if (movementType == StockMovementType.kitchenConsumption ||
-        movementType == StockMovementType.kitchenWaste) {
+    final effectiveCompanyId = input?.companyId ?? companyId ?? accessContext.actorCompanyId;
+    final effectiveBranchId = input?.branchId ?? branchId ?? '';
+    final effectiveWarehouseId = input?.warehouseId ?? warehouseId ?? '';
+    final effectiveProductId = input?.productId ?? productId ?? '';
+    final effectiveVariantId = input?.variantId ?? variantId ?? '';
+    final effectiveUnitId = input?.unitId ?? unitId ?? '';
+    final effectiveMovementType = input?.movementType ?? movementType ?? StockMovementType.receipt;
+    final effectiveConversionFactorScaled =
+        input?.conversionFactorScaled ?? conversionFactorScaled ?? AppConstants.quantityScaleFactor;
+    final effectiveEnteredQuantityScaled =
+        input?.enteredQuantityScaled ?? enteredQuantityScaled ?? 0;
+    final effectiveUnitCostMinor = input?.unitCostMinor ?? unitCostMinor;
+    final effectiveReferenceType = input?.referenceType ?? referenceType;
+    final effectiveReferenceId = input?.referenceId ?? referenceId;
+    final effectiveIdempotencyKey = input?.idempotencyKey ?? idempotencyKey ?? '';
+    final effectiveReasonNote = input?.reasonNote ?? reasonNote;
+
+    if (effectiveMovementType == StockMovementType.kitchenConsumption ||
+        effectiveMovementType == StockMovementType.kitchenWaste) {
       if (!accessContext.isActorActive) {
         return const Left(
           AuthorizationFailure(
@@ -239,8 +267,8 @@ class InventoryRepositoryImpl implements IInventoryRepository {
           ),
         );
       }
-      if (accessContext.actorCompanyId != companyId ||
-          !accessContext.canAccessBranch(branchId)) {
+      if (accessContext.actorCompanyId != effectiveCompanyId ||
+          !accessContext.canAccessBranch(effectiveBranchId)) {
         return const Left(TenantIsolationFailure());
       }
       if (!accessContext.hasPermission(PermissionKeys.restaurantOperate) &&
@@ -253,19 +281,19 @@ class InventoryRepositoryImpl implements IInventoryRepository {
       }
     } else {
       final String requiredPerm;
-      if (movementType == StockMovementType.posSale ||
-          movementType == StockMovementType.posReturn) {
+      if (effectiveMovementType == StockMovementType.posSale ||
+          effectiveMovementType == StockMovementType.posReturn) {
         requiredPerm = PermissionKeys.posOperate;
-      } else if (movementType == StockMovementType.posVoidReversal ||
-          movementType == StockMovementType.kitchenCancelReversal) {
+      } else if (effectiveMovementType == StockMovementType.posVoidReversal ||
+          effectiveMovementType == StockMovementType.kitchenCancelReversal) {
         requiredPerm = PermissionKeys.posCancelOrReturn;
-      } else if (movementType == StockMovementType.purchaseReceipt ||
-          movementType == StockMovementType.purchaseReturn) {
+      } else if (effectiveMovementType == StockMovementType.purchaseReceipt ||
+          effectiveMovementType == StockMovementType.purchaseReturn) {
         requiredPerm = PermissionKeys.purchasesManage;
-      } else if (movementType == StockMovementType.adjustmentIn ||
-          movementType == StockMovementType.adjustmentOut ||
-          movementType == StockMovementType.authorizedCorrection ||
-          movementType == StockMovementType.stocktakeAdjustment) {
+      } else if (effectiveMovementType == StockMovementType.adjustmentIn ||
+          effectiveMovementType == StockMovementType.adjustmentOut ||
+          effectiveMovementType == StockMovementType.authorizedCorrection ||
+          effectiveMovementType == StockMovementType.stocktakeAdjustment) {
         requiredPerm = PermissionKeys.inventoryAdjust;
       } else {
         requiredPerm = PermissionKeys.inventoryOperate;
@@ -273,8 +301,8 @@ class InventoryRepositoryImpl implements IInventoryRepository {
 
       final permCheck = AuthorizationGuard.checkBranchPermission(
         context: accessContext,
-        targetCompanyId: companyId,
-        targetBranchId: branchId,
+        targetCompanyId: effectiveCompanyId,
+        targetBranchId: effectiveBranchId,
         requiredPermission: requiredPerm,
       );
       if (permCheck.isLeft()) {
@@ -286,20 +314,20 @@ class InventoryRepositoryImpl implements IInventoryRepository {
       late StockMovementEntity recordedMovement;
       await _db.transaction(() async {
         recordedMovement = await _applyStockDeltaInTx(
-          companyId: companyId,
-          branchId: branchId,
-          warehouseId: warehouseId,
-          productId: productId,
-          variantId: variantId,
-          unitId: unitId,
-          movementType: movementType,
-          conversionFactorScaled: conversionFactorScaled,
-          enteredQuantityScaled: enteredQuantityScaled,
-          unitCostMinor: unitCostMinor,
-          referenceType: referenceType,
-          referenceId: referenceId,
-          idempotencyKey: idempotencyKey.trim(),
-          reasonNote: reasonNote,
+          companyId: effectiveCompanyId,
+          branchId: effectiveBranchId,
+          warehouseId: effectiveWarehouseId,
+          productId: effectiveProductId,
+          variantId: effectiveVariantId,
+          unitId: effectiveUnitId,
+          movementType: effectiveMovementType,
+          conversionFactorScaled: effectiveConversionFactorScaled,
+          enteredQuantityScaled: effectiveEnteredQuantityScaled,
+          unitCostMinor: effectiveUnitCostMinor,
+          referenceType: effectiveReferenceType,
+          referenceId: effectiveReferenceId,
+          idempotencyKey: effectiveIdempotencyKey.trim(),
+          reasonNote: effectiveReasonNote,
           actorUserId: accessContext.actorUserId,
         );
       });
@@ -900,7 +928,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         );
       });
 
-      return getStocktakingSessionById(
+      return await getStocktakingSessionById(
         accessContext: accessContext,
         companyId: companyId,
         sessionId: sessionId,
@@ -991,7 +1019,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         ],
       );
 
-      return getStocktakingSessionById(
+      return await getStocktakingSessionById(
         accessContext: accessContext,
         companyId: companyId,
         sessionId: sessionId,
@@ -1153,7 +1181,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         );
       });
 
-      return getStocktakingSessionById(
+      return await getStocktakingSessionById(
         accessContext: accessContext,
         companyId: companyId,
         sessionId: sessionId,
@@ -1398,6 +1426,52 @@ class InventoryRepositoryImpl implements IInventoryRepository {
     );
   }
 
+  Future<Either<Failure, StockTransferEntity>> createTransferDraft({
+    required AccessContext accessContext,
+    required CreateStockTransferInput input,
+  }) {
+    return createStockTransferDraft(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      transferNumber: input.transferNumber ?? 'TRF-${input.idempotencyKey}',
+      sourceBranchId: input.sourceBranchId,
+      sourceWarehouseId: input.sourceWarehouseId,
+      destinationBranchId: input.destinationBranchId,
+      destinationWarehouseId: input.destinationWarehouseId,
+      items: input.items,
+      idempotencyKey: input.idempotencyKey,
+      notes: input.notes,
+    );
+  }
+
+  Future<Either<Failure, StockTransferEntity>> dispatchTransfer({
+    required AccessContext accessContext,
+    required String companyId,
+    required String transferId,
+    required String idempotencyKey,
+  }) {
+    return dispatchStockTransfer(
+      accessContext: accessContext,
+      companyId: companyId,
+      transferId: transferId,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  Future<Either<Failure, StockTransferEntity>> receiveTransfer({
+    required AccessContext accessContext,
+    required String companyId,
+    required String transferId,
+    required String idempotencyKey,
+  }) {
+    return receiveStockTransfer(
+      accessContext: accessContext,
+      companyId: companyId,
+      transferId: transferId,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
   @override
   Future<Either<Failure, StockTransferEntity>> createStockTransferDraft({
     required AccessContext accessContext,
@@ -1442,7 +1516,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return getStockTransferById(
+        return await getStockTransferById(
           accessContext: accessContext,
           companyId: companyId,
           transferId: existingRows.first.read<String>('id'),
@@ -1554,7 +1628,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         );
       });
 
-      return getStockTransferById(
+      return await getStockTransferById(
         accessContext: accessContext,
         companyId: companyId,
         transferId: transferId,
@@ -1672,7 +1746,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         );
       });
 
-      return getStockTransferById(
+      return await getStockTransferById(
         accessContext: accessContext,
         companyId: companyId,
         transferId: transferId,
@@ -1788,7 +1862,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         );
       });
 
-      return getStockTransferById(
+      return await getStockTransferById(
         accessContext: accessContext,
         companyId: companyId,
         transferId: transferId,
@@ -1913,7 +1987,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         );
       });
 
-      return getStockTransferById(
+      return await getStockTransferById(
         accessContext: accessContext,
         companyId: companyId,
         transferId: transferId,

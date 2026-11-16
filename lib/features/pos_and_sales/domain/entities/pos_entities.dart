@@ -106,7 +106,8 @@ class PosCartItem {
   final int lineDiscountMinor; // discount on this line in minor currency units
 
   const PosCartItem({
-    required this.cartLineKey,
+    String? cartLineKey,
+    String? lineKey,
     required this.product,
     required this.variant,
     required this.unit,
@@ -115,7 +116,7 @@ class PosCartItem {
     required this.quantityScaled,
     required this.unitPriceMinor,
     this.lineDiscountMinor = 0,
-  });
+  }) : cartLineKey = cartLineKey ?? lineKey ?? '';
 
   /// Total quantity in the product's base inventory unit (scaled by 10,000).
   int get baseQuantityScaled => UnitConversionCalculator.toBaseQuantityScaled(
@@ -387,6 +388,8 @@ class SalesInvoiceEntity {
     this.lines = const [],
   }) : paidAmountMinor = paidAmountMinor ?? netTotalMinor;
 
+  SalesInvoiceEntity get invoice => this;
+
   bool get canReturn =>
       invoiceType == SalesInvoiceType.sale &&
       (status == SalesInvoiceStatus.completed ||
@@ -470,6 +473,63 @@ class ReturnLineInput {
   const ReturnLineInput({
     required this.originalLineId,
     required this.returnQuantityScaled,
+  });
+}
+
+typedef PosCartLineDraft = PosCartItem;
+typedef SalesReturnLineRequest = ReturnLineInput;
+
+class SubmitPosCheckoutInput {
+  final String companyId;
+  final String branchId;
+  final String warehouseId;
+  final String? cashierUserId;
+  final String cashierNameSnapshot;
+  final String currencyCode;
+  final List<PosCartItem> cartLines;
+  final int invoiceDiscountMinor;
+  final int paidCashMinor;
+  final String idempotencyKey;
+  final String? customerId;
+  final PosPaymentMode paymentMode;
+  final int? dueDate;
+  final String? notes;
+
+  const SubmitPosCheckoutInput({
+    required this.companyId,
+    required this.branchId,
+    required this.warehouseId,
+    this.cashierUserId,
+    this.cashierNameSnapshot = 'أمين الصندوق',
+    this.currencyCode = 'SAR',
+    required this.cartLines,
+    this.invoiceDiscountMinor = 0,
+    required this.paidCashMinor,
+    required this.idempotencyKey,
+    this.customerId,
+    this.paymentMode = PosPaymentMode.cash,
+    this.dueDate,
+    this.notes,
+  });
+}
+
+class SubmitSalesReturnInput {
+  final String companyId;
+  final String originalInvoiceId;
+  final String? cashierUserId;
+  final String cashierNameSnapshot;
+  final List<ReturnLineInput> lines;
+  final String idempotencyKey;
+  final String? notes;
+
+  const SubmitSalesReturnInput({
+    required this.companyId,
+    required this.originalInvoiceId,
+    this.cashierUserId,
+    this.cashierNameSnapshot = 'أمين الصندوق',
+    required this.lines,
+    required this.idempotencyKey,
+    this.notes,
   });
 }
 

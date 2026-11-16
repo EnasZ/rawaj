@@ -8,7 +8,6 @@ import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/core/widgets/biz_text_field.dart';
 import 'package:bizflow/features/cash_and_shifts/domain/entities/cash_entities.dart';
 import 'package:bizflow/features/cash_and_shifts/presentation/controllers/cash_controller.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
 
 /// Sprint 7 Screen: Cash Management, Shifts, Expenses, Withdrawals/Deposits & Discrepancy Review.
 class CashAndShiftsScreen extends ConsumerStatefulWidget {
@@ -240,7 +239,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
           SizedBox(
             width: 260,
             child: DropdownButtonFormField<String>(
-              value: state.selectedBranchId,
+              initialValue: state.selectedBranchId,
               decoration: const InputDecoration(
                 labelText: 'الفرع الحالي',
                 prefixIcon: Icon(Icons.account_tree_outlined),
@@ -1088,7 +1087,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
-                    value: selectedCategoryId,
+                    initialValue: selectedCategoryId,
                     decoration: const InputDecoration(
                       labelText: 'تصنيف المصروف',
                     ),
@@ -1228,7 +1227,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<TreasuryMovementDirection>(
-                  value: direction,
+                  initialValue: direction,
                   decoration: const InputDecoration(
                     labelText: 'نوع الحركة النقدية',
                   ),

@@ -437,6 +437,8 @@ class PurchaseInvoiceEntity {
     this.lines = const [],
   });
 
+  PurchaseInvoiceEntity get invoice => this;
+
   int get outstandingAmountMinor {
     final rem = netTotalMinor - paidAmountMinor;
     return rem < 0 ? 0 : rem;
@@ -577,5 +579,114 @@ class PurchaseFilterQuery {
     this.status,
     this.invoiceType,
     this.searchQuery = '',
+  });
+}
+
+class CreatePurchaseLineInput {
+  final String productId;
+  final String variantId;
+  final String unitId;
+  final int conversionFactorScaled;
+  final int quantityScaled;
+  final int unitCostMinor;
+  final int lineDiscountMinor;
+  final int taxRateBps;
+  final bool isTaxInclusive;
+
+  const CreatePurchaseLineInput({
+    required this.productId,
+    required this.variantId,
+    required this.unitId,
+    this.conversionFactorScaled = AppConstants.quantityScaleFactor,
+    required this.quantityScaled,
+    required this.unitCostMinor,
+    this.lineDiscountMinor = 0,
+    this.taxRateBps = 1500,
+    this.isTaxInclusive = false,
+  });
+
+  PurchaseLineDraft toDraft() {
+    return PurchaseLineDraft(
+      draftLineKey: '${variantId}_$unitId',
+      product: ProductEntity(
+        id: productId,
+        companyId: '',
+        baseUnitId: unitId,
+        sku: '',
+        nameAr: '',
+        taxRateBps: taxRateBps,
+        isTaxInclusive: isTaxInclusive,
+        createdAt: 0,
+      ),
+      variant: ProductVariantEntity(
+        id: variantId,
+        companyId: '',
+        productId: productId,
+        variantCode: '',
+        nameAr: '',
+        purchasePriceMinor: unitCostMinor,
+        salePriceMinor: unitCostMinor,
+      ),
+      unit: UnitOfMeasureEntity(
+        id: unitId,
+        companyId: '',
+        code: '',
+        nameAr: '',
+      ),
+      conversionFactorScaled: conversionFactorScaled,
+      quantityScaled: quantityScaled,
+      unitCostMinor: unitCostMinor,
+      lineDiscountMinor: lineDiscountMinor,
+      taxRateBps: taxRateBps,
+      isTaxInclusive: isTaxInclusive,
+    );
+  }
+}
+
+class CreatePurchaseInvoiceInput {
+  final String companyId;
+  final String branchId;
+  final String warehouseId;
+  final String supplierId;
+  final String? supplierReferenceNumber;
+  final String currencyCode;
+  final List<CreatePurchaseLineInput> lines;
+  final int invoiceDiscountMinor;
+  final int additionalCostsMinor;
+  final int paidAmountMinor;
+  final SupplierPaymentMethod paymentMethod;
+  final String idempotencyKey;
+  final String? notes;
+
+  const CreatePurchaseInvoiceInput({
+    required this.companyId,
+    required this.branchId,
+    required this.warehouseId,
+    required this.supplierId,
+    this.supplierReferenceNumber,
+    this.currencyCode = 'SAR',
+    required this.lines,
+    this.invoiceDiscountMinor = 0,
+    this.additionalCostsMinor = 0,
+    this.paidAmountMinor = 0,
+    this.paymentMethod = SupplierPaymentMethod.cash,
+    required this.idempotencyKey,
+    this.notes,
+  });
+}
+
+class SubmitPurchaseReturnInput {
+  final String companyId;
+  final String originalInvoiceId;
+  final List<PurchaseReturnLineInput> lines;
+  final String idempotencyKey;
+  final String? notes;
+
+  const SubmitPurchaseReturnInput({
+    required this.companyId,
+    required this.originalInvoiceId,
+    required this.lines,
+    required this.idempotencyKey,
+    this.notes,
   });
 }

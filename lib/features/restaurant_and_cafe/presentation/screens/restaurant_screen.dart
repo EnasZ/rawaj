@@ -188,7 +188,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                   SizedBox(
                     width: 200,
                     child: DropdownButtonFormField<String>(
-                      value: ws.selectedBranchId,
+                      initialValue: ws.selectedBranchId,
                       isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'الفرع النشط',
@@ -309,7 +309,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                 width: 240,
                 child: RawajGlassCard(
                   backgroundColor: cardTint,
-                  borderColor: statusAccent.withOpacity(0.55),
+                  borderColor: statusAccent.withValues(alpha: 0.55),
                   onTap: () {
                     if (t.isOccupied && t.activeOrderId != null) {
                       controller.selectOrder(t.activeOrderId!);
@@ -335,7 +335,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: statusAccent.withOpacity(0.16),
+                              color: statusAccent.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
@@ -444,9 +444,9 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                 }).toList(),
               ),
               const Divider(height: BizDesignTokens.spaceLg),
-              Text(
+              const Text(
                 'قائمة الأصناف (اضغط لإضافة الصنف مع الإضافات للمحدد)',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: TextStyle(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: BizDesignTokens.spaceSm),
               Wrap(
@@ -1377,7 +1377,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
       builder: (ctx) => AlertDialog(
         title: Text('دمج الطلب ${sourceOrder.orderNumber} في طلب آخر'),
         content: DropdownButtonFormField<String>(
-          value: targetId,
+          initialValue: targetId,
           decoration: const InputDecoration(labelText: 'الطلب الهدف للدمج'),
           items: candidates
               .map(
@@ -1547,7 +1547,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
-              value: selectedProd.product.id,
+              initialValue: selectedProd.product.id,
               decoration: const InputDecoration(labelText: 'الصنف أو المكون'),
               items: ws.menuProducts
                   .map(
@@ -1626,7 +1626,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
       builder: (ctx) => AlertDialog(
         title: Text('نقل الطلب ${order.orderNumber} إلى طاولة أخرى'),
         content: DropdownButtonFormField<String>(
-          value: targetTableId,
+          initialValue: targetTableId,
           decoration: const InputDecoration(
             labelText: 'الطاولة الجديدة المتاحة',
             border: OutlineInputBorder(),
@@ -1693,7 +1693,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: selectedMenuProd.product.id,
+                      initialValue: selectedMenuProd.product.id,
                       decoration: const InputDecoration(
                         labelText: 'الصنف الرئيسي في قائمة الطعام',
                       ),
@@ -1734,7 +1734,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                     ),
                     const Divider(height: 24),
                     DropdownButtonFormField<String>(
-                      value: selectedIngProd.product.id,
+                      initialValue: selectedIngProd.product.id,
                       decoration: const InputDecoration(
                         labelText: 'المكون الخام الأساسي (المخصوم من المستودع)',
                       ),

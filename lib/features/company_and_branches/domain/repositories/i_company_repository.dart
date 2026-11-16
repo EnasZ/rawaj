@@ -49,7 +49,17 @@ abstract interface class ICompanyRepository {
 
   Future<Either<Failure, BranchEntity>> createBranch({
     required AccessContext accessContext,
-    required BranchEntity branch,
+    BranchEntity? branch,
+    String? companyId,
+    String? code,
+    String? nameAr,
+    String? nameEn,
+    String? phone,
+    String? address,
+    String? invoicePrefix,
+    bool isMainBranch = false,
+    bool createDefaultWarehouse = false,
+    String? defaultWarehouseNameAr,
   });
 
   Future<Either<Failure, BranchEntity>> updateBranch({
@@ -66,7 +76,14 @@ abstract interface class ICompanyRepository {
 
   Future<Either<Failure, WarehouseEntity>> createWarehouse({
     required AccessContext accessContext,
-    required WarehouseEntity warehouse,
+    WarehouseEntity? warehouse,
+    String? companyId,
+    String? branchId,
+    String? code,
+    String? nameAr,
+    String? nameEn,
+    bool? isDefaultPosWarehouse,
+    bool? isDefaultForBranch,
   });
 
   Future<Either<Failure, WarehouseEntity>> setWarehouseActiveStatus({

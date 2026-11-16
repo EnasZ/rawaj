@@ -25,6 +25,43 @@ class PosRepositoryImpl implements IPosRepository {
 
   const PosRepositoryImpl(this._db, this._inventoryRepository);
 
+  Future<Either<Failure, SalesInvoiceEntity>> submitSaleCheckout({
+    required AccessContext accessContext,
+    required SubmitPosCheckoutInput input,
+  }) {
+    return createCashSale(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      branchId: input.branchId,
+      warehouseId: input.warehouseId,
+      cashierNameSnapshot: input.cashierNameSnapshot,
+      currencyCode: input.currencyCode,
+      cartItems: input.cartLines,
+      invoiceDiscountMinor: input.invoiceDiscountMinor,
+      paidCashMinor: input.paidCashMinor,
+      idempotencyKey: input.idempotencyKey,
+      customerId: input.customerId,
+      paymentMode: input.paymentMode,
+      dueDate: input.dueDate,
+      notes: input.notes,
+    );
+  }
+
+  Future<Either<Failure, SalesInvoiceEntity>> submitSalesReturn({
+    required AccessContext accessContext,
+    required SubmitSalesReturnInput input,
+  }) {
+    return createSalesReturn(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      originalInvoiceId: input.originalInvoiceId,
+      cashierNameSnapshot: input.cashierNameSnapshot,
+      returnLines: input.lines,
+      idempotencyKey: input.idempotencyKey,
+      notes: input.notes,
+    );
+  }
+
   @override
   Future<Either<Failure, SalesInvoiceEntity>> createCashSale({
     required AccessContext accessContext,
@@ -63,7 +100,7 @@ class PosRepositoryImpl implements IPosRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return getInvoiceById(
+        return await getInvoiceById(
           accessContext: accessContext,
           companyId: companyId,
           invoiceId: existingRows.first.read<String>('id'),
@@ -454,7 +491,7 @@ class PosRepositoryImpl implements IPosRepository {
         ],
       ).get();
 
-      return getInvoiceById(
+      return await getInvoiceById(
         accessContext: accessContext,
         companyId: companyId,
         invoiceId: finalLookup.first.read<String>('id'),
@@ -493,7 +530,7 @@ class PosRepositoryImpl implements IPosRepository {
       ).get();
 
       if (existingRows.isNotEmpty) {
-        return getInvoiceById(
+        return await getInvoiceById(
           accessContext: accessContext,
           companyId: companyId,
           invoiceId: existingRows.first.read<String>('id'),
@@ -961,7 +998,7 @@ class PosRepositoryImpl implements IPosRepository {
         );
       });
 
-      return getInvoiceById(
+      return await getInvoiceById(
         accessContext: accessContext,
         companyId: companyId,
         invoiceId: returnInvoiceId,
@@ -1178,7 +1215,7 @@ class PosRepositoryImpl implements IPosRepository {
         );
       });
 
-      return getInvoiceById(
+      return await getInvoiceById(
         accessContext: accessContext,
         companyId: companyId,
         invoiceId: invoice.id,

@@ -38,6 +38,38 @@ abstract final class RawajColors {
   static const Color dangerSoft = Color(0xFFFEE2E2);
   static const Color info = Color(0xFF1769AA);
   static const Color infoSoft = Color(0xFFE0F2FE);
+
+  // Semantic & Screen Aliases
+  static const Color royalBlue = blue;
+  static const Color deepNavy = navy;
+  static const Color cyanGlow = cyan;
+  static const Color errorCrimson = danger;
+  static const Color successEmerald = success;
+  static const Color warningAmber = warning;
+  static const Color glassBorderLight = lightBorder;
+  static const Color tableOccupiedBg = infoSoft;
+  static const Color tableReservedBg = warningSoft;
+  static const Color tableAvailableBg = successSoft;
+
+  static const LinearGradient lightWorkspaceGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFFF3F6FA),
+      Color(0xFFE5EEF8),
+      Color(0xFFD6E4F3),
+    ],
+  );
+
+  static const LinearGradient darkWorkspaceGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFF101A2A),
+      Color(0xFF15243A),
+      Color(0xFF1B2E4B),
+    ],
+  );
 }
 
 /// Consistent 4px-grid Spacing Scale for RAWAJ ERP.
@@ -60,6 +92,7 @@ abstract final class RawajRadius {
   static const double lg = 20.0;
   static const double xl = 28.0;
   static const double pill = 999.0;
+  static const double radiusLg = lg;
 
   static BorderRadius get circularSm => BorderRadius.circular(sm);
   static BorderRadius get circularMd => BorderRadius.circular(md);
@@ -546,6 +579,8 @@ class RawajGlassCard extends StatelessWidget {
   final double borderRadius;
   final bool useBlur;
   final Color? tintColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final VoidCallback? onTap;
   final Border? customBorder;
 
@@ -557,6 +592,8 @@ class RawajGlassCard extends StatelessWidget {
     this.borderRadius = RawajRadius.md,
     this.useBlur = false,
     this.tintColor,
+    this.backgroundColor,
+    this.borderColor,
     this.onTap,
     this.customBorder,
   });
@@ -566,12 +603,13 @@ class RawajGlassCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
 
-    final baseFill = tintColor ??
+    final effectiveTint = backgroundColor ?? tintColor;
+    final baseFill = effectiveTint ??
         (isDark ? RawajColors.darkSurfaceGlass : RawajColors.lightSurfaceGlass);
 
     final decoration = BoxDecoration(
       color: baseFill,
-      gradient: tintColor == null
+      gradient: effectiveTint == null
           ? LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -589,9 +627,10 @@ class RawajGlassCard extends StatelessWidget {
       borderRadius: radius,
       border: customBorder ??
           Border.all(
-            color: isDark
-                ? RawajColors.darkSpecularBorder
-                : RawajColors.lightSpecularBorder,
+            color: borderColor ??
+                (isDark
+                    ? RawajColors.darkSpecularBorder
+                    : RawajColors.lightSpecularBorder),
             width: 1.2,
           ),
       boxShadow: [
@@ -978,10 +1017,11 @@ class RawajCategoryPill extends StatelessWidget {
   const RawajCategoryPill({
     super.key,
     required this.label,
-    required this.isSelected,
+    bool? isSelected,
+    bool? selected,
     required this.onTap,
     this.icon,
-  });
+  }) : isSelected = isSelected ?? selected ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -1755,3 +1795,47 @@ class RawajDataTable extends StatelessWidget {
     );
   }
 }
+
+/// Atmospheric gradient background wrapper for RAWAJ module screens.
+class RawajBackground extends StatelessWidget {
+  final Widget child;
+
+  const RawajBackground({
+    super.key,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: isDark
+            ? RawajColors.darkWorkspaceGradient
+            : RawajColors.lightWorkspaceGradient,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Compact inline RAWAJ brand mark and wordmark for module AppBars.
+class RawajBrandHeader extends StatelessWidget {
+  final bool compact;
+
+  const RawajBrandHeader({
+    super.key,
+    this.compact = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return RawajLogo(
+      size: compact ? 32 : 44,
+      showWordmark: true,
+      showTagline: !compact,
+      horizontal: compact,
+    );
+  }
+}
+

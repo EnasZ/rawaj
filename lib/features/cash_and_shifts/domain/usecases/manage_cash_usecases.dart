@@ -279,4 +279,89 @@ class ManageCashUseCases {
       idempotencyKey: idempotencyKey.trim(),
     );
   }
+
+  Future<Either<Failure, List<ExpenseCategoryEntity>>> getExpenseCategories({
+    required AccessContext accessContext,
+    required String companyId,
+    bool activeOnly = false,
+  }) {
+    return _repository.getExpenseCategories(
+      accessContext: accessContext,
+      companyId: companyId,
+      activeOnly: activeOnly,
+    );
+  }
+
+  Future<Either<Failure, EmployeeShiftSummaryEntity>> getShiftSummary({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+  }) {
+    return _repository.getShiftSummary(
+      accessContext: accessContext,
+      companyId: companyId,
+      shiftId: shiftId,
+    );
+  }
+
+  Future<Either<Failure, CashShiftEntity>> openShift({
+    required AccessContext accessContext,
+    required OpenCashShiftInput input,
+  }) {
+    return openCashShift(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      branchId: input.branchId,
+      cashierNameSnapshot: input.cashierNameSnapshot,
+      currencyCode: input.currencyCode,
+      openingCashMinor: input.openingCashMinor,
+      idempotencyKey: input.idempotencyKey,
+      openingNotes: input.openingNotes,
+    );
+  }
+
+  Future<Either<Failure, CashShiftEntity>> closeShift({
+    required AccessContext accessContext,
+    required CloseCashShiftInput input,
+  }) {
+    return closeCashShift(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      shiftId: input.shiftId,
+      countedCashMinor: input.countedCashMinor,
+      closeIdempotencyKey: input.closeIdempotencyKey,
+      closingNotes: input.closingNotes,
+    );
+  }
+
+  Future<Either<Failure, CashExpenseEntity>> recordExpense({
+    required AccessContext accessContext,
+    required RecordCashExpenseInput input,
+  }) {
+    return recordCashExpense(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      branchId: input.branchId,
+      shiftId: input.shiftId,
+      categoryId: input.categoryId,
+      amountMinor: input.amountMinor,
+      beneficiaryName: input.beneficiaryName,
+      referenceNumber: input.referenceNumber,
+      idempotencyKey: input.idempotencyKey,
+      notes: input.notes,
+    );
+  }
+
+  Future<Either<Failure, CashExpenseEntity>> reverseExpense({
+    required AccessContext accessContext,
+    required ReverseCashExpenseInput input,
+  }) {
+    return reverseCashExpense(
+      accessContext: accessContext,
+      companyId: input.companyId,
+      expenseId: input.expenseId,
+      reversalReason: input.reversalReason,
+      idempotencyKey: input.idempotencyKey,
+    );
+  }
 }

@@ -39,8 +39,8 @@ abstract final class BizDialogs {
   }
 
   /// Displays a clean informational modal dialog (Fixes DEF-03 across Catalog & Inventory).
-  static Future<void> showInfo(
-    BuildContext context, {
+  static Future<void> showInfo({
+    required BuildContext context,
     required String title,
     required String message,
     String okLabel = 'حسناً',

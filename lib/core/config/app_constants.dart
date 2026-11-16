@@ -45,6 +45,7 @@ abstract final class PermissionKeys {
   static const String userManage = 'user.manage';
   static const String roleManage = 'role.manage';
   static const String catalogManage = 'catalog.manage';
+  static const String catalogView = catalogManage;
   static const String posOperate = 'pos.operate';
   static const String posCancelOrReturn = 'pos.cancel_or_return';
   static const String inventoryOperate = 'inventory.operate';
@@ -62,6 +63,7 @@ abstract final class PermissionKeys {
   static const String customersOperate = 'customers.operate';
   static const String employeesManage = 'employees.manage';
   static const String employeesPayroll = 'employees.payroll';
+  static const String reportsView = accountingViewReports;
 
   static const List<String> allPermissions = [
     companyManage,

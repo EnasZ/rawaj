@@ -534,7 +534,7 @@ void main() {
           actorCompanyId: companyA.id,
           roleCode: RoleCodes.cashier,
           isActorActive: true,
-          grantedPermissions: cashierPerms,
+          grantedPermissions: cashierPerms.toSet(),
           permittedBranchIds: {branchAId},
         );
 

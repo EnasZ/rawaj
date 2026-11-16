@@ -140,7 +140,8 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
     if (credCheck.isLeft()) {
       return Left(credCheck.getLeft().toNullable()!);
     }
-    if (_authClientFactory == null) {
+    final factory = _authClientFactory;
+    if (factory == null) {
       return const Left(
         AuthenticationFailure(
           code: 'ERR_DRIVE_HTTP_CLIENT_UNAVAILABLE',
@@ -151,7 +152,7 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
       );
     }
 
-    final client = _authClientFactory!(credCheck.getRight().toNullable()!);
+    final client = factory(credCheck.getRight().toNullable()!);
     try {
       final api = drive.DriveApi(client);
       final about = await api.about.get($fields: 'user,storageQuota');
@@ -234,7 +235,18 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
       );
     }
 
-    final client = _authClientFactory!(credCheck.getRight().toNullable()!);
+    final factory = _authClientFactory;
+    if (factory == null) {
+      return const Left(
+        AuthenticationFailure(
+          code: 'ERR_DRIVE_HTTP_CLIENT_UNAVAILABLE',
+          messageAr: 'عميل شبكة Google Drive غير مهيأ.',
+          messageEn: 'Google Drive HTTP client is not initialized.',
+        ),
+      );
+    }
+
+    final client = factory(credCheck.getRight().toNullable()!);
     try {
       final api = drive.DriveApi(client);
       final fileMetadata = drive.File()
@@ -319,7 +331,11 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
           md5Checksum: uploaded.md5Checksum,
           createdAtEpochMs: uploaded.createdTime?.millisecondsSinceEpoch ??
               DateTime.now().millisecondsSinceEpoch,
-          appProperties: uploaded.appProperties ?? const {},
+          appProperties: <String, String>{
+            for (final e
+                in (uploaded.appProperties ?? const <String, String?>{}).entries)
+              if (e.value != null) e.key: e.value!,
+          },
         ),
       );
     } catch (e) {
@@ -343,7 +359,8 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
     if (credCheck.isLeft()) {
       return Left(credCheck.getLeft().toNullable()!);
     }
-    if (_authClientFactory == null) {
+    final factory = _authClientFactory;
+    if (factory == null) {
       return const Left(
         AuthenticationFailure(
           code: 'ERR_DRIVE_HTTP_CLIENT_UNAVAILABLE',
@@ -353,7 +370,7 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
       );
     }
 
-    final client = _authClientFactory!(credCheck.getRight().toNullable()!);
+    final client = factory(credCheck.getRight().toNullable()!);
     try {
       final api = drive.DriveApi(client);
       final fileList = await api.files.list(
@@ -372,7 +389,11 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
             sizeBytes: f.size != null ? (int.tryParse(f.size!) ?? 0) : 0,
             md5Checksum: f.md5Checksum,
             createdAtEpochMs: f.createdTime?.millisecondsSinceEpoch ?? 0,
-            appProperties: f.appProperties ?? const {},
+            appProperties: <String, String>{
+              for (final e
+                  in (f.appProperties ?? const <String, String?>{}).entries)
+                if (e.value != null) e.key: e.value!,
+            },
           ),
         );
       }
@@ -400,7 +421,8 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
     if (credCheck.isLeft()) {
       return Left(credCheck.getLeft().toNullable()!);
     }
-    if (_authClientFactory == null) {
+    final factory = _authClientFactory;
+    if (factory == null) {
       return const Left(
         AuthenticationFailure(
           code: 'ERR_DRIVE_HTTP_CLIENT_UNAVAILABLE',
@@ -410,7 +432,7 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
       );
     }
 
-    final client = _authClientFactory!(credCheck.getRight().toNullable()!);
+    final client = factory(credCheck.getRight().toNullable()!);
     try {
       final api = drive.DriveApi(client);
       final meta = await api.files.get(

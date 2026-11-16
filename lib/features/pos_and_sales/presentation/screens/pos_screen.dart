@@ -7,7 +7,6 @@ import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/core/widgets/biz_text_field.dart';
 import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
@@ -216,7 +215,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
               SizedBox(
                 width: 260,
                 child: DropdownButtonFormField<String>(
-                  value: state.selectedWarehouseId,
+                  initialValue: state.selectedWarehouseId,
                   decoration: const InputDecoration(
                     labelText: 'مستودع الصرف لنقطة البيع',
                     isDense: true,
@@ -599,7 +598,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         const SizedBox(height: BizDesignTokens.spaceSm),
         // Customer & Payment Mode Selector (Cash / Credit / Partial)
         DropdownButtonFormField<String?>(
-          value: state.selectedCustomerId,
+          initialValue: state.selectedCustomerId,
           decoration: const InputDecoration(
             labelText: 'العميل (اختياري للنقدي / إلزامي للآجل والجزئي)',
             isDense: true,
@@ -844,7 +843,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                             padding:
                                 const EdgeInsets.all(BizDesignTokens.spaceMd),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.85),
+                              color: Colors.white.withValues(alpha: 0.85),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(

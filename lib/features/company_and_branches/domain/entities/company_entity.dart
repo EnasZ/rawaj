@@ -22,6 +22,8 @@ class CompanyEntity {
     required this.createdAt,
   });
 
+  String get currencyCode => baseCurrency;
+
   CompanyEntity copyWith({
     String? nameAr,
     String? nameEn,

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import '../entities/report_entities.dart';
+import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
 
 /// Represents a printable/exportable Arabic RTL report document.
 class PrintableReportDocument {

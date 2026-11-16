@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
@@ -659,7 +660,7 @@ void main() {
           actorCompanyId: companyA.id,
           roleCode: RoleCodes.cashier,
           isActorActive: true,
-          grantedPermissions: cashierPerms,
+          grantedPermissions: cashierPerms.toSet(),
           permittedBranchIds: {branchAId},
         );
 
@@ -700,7 +701,7 @@ void main() {
           actorCompanyId: companyA.id,
           roleCode: RoleCodes.warehouseKeeper,
           isActorActive: true,
-          grantedPermissions: keeperPerms,
+          grantedPermissions: keeperPerms.toSet(),
           permittedBranchIds: {branchAId}, // NOT permitted on branchA2.id!
         );
 

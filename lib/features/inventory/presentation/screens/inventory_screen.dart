@@ -338,7 +338,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
               SizedBox(
                 width: 240,
                 child: DropdownButtonFormField<String?>(
-                  value: state.selectedWarehouseId,
+                  initialValue: state.selectedWarehouseId,
                   decoration: const InputDecoration(
                     labelText: 'تصفية حسب المستودع',
                     isDense: true,
@@ -456,7 +456,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                 vertical: 10,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.55),
+                                color: Colors.white.withValues(alpha: 0.55),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: isLow
@@ -589,7 +589,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
       child: ListView.separated(
         padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
         itemCount: state.movements.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
+        separatorBuilder: (_, __) => const Divider(height: 1),
         itemBuilder: (context, idx) {
           final m = state.movements[idx];
           final isPositive = m.isInflow;
@@ -1072,7 +1072,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceMd),
                       DropdownButtonFormField<String>(
-                        value: selectedWarehouseId,
+                        initialValue: selectedWarehouseId,
                         decoration: const InputDecoration(
                           labelText: 'المستودع',
                         ),
@@ -1092,7 +1092,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
-                        value: selectedProductId,
+                        initialValue: selectedProductId,
                         decoration: const InputDecoration(
                           labelText: 'الصنف',
                         ),
@@ -1239,7 +1239,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
-                        value: selectedWarehouseId,
+                        initialValue: selectedWarehouseId,
                         decoration: const InputDecoration(
                           labelText: 'المستودع',
                         ),
@@ -1259,7 +1259,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
-                        value: selectedProductId,
+                        initialValue: selectedProductId,
                         decoration: const InputDecoration(
                           labelText: 'الصنف',
                         ),
@@ -1364,7 +1364,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: selectedWarehouseId,
+                      initialValue: selectedWarehouseId,
                       decoration: const InputDecoration(
                         labelText: 'المستودع المراد جرده',
                       ),
@@ -1545,7 +1545,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
-                        value: sourceWarehouseId,
+                        initialValue: sourceWarehouseId,
                         decoration: const InputDecoration(
                           labelText: 'المستودع المصدر (المرسل)',
                         ),
@@ -1565,7 +1565,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
-                        value: destinationWarehouseId,
+                        initialValue: destinationWarehouseId,
                         decoration: const InputDecoration(
                           labelText: 'المستودع الوجهة (المستلم)',
                         ),
@@ -1585,7 +1585,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
-                        value: selectedProductId,
+                        initialValue: selectedProductId,
                         decoration: const InputDecoration(
                           labelText: 'الصنف المراد تحويله',
                         ),

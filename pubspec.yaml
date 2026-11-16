@@ -38,6 +38,7 @@ dependencies:
   intl: any
 
   # Security, Password Hashing (PBKDF2/Argon2id) & AES-256-GCM Backup Encryption
+  crypto: ^3.0.6
   cryptography: ^2.7.0
   flutter_secure_storage: ^9.2.2
 

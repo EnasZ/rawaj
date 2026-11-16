@@ -229,29 +229,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: BizDesignTokens.spaceSm),
-                          RadioListTile<String>(
-                            value: 'ar',
-                            groupValue: settings.languageCode,
+                          ListTile(
+                            leading: Icon(
+                              settings.languageCode == 'ar'
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                            ),
+                            selected: settings.languageCode == 'ar',
                             title: Text(strings.arabicRtlLabel),
-                            onChanged: (val) {
-                              if (val != null) {
-                                ref
-                                    .read(settingsControllerProvider.notifier)
-                                    .updateLanguage(val);
-                              }
-                            },
+                            onTap: () => ref
+                                .read(settingsControllerProvider.notifier)
+                                .updateLanguage('ar'),
                           ),
-                          RadioListTile<String>(
-                            value: 'en',
-                            groupValue: settings.languageCode,
+                          ListTile(
+                            leading: Icon(
+                              settings.languageCode == 'en'
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                            ),
+                            selected: settings.languageCode == 'en',
                             title: Text(strings.englishLtrLabel),
-                            onChanged: (val) {
-                              if (val != null) {
-                                ref
-                                    .read(settingsControllerProvider.notifier)
-                                    .updateLanguage(val);
-                              }
-                            },
+                            onTap: () => ref
+                                .read(settingsControllerProvider.notifier)
+                                .updateLanguage('en'),
                           ),
                           const Divider(height: BizDesignTokens.spaceXl),
                           Text(
@@ -262,41 +262,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: BizDesignTokens.spaceSm),
-                          RadioListTile<ThemeMode>(
-                            value: ThemeMode.light,
-                            groupValue: settings.themeMode,
+                          ListTile(
+                            leading: Icon(
+                              settings.themeMode == ThemeMode.light
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                            ),
+                            selected: settings.themeMode == ThemeMode.light,
                             title: Text(strings.lightModeLabel),
-                            onChanged: (mode) {
-                              if (mode != null) {
-                                ref
-                                    .read(settingsControllerProvider.notifier)
-                                    .updateThemeMode(mode);
-                              }
-                            },
+                            onTap: () => ref
+                                .read(settingsControllerProvider.notifier)
+                                .updateThemeMode(ThemeMode.light),
                           ),
-                          RadioListTile<ThemeMode>(
-                            value: ThemeMode.dark,
-                            groupValue: settings.themeMode,
+                          ListTile(
+                            leading: Icon(
+                              settings.themeMode == ThemeMode.dark
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                            ),
+                            selected: settings.themeMode == ThemeMode.dark,
                             title: Text(strings.darkModeLabel),
-                            onChanged: (mode) {
-                              if (mode != null) {
-                                ref
-                                    .read(settingsControllerProvider.notifier)
-                                    .updateThemeMode(mode);
-                              }
-                            },
+                            onTap: () => ref
+                                .read(settingsControllerProvider.notifier)
+                                .updateThemeMode(ThemeMode.dark),
                           ),
-                          RadioListTile<ThemeMode>(
-                            value: ThemeMode.system,
-                            groupValue: settings.themeMode,
+                          ListTile(
+                            leading: Icon(
+                              settings.themeMode == ThemeMode.system
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                            ),
+                            selected: settings.themeMode == ThemeMode.system,
                             title: Text(strings.systemModeLabel),
-                            onChanged: (mode) {
-                              if (mode != null) {
-                                ref
-                                    .read(settingsControllerProvider.notifier)
-                                    .updateThemeMode(mode);
-                              }
-                            },
+                            onTap: () => ref
+                                .read(settingsControllerProvider.notifier)
+                                .updateThemeMode(ThemeMode.system),
                           ),
                         ],
                       ),

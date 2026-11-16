@@ -385,7 +385,7 @@ class PosController extends AsyncNotifier<PosState> {
     final res = await catalogRepo.resolveBarcode(
       accessContext: ctx,
       companyId: current.companyId,
-      barcode: rawBarcode.trim(),
+      scannedBarcode: rawBarcode.trim(),
     );
 
     res.fold(
@@ -397,6 +397,16 @@ class PosController extends AsyncNotifier<PosState> {
         );
       },
       (resolved) {
+        if (resolved == null) {
+          final msg =
+              'الباركود غير مسجل في دليل الأصناف (${rawBarcode.trim()}).';
+          _lastErrorMessage = msg;
+          _lastSuccessMessage = null;
+          state = AsyncData(
+            current.copyWith(errorMessage: msg, successMessage: null),
+          );
+          return;
+        }
         final lineKey = '${resolved.variant.id}_${resolved.unit.id}';
         final updated = List<PosCartItem>.from(_cartItems);
         final idx = updated.indexWhere((i) => i.cartLineKey == lineKey);

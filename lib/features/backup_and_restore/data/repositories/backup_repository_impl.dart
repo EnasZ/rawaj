@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
@@ -161,9 +160,9 @@ class BackupRepositoryImpl implements IBackupRepository {
       }
       return dir;
     }
-    if (_defaultBackupDirectoryOverride != null &&
-        _defaultBackupDirectoryOverride!.trim().isNotEmpty) {
-      final dir = Directory(_defaultBackupDirectoryOverride!.trim());
+    final defaultOverride = _defaultBackupDirectoryOverride;
+    if (defaultOverride != null && defaultOverride.trim().isNotEmpty) {
+      final dir = Directory(defaultOverride.trim());
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
@@ -571,7 +570,8 @@ class BackupRepositoryImpl implements IBackupRepository {
       var status = BackupStatus.completed;
 
       if (input.uploadToGoogleDrive) {
-        if (_driveClient == null) {
+        final driveClient = _driveClient;
+        if (driveClient == null) {
           return const Left(
             AuthenticationFailure(
               code: 'ERR_DRIVE_CLIENT_NOT_CONFIGURED',
@@ -582,7 +582,7 @@ class BackupRepositoryImpl implements IBackupRepository {
           );
         }
 
-        final uploadRes = await _driveClient!.uploadBackupFile(
+        final uploadRes = await driveClient.uploadBackupFile(
           localBackupFile: finalBackupFile,
           remoteFileName: finalFileName,
           companyId: input.companyId,
@@ -1007,7 +1007,9 @@ class BackupRepositoryImpl implements IBackupRepository {
       }
 
       // Ensure all immutability triggers are active and record the safety backup + audit log
-      await _db.beforeOpen(OpeningDetails(AppConstants.schemaVersion, AppConstants.schemaVersion));
+      await _db.migration.beforeOpen?.call(
+        OpeningDetails(AppConstants.schemaVersion, AppConstants.schemaVersion),
+      );
       await _insertBackupRecordRow(safetyBackupRecord);
       await _recordAuditLog(
         companyId: input.companyId,
@@ -1076,7 +1078,8 @@ class BackupRepositoryImpl implements IBackupRepository {
       return Left(permCheck.getLeft().toNullable()!);
     }
 
-    if (_driveClient == null) {
+    final driveClient = _driveClient;
+    if (driveClient == null) {
       return const Left(
         AuthenticationFailure(
           code: 'ERR_DRIVE_CLIENT_NOT_CONFIGURED',
@@ -1095,7 +1098,7 @@ class BackupRepositoryImpl implements IBackupRepository {
       ),
     );
 
-    final dlRes = await _driveClient!.downloadBackupFile(
+    final dlRes = await driveClient.downloadBackupFile(
       driveFileId: driveFileId,
       destinationFile: destFile,
       onProgress: onProgress,

@@ -1,5 +1,6 @@
 /// Domain entities, synchronization states, and the authoritative Conflict Resolution Policy
 /// Matrix for Sprint 10: Multi-Branch Synchronization and Backend.
+library;
 
 enum SyncOutboxStatus {
   pending('PENDING'),

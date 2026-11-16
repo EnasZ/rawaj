@@ -276,3 +276,79 @@ class EmployeeShiftSummaryEntity {
     return computed == expectedCashMinor;
   }
 }
+
+class OpenCashShiftInput {
+  final String companyId;
+  final String branchId;
+  final String? cashierUserId;
+  final String cashierNameSnapshot;
+  final String currencyCode;
+  final int openingCashMinor;
+  final String idempotencyKey;
+  final String? openingNotes;
+
+  const OpenCashShiftInput({
+    required this.companyId,
+    required this.branchId,
+    this.cashierUserId,
+    required this.cashierNameSnapshot,
+    this.currencyCode = 'SAR',
+    required this.openingCashMinor,
+    required this.idempotencyKey,
+    this.openingNotes,
+  });
+}
+
+class RecordCashExpenseInput {
+  final String companyId;
+  final String branchId;
+  final String shiftId;
+  final String categoryId;
+  final int amountMinor;
+  final String? beneficiaryName;
+  final String? referenceNumber;
+  final String idempotencyKey;
+  final String? notes;
+
+  const RecordCashExpenseInput({
+    required this.companyId,
+    required this.branchId,
+    required this.shiftId,
+    required this.categoryId,
+    required this.amountMinor,
+    this.beneficiaryName,
+    this.referenceNumber,
+    required this.idempotencyKey,
+    this.notes,
+  });
+}
+
+class ReverseCashExpenseInput {
+  final String companyId;
+  final String expenseId;
+  final String reversalReason;
+  final String idempotencyKey;
+
+  const ReverseCashExpenseInput({
+    required this.companyId,
+    required this.expenseId,
+    required this.reversalReason,
+    required this.idempotencyKey,
+  });
+}
+
+class CloseCashShiftInput {
+  final String companyId;
+  final String shiftId;
+  final int countedCashMinor;
+  final String closeIdempotencyKey;
+  final String? closingNotes;
+
+  const CloseCashShiftInput({
+    required this.companyId,
+    required this.shiftId,
+    required this.countedCashMinor,
+    required this.closeIdempotencyKey,
+    this.closingNotes,
+  });
+}

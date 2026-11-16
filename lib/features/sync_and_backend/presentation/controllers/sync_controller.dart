@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/database/database_provider.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
@@ -74,10 +73,10 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
     final orgState = await ref.watch(companyControllerProvider.future);
     final company = orgState.activeCompany;
     if (company == null) {
-      return MultiBranchSyncState(
+      return const MultiBranchSyncState(
         diagnostics: SyncDiagnosticsSummary(
           companyId: '',
-          registeredDevices: const [],
+          registeredDevices: [],
           pendingOutboxCount: 0,
           retryScheduledCount: 0,
           inFlightCount: 0,
@@ -85,8 +84,8 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
           openConflictsCount: 0,
           rejectedPermanentCount: 0,
           lastPullSequenceWatermark: 0,
-          recentOutboxOperations: const [],
-          openConflicts: const [],
+          recentOutboxOperations: [],
+          openConflicts: [],
         ),
       );
     }
@@ -167,7 +166,7 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
         );
       },
       (dev) {
-        final diag = diagEither.getRight().getOrElse(() => current.diagnostics);
+        final diag = diagEither.getRight().toNullable() ?? current.diagnostics;
         state = AsyncData(
           current.copyWith(
             diagnostics: diag,
@@ -212,7 +211,7 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
         current.copyWith(isSyncing: false, errorMessage: f.messageAr),
       ),
       (_) {
-        final diag = diagEither.getRight().getOrElse(() => current.diagnostics);
+        final diag = diagEither.getRight().toNullable() ?? current.diagnostics;
         state = AsyncData(
           current.copyWith(
             diagnostics: diag,
@@ -264,7 +263,7 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
       companyId: company.id,
       activeDeviceId: activeDevice.deviceId,
     );
-    final diag = diagEither.getRight().getOrElse(() => current.diagnostics);
+    final diag = diagEither.getRight().toNullable() ?? current.diagnostics;
 
     syncEither.fold(
       (f) => state = AsyncData(
@@ -318,7 +317,7 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
       companyId: company.id,
       activeDeviceId: activeDevice.deviceId,
     );
-    final diag = diagEither.getRight().getOrElse(() => current.diagnostics);
+    final diag = diagEither.getRight().toNullable() ?? current.diagnostics;
 
     res.fold(
       (f) => state = AsyncData(

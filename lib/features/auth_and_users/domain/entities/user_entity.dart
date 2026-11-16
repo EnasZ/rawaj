@@ -56,6 +56,13 @@ class UserEntity {
       permittedBranchIds: permittedBranchIds,
     );
   }
+
+  Set<String> get assignedBranchIds => permittedBranchIds;
+
+  Set<String> get permissions => grantedPermissions;
+
+  bool hasPermission(String permissionKey) =>
+      toAccessContext().hasPermission(permissionKey);
 }
 
 /// Internal record used strictly inside the Data/UseCase boundary for hash verification.

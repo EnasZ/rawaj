@@ -603,7 +603,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
               SizedBox(
                 width: 210,
                 child: DropdownButtonFormField<String>(
-                  value: dashboardState.filter.branchId ?? '',
+                  initialValue: dashboardState.filter.branchId ?? '',
                   isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'تصفية حسب الفرع',

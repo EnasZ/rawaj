@@ -1201,6 +1201,14 @@ class ReportsRepositoryImpl implements IReportsRepository {
       // =======================================================================
       // SECTION I: CUSTOMERS, CREDIT SALES & RECEIVABLES (REPORT 13)
       // =======================================================================
+      final genericBranchFilter = _buildBranchFilter(
+        columnExpression: 'branch_id',
+        accessContext: accessContext,
+        requestedBranchId: filter.branchId,
+      );
+      final fromMs = filter.fromEpochMs;
+      final toMs = filter.toEpochMs;
+
       final customerRowsDb = await _db.customSelect(
         '''
         SELECT id, code, name_ar, credit_limit_minor, current_balance_minor, is_active
@@ -1221,7 +1229,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
           COALESCE(SUM(paid_amount_minor), 0) AS paid_sum
         FROM sales_invoices
         WHERE company_id = ?
-          AND branch_id IN ($branchInPlaceholders)
+          ${genericBranchFilter.sqlClause}
           AND status = 'COMPLETED'
           AND invoice_type = 'SALE'
           AND payment_status IN ('UNPAID', 'PARTIALLY_PAID')
@@ -1231,7 +1239,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
         ''',
         variables: [
           Variable.withString(companyId),
-          ...branchVars,
+          ...genericBranchFilter.vars,
           if (fromMs != null) Variable.withInt(fromMs),
           if (toMs != null) Variable.withInt(toMs),
         ],
@@ -1245,7 +1253,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
           COALESCE(SUM(amount_minor), 0) AS rec_sum
         FROM customer_receipts
         WHERE company_id = ?
-          AND branch_id IN ($branchInPlaceholders)
+          ${genericBranchFilter.sqlClause}
           AND is_reversed = 0
           ${fromMs != null ? 'AND created_at >= ?' : ''}
           ${toMs != null ? 'AND created_at <= ?' : ''}
@@ -1253,7 +1261,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
         ''',
         variables: [
           Variable.withString(companyId),
-          ...branchVars,
+          ...genericBranchFilter.vars,
           if (fromMs != null) Variable.withInt(fromMs),
           if (toMs != null) Variable.withInt(toMs),
         ],
@@ -1367,14 +1375,14 @@ class ReportsRepositoryImpl implements IReportsRepository {
           COALESCE(SUM(worked_minutes + overtime_minutes), 0) AS worked_mins
         FROM employee_attendance
         WHERE company_id = ?
-          AND branch_id IN ($branchInPlaceholders)
+          ${genericBranchFilter.sqlClause}
           ${fromMs != null ? 'AND created_at >= ?' : ''}
           ${toMs != null ? 'AND created_at <= ?' : ''}
         GROUP BY employee_id, status
         ''',
         variables: [
           Variable.withString(companyId),
-          ...branchVars,
+          ...genericBranchFilter.vars,
           if (fromMs != null) Variable.withInt(fromMs),
           if (toMs != null) Variable.withInt(toMs),
         ],
@@ -1388,7 +1396,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
           COALESCE(SUM(amount_minor), 0) AS tx_sum
         FROM employee_financial_transactions
         WHERE company_id = ?
-          AND branch_id IN ($branchInPlaceholders)
+          ${genericBranchFilter.sqlClause}
           AND is_reversed = 0
           ${fromMs != null ? 'AND created_at >= ?' : ''}
           ${toMs != null ? 'AND created_at <= ?' : ''}
@@ -1396,7 +1404,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
         ''',
         variables: [
           Variable.withString(companyId),
-          ...branchVars,
+          ...genericBranchFilter.vars,
           if (fromMs != null) Variable.withInt(fromMs),
           if (toMs != null) Variable.withInt(toMs),
         ],

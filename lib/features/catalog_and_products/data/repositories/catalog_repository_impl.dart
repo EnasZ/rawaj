@@ -213,17 +213,19 @@ class CatalogRepositoryImpl implements ICatalogRepository {
   @override
   Future<Either<Failure, List<ProductAggregate>>> searchProducts({
     required AccessContext accessContext,
-    required String companyId,
+    String? companyId,
     ProductFilterQuery filter = const ProductFilterQuery(),
   }) async {
-    if (accessContext.actorCompanyId != companyId) {
+    final effectiveCompanyId =
+        companyId ?? filter.companyId ?? accessContext.actorCompanyId;
+    if (accessContext.actorCompanyId != effectiveCompanyId) {
       return const Left(TenantIsolationFailure());
     }
 
     try {
       final query = filter.searchQuery.trim();
       final variables = <Variable<Object>>[
-        Variable.withString(companyId),
+        Variable.withString(effectiveCompanyId),
       ];
 
       final buffer = StringBuffer('''
@@ -470,6 +472,40 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         ),
       );
     }
+  }
+
+  @override
+  Future<Either<Failure, ProductEntity>> updateProduct({
+    required AccessContext accessContext,
+    required ProductEntity product,
+    ProductVariantEntity? defaultVariantPriceUpdate,
+  }) async {
+    final res = await updateProductMetadata(
+      accessContext: accessContext,
+      product: product,
+    );
+    if (res.isLeft()) return res;
+    if (defaultVariantPriceUpdate != null) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _db.customStatement(
+        '''
+        UPDATE product_variants
+        SET purchase_price_minor = ?, sale_price_minor = ?, min_sale_price_minor = ?,
+            reorder_level_scaled = ?, updated_at = ?, sync_version = sync_version + 1
+        WHERE company_id = ? AND id = ?;
+        ''',
+        [
+          defaultVariantPriceUpdate.purchasePriceMinor,
+          defaultVariantPriceUpdate.salePriceMinor,
+          defaultVariantPriceUpdate.minSalePriceMinor,
+          defaultVariantPriceUpdate.reorderLevelScaled,
+          now,
+          product.companyId,
+          defaultVariantPriceUpdate.id,
+        ],
+      );
+    }
+    return res;
   }
 
   @override
@@ -770,11 +806,13 @@ class CatalogRepositoryImpl implements ICatalogRepository {
   Future<Either<Failure, BarcodeResolutionResult?>> resolveBarcode({
     required AccessContext accessContext,
     required String companyId,
-    required String scannedBarcode,
+    String? scannedBarcode,
+    String? barcode,
   }) async {
     if (accessContext.actorCompanyId != companyId) {
       return const Left(TenantIsolationFailure());
     }
+    final effectiveBarcode = (scannedBarcode ?? barcode ?? '').trim();
 
     try {
       final rows = await _db.customSelect(
@@ -800,7 +838,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         ''',
         variables: [
           Variable.withString(companyId),
-          Variable.withString(scannedBarcode.trim()),
+          Variable.withString(effectiveBarcode),
         ],
       ).get();
 

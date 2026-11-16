@@ -258,7 +258,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<String?>(
-                value: state.filterQuery.categoryId,
+                initialValue: state.filterQuery.categoryId,
                 decoration: InputDecoration(
                   labelText: strings.categoryFilterLabel,
                 ),
@@ -387,7 +387,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       child: ListView.separated(
         padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
         itemCount: state.products.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
+        separatorBuilder: (_, __) => const Divider(height: 1),
         itemBuilder: (context, index) {
           final item = state.products[index];
           final p = item.product;
@@ -841,7 +841,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String?>(
-                        value: selectedCategoryId,
+                        initialValue: selectedCategoryId,
                         decoration: InputDecoration(
                           labelText: strings.categoryFilterLabel,
                         ),
@@ -863,7 +863,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       if (existing == null) ...[
                         DropdownButtonFormField<String>(
-                          value: selectedUnitId,
+                          initialValue: selectedUnitId,
                           decoration: InputDecoration(
                             labelText: strings.baseUnitLabel,
                           ),
@@ -1059,7 +1059,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     ),
                     const SizedBox(height: BizDesignTokens.spaceSm),
                     DropdownButtonFormField<String>(
-                      value: selectedUnitId,
+                      initialValue: selectedUnitId,
                       decoration: const InputDecoration(
                         labelText: 'الوحدة المرتبطة بهذا الباركود',
                       ),
@@ -1086,7 +1086,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     ),
                     const SizedBox(height: BizDesignTokens.spaceSm),
                     DropdownButtonFormField<String>(
-                      value: selectedVariantId,
+                      initialValue: selectedVariantId,
                       decoration: const InputDecoration(
                         labelText: 'المتغير المرتبط',
                       ),
