@@ -361,7 +361,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(Icons.info_outline_rounded),
                             title: Text(
-                              'معلومات التطبيق: رَواج | RAWAJ — كل أعمالك في مكان واحد',
+                              'معلومات التطبيق: RAWAJ — كل أعمالك في مكان واحد',
                               style: TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Text(

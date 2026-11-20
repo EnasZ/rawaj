@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rawajBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A2547" />
+      <stop offset="55%" stop-color="#0E5CAD" />
+      <stop offset="100%" stop-color="#1FA2C9" />
+    </linearGradient>
+    <linearGradient id="rawajSwoosh" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1FA2C9" />
+      <stop offset="100%" stop-color="#7CE8FF" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#rawajBg)" />
+  <path
+    d="M18 14 H36 C44 14 48 19 48 25 C48 31 43 35 36 36 L49 52 H37 L25 36 H26 C33 36 37 33 37 26 C37 22 34 21 28 21 H26 V52 H18 Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M12 46 Q30 28 54 14 L50 24 Q32 35 16 52 Z"
+    fill="url(#rawajSwoosh)"
+  />
+</svg>

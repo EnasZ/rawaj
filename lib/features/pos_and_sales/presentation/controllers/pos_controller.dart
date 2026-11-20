@@ -257,7 +257,7 @@ class PosController extends AsyncNotifier<PosState> {
 
     return PosState(
       companyId: companyId,
-      companyNameAr: company?.nameAr ?? 'رَواج',
+      companyNameAr: company?.nameAr ?? 'RAWAJ',
       companyTaxNumber: company?.taxNumber,
       currencyCode: company?.currencyCode ?? 'SAR',
       cashierName: cashierName,

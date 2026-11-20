@@ -9,12 +9,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // Enforce single-instance mutex on Windows Desktop to prevent concurrent
   // write connections to the local SQLite WAL database files.
-  HANDLE mutex = ::CreateMutexW(nullptr, TRUE, L"BizFlow_SingleInstance_Mutex");
+  HANDLE mutex = ::CreateMutexW(nullptr, TRUE, L"RAWAJ_SingleInstance_Mutex");
   if (mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"رَواج | RAWAJ");
-    if (existing == nullptr) {
-      existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"BizFlow");
-    }
+    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"RAWAJ");
     if (existing != nullptr) {
       ::SetForegroundWindow(existing);
     }
@@ -42,7 +39,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 800);
-  if (!window.Create(L"رَواج | RAWAJ", origin, size)) {
+  if (!window.Create(L"RAWAJ", origin, size)) {
     if (mutex != nullptr) {
       ::CloseHandle(mutex);
     }

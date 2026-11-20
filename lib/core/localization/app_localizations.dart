@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Synchronous bilingual dictionary supporting Arabic RTL (default)
-/// and English LTR across all رَواج | RAWAJ ERP modules.
+/// and English LTR across all RAWAJ ERP modules.
 class BizStrings {
   final Locale locale;
 
@@ -14,7 +14,7 @@ class BizStrings {
     return BizStrings(locale);
   }
 
-  String get appTitle => isAr ? 'رَواج | RAWAJ' : 'RAWAJ ERP';
+  String get appTitle => 'RAWAJ';
   String get appTagline =>
       isAr ? 'كل أعمالك في مكان واحد' : 'All Your Business in One Place';
 
@@ -56,7 +56,7 @@ class BizStrings {
 
   // Company Setup Screen
   String get setupTitle => isAr
-      ? 'تأسيس الشركة والفرع الرئيسي في رَواج'
+      ? 'تأسيس الشركة والفرع الرئيسي في RAWAJ'
       : 'Initialize Company & Main Branch in RAWAJ';
   String get setupSubtitle => isAr
       ? 'تعمل جميع البيانات محلياً بدون إنترنت داخل قاعدة بيانات SQLite معزولة ومؤمنة.'
@@ -84,11 +84,11 @@ class BizStrings {
   String get adminPasswordLabel =>
       isAr ? 'كلمة المرور (8 أحرف على الأقل)' : 'Password (Min 8 characters)';
   String get completeSetupButton =>
-      isAr ? 'إنشاء الشركة وبدء رَواج' : 'Create Company & Launch RAWAJ';
+      isAr ? 'إنشاء الشركة وبدء RAWAJ' : 'Create Company & Launch RAWAJ';
 
   // Login Screen
   String get loginTitle =>
-      isAr ? 'تسجيل الدخول إلى رَواج' : 'Sign In to RAWAJ';
+      isAr ? 'تسجيل الدخول إلى RAWAJ' : 'Sign In to RAWAJ';
   String get usernameLabel => isAr ? 'اسم المستخدم' : 'Username';
   String get passwordLabel => isAr ? 'كلمة المرور' : 'Password';
   String get signInButton => isAr ? 'تسجيل الدخول' : 'Sign In';
@@ -188,8 +188,8 @@ class BizStrings {
   String get arabicRtlLabel =>
       isAr ? 'العربية (RTL - افتراضي)' : 'Arabic (RTL - Default)';
   String get englishLtrLabel => isAr ? 'الإنجليزية (LTR)' : 'English (LTR)';
-  String get lightModeLabel => isAr ? 'الوضع الفاتح (رَواج الزجاجي)' : 'Light Mode (RAWAJ Glass)';
-  String get darkModeLabel => isAr ? 'الوضع الداكن (كحلي رَواج)' : 'Dark Mode (RAWAJ Navy)';
+  String get lightModeLabel => isAr ? 'الوضع الفاتح (RAWAJ الزجاجي)' : 'Light Mode (RAWAJ Glass)';
+  String get darkModeLabel => isAr ? 'الوضع الداكن (كحلي RAWAJ)' : 'Dark Mode (RAWAJ Navy)';
   String get systemModeLabel =>
       isAr ? 'تلقائي حسب إعدادات النظام (System)' : 'System Default';
 }

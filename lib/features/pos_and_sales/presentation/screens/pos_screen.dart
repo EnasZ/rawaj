@@ -314,6 +314,55 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       }
                     },
                   ),
+                  const SizedBox(width: BizDesignTokens.spaceXs),
+                  PopupMenuButton<String>(
+                    tooltip: 'محاكاة قارئ الباركود (Barcode Scanner Simulator)',
+                    icon: const Icon(
+                      Icons.qr_code_2_rounded,
+                      color: RawajColors.royalBlue,
+                    ),
+                    onSelected: (simulatedCode) {
+                      _barcodeController.text = simulatedCode;
+                      ref
+                          .read(posControllerProvider.notifier)
+                          .scanBarcodeToCart(simulatedCode);
+                      _barcodeController.clear();
+                    },
+                    itemBuilder: (ctx) {
+                      final items = <PopupMenuEntry<String>>[];
+                      for (final agg in state.products) {
+                        for (final b in agg.barcodes) {
+                          if (b.isActive) {
+                            items.add(
+                              PopupMenuItem<String>(
+                                value: b.barcode,
+                                child: Text(
+                                  'مسح: ${agg.product.nameAr} [${b.barcode}]',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      }
+                      if (items.isEmpty) {
+                        items.add(
+                          const PopupMenuItem<String>(
+                            value: '0000999900',
+                            child: Text('محاكاة باركود غير مسجل [0000999900]'),
+                          ),
+                        );
+                      } else {
+                        items.add(const PopupMenuDivider());
+                        items.add(
+                          const PopupMenuItem<String>(
+                            value: '0000999900',
+                            child: Text('تجربة باركود غير مسجل [0000999900]'),
+                          ),
+                        );
+                      }
+                      return items;
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: BizDesignTokens.spaceSm),

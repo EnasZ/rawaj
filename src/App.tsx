@@ -49,6 +49,8 @@ import {
   RefreshCw,
   LogOut,
   Sparkles,
+  ScanLine,
+  Barcode,
 } from 'lucide-react';
 
 export type ScreenId =
@@ -323,10 +325,7 @@ function RawajBrandMark({ size = 40 }: { size?: number }) {
   return (
     <div className="flex items-center gap-2.5 select-none">
       <div className="text-end leading-tight">
-        <div className="text-xl font-extrabold tracking-tight text-[#0A2547] dark:text-sky-100">
-          رَواج
-        </div>
-        <div className="text-[10px] font-bold tracking-[0.22em] text-[#0D4A8A] dark:text-sky-300">
+        <div className="text-xl font-black tracking-wider text-[#0A2547] dark:text-sky-100">
           RAWAJ
         </div>
       </div>
@@ -397,6 +396,14 @@ export default function App() {
   // POS states
   const [posCategory, setPosCategory] = useState<'all' | 'drinks' | 'food' | 'sweets' | 'meals'>('drinks');
   const [posSearch, setPosSearch] = useState('');
+  const [posBarcodeInput, setPosBarcodeInput] = useState('');
+  const [showBarcodeSimulator, setShowBarcodeSimulator] = useState(true);
+  const [lastScannedResult, setLastScannedResult] = useState<{
+    status: 'success' | 'error';
+    scannedCode: string;
+    product?: PosProduct;
+    timestamp: string;
+  } | null>(null);
   const [cart, setCart] = useState<CartLine[]>([
     { product: INITIAL_PRODUCTS[3], qty: 1, discount: 0 },
     { product: INITIAL_PRODUCTS[2], qty: 1, discount: 0 },
@@ -499,6 +506,52 @@ export default function App() {
       }
       return [...prev, { product, qty: 1, discount: 0 }];
     });
+  };
+
+  const lookupProductByBarcode = (rawBarcode: string): PosProduct | undefined => {
+    const cleanCode = rawBarcode.trim();
+    if (!cleanCode) return undefined;
+    return products.find(
+      (p) =>
+        p.barcode.trim() === cleanCode ||
+        p.sku.trim().toLowerCase() === cleanCode.toLowerCase()
+    );
+  };
+
+  const handleSimulateBarcodeScan = (rawBarcode: string) => {
+    const cleanCode = rawBarcode.trim();
+    if (!cleanCode) {
+      triggerToast('يرجى إدخال أو اختيار رقم الباركود أولاً لإجراء المسح.');
+      return;
+    }
+
+    const nowTime = new Date().toLocaleTimeString('ar-EG', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+
+    const matchedProduct = lookupProductByBarcode(cleanCode);
+    if (matchedProduct) {
+      addToCart(matchedProduct);
+      setLastScannedResult({
+        status: 'success',
+        scannedCode: matchedProduct.barcode,
+        product: matchedProduct,
+        timestamp: nowTime,
+      });
+      setPosBarcodeInput('');
+      triggerToast(
+        `تم مسح الباركود [${matchedProduct.barcode}] وإضافة "${matchedProduct.nameAr}" (${matchedProduct.price.toFixed(2)} ${currency}) إلى السلة.`
+      );
+    } else {
+      setLastScannedResult({
+        status: 'error',
+        scannedCode: cleanCode,
+        timestamp: nowTime,
+      });
+      triggerToast(`تنبيه قارئ الباركود: لا يوجد صنف مسجل بالباركود [${cleanCode}].`);
+    }
   };
 
   const updateCartQty = (productId: string, delta: number) => {
@@ -787,10 +840,7 @@ export default function App() {
                 />
               </svg>
             </div>
-            <h1 className="text-5xl font-black text-[#0A2547] dark:text-white tracking-tight">رَواج</h1>
-            <div className="text-lg font-extrabold tracking-[0.35em] text-[#0E5CAD] dark:text-sky-300 mt-1">
-              R A W A J
-            </div>
+            <h1 className="text-5xl font-black text-[#0A2547] dark:text-white tracking-[0.18em]">RAWAJ</h1>
             <p className="text-xl font-extrabold text-[#1E3A5F] dark:text-slate-200 mt-4">
               كل أعمالك في مكان واحد
             </p>
@@ -831,7 +881,7 @@ export default function App() {
             <div className="max-w-md w-full rounded-[28px] p-7 bg-white/80 dark:bg-slate-800/90 border border-white shadow-xl space-y-5">
               <div className="flex flex-col items-center text-center gap-2">
                 <RawajBrandMark size={52} />
-                <h2 className="text-2xl font-extrabold mt-2">تسجيل الدخول إلى رَواج</h2>
+                <h2 className="text-2xl font-extrabold mt-2">تسجيل الدخول إلى RAWAJ</h2>
                 <p className="text-xs text-slate-500">كل أعمالك في مكان واحد • تحقق من الحساب والشركة والفرع والصلاحيات</p>
               </div>
 
@@ -974,7 +1024,7 @@ export default function App() {
                   }}
                   className="px-6 py-3 rounded-2xl bg-[#0A2547] hover:bg-[#0E5CAD] text-white font-extrabold text-xs cursor-pointer shadow-md"
                 >
-                  حفظ التهيئة والبدء في استخدام رَواج
+                  حفظ التهيئة والبدء في استخدام RAWAJ
                 </button>
               </div>
             </div>
@@ -1103,7 +1153,7 @@ export default function App() {
                       <div className="flex items-center justify-between px-2 py-1.5 mb-1">
                         {!sidebarCollapsed && (
                           <span className="text-[11px] font-extrabold text-slate-500">
-                            قائمة أقسام رَواج ({permittedSidebarScreens.length})
+                            قائمة أقسام RAWAJ ({permittedSidebarScreens.length})
                           </span>
                         )}
                         <button
@@ -1298,7 +1348,7 @@ export default function App() {
                       <div className="lg:col-span-3 rounded-[26px] bg-gradient-to-b from-[#0A2547] via-[#0E5CAD] to-[#1FA2C9] text-white p-6 flex flex-col justify-between shadow-lg">
                         <div className="space-y-2">
                           <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-white/15">
-                            رَواج | RAWAJ ERP
+                            RAWAJ ERP
                           </span>
                           <h3 className="text-lg font-extrabold">كل أعمالك في مكان واحد</h3>
                           <p className="text-xs text-sky-100/90 leading-relaxed">
@@ -1585,7 +1635,18 @@ export default function App() {
                           8. نقطة البيع والمبيعات (نقدي • آجل • دفع جزئي • مرتجعات • طباعة)
                         </h2>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => setShowBarcodeSimulator((v) => !v)}
+                          className={`px-3.5 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
+                            showBarcodeSimulator
+                              ? 'bg-[#0E5CAD] text-white border-[#0E5CAD] shadow-xs'
+                              : 'bg-white/80 dark:bg-slate-800 border-white text-[#0A2547] dark:text-sky-200'
+                          }`}
+                        >
+                          <ScanLine className="w-4 h-4" />
+                          <span>محاكي قارئ الباركود (Barcode Simulator)</span>
+                        </button>
                         <button
                           onClick={() => setShowReceiptModal(true)}
                           className="px-3.5 py-2 rounded-xl bg-white/80 dark:bg-slate-800 border border-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
@@ -1606,16 +1667,154 @@ export default function App() {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                       {/* Catalog Area (8 Cols) */}
                       <div className="lg:col-span-8 rounded-[24px] p-5 bg-white/65 dark:bg-slate-800/70 border border-white/90 space-y-4">
-                        <div className="relative">
-                          <Search className="w-4 h-4 text-slate-400 absolute top-3.5 right-4" />
-                          <input
-                            type="text"
-                            value={posSearch}
-                            onChange={(e) => setPosSearch(e.target.value)}
-                            placeholder="البحث باسم الصنف أو قارئ الباركود ..."
-                            className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/80 border border-white text-sm"
-                          />
+                        {/* Search + Direct Barcode Scanner Input Row */}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                          <div className="md:col-span-6 relative">
+                            <Search className="w-4 h-4 text-slate-400 absolute top-3.5 right-4" />
+                            <input
+                              type="text"
+                              value={posSearch}
+                              onChange={(e) => setPosSearch(e.target.value)}
+                              placeholder="تصفية سريعة باسم الصنف أو الباركود..."
+                              className="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/80 border border-white text-xs font-bold"
+                            />
+                          </div>
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              handleSimulateBarcodeScan(posBarcodeInput);
+                            }}
+                            className="md:col-span-6 flex items-center gap-2"
+                          >
+                            <div className="relative flex-1">
+                              <Barcode className="w-4 h-4 text-[#0E5CAD] absolute top-3 right-3.5" />
+                              <input
+                                type="text"
+                                value={posBarcodeInput}
+                                onChange={(e) => setPosBarcodeInput(e.target.value)}
+                                placeholder="امسح أو أدخل الباركود (مثال: 6281000104)..."
+                                className="w-full pr-10 pl-3 py-2.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-sky-400/50 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#0E5CAD]"
+                              />
+                            </div>
+                            <button
+                              type="submit"
+                              className="px-4 py-2.5 rounded-2xl bg-[#0A2547] hover:bg-[#0E5CAD] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition shadow-xs"
+                            >
+                              <ScanLine className="w-4 h-4 text-sky-300" />
+                              <span>مسح وإضافة</span>
+                            </button>
+                          </form>
                         </div>
+
+                        {/* Interactive Barcode Scanner Simulation Panel */}
+                        {showBarcodeSimulator && (
+                          <div className="rounded-2xl p-3.5 bg-gradient-to-r from-[#0A2547]/95 via-[#0E3A6F]/95 to-[#0E5CAD]/95 text-white border border-sky-300/30 shadow-md space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-lg bg-sky-400/20 border border-sky-300/40 flex items-center justify-center">
+                                  <ScanLine className="w-4 h-4 text-sky-300" />
+                                </div>
+                                <div>
+                                  <div className="text-xs font-extrabold">
+                                    محاكاة قارئ الباركود الليزري (POS Barcode Lookup Simulator)
+                                  </div>
+                                  <div className="text-[10px] text-sky-200/90">
+                                    انقر على أي باركود لمحاكاة قراءته عبر <code className="font-mono">PosProduct.barcode</code> وإضافته للسلة فوراً
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (products.length === 0) return;
+                                    const randomProd =
+                                      products[Math.floor(Math.random() * products.length)];
+                                    handleSimulateBarcodeScan(randomProd.barcode);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-500/90 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>مسح عشوائي</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSimulateBarcodeScan('0000999900')}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-500/80 hover:bg-rose-500 text-white text-[11px] font-extrabold cursor-pointer transition"
+                                >
+                                  تجربة باركود غير مسجل
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {products.map((prod) => (
+                                <button
+                                  key={`sim-bc-${prod.id}`}
+                                  type="button"
+                                  onClick={() => handleSimulateBarcodeScan(prod.barcode)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-white/12 hover:bg-white/25 border border-white/20 text-left flex items-center gap-2 transition cursor-pointer group"
+                                  title={`مسح باركود ${prod.nameAr} (${prod.barcode})`}
+                                >
+                                  <Barcode className="w-3.5 h-3.5 text-sky-300 group-hover:scale-110 transition" />
+                                  <div>
+                                    <div className="text-[11px] font-extrabold leading-tight">
+                                      {prod.nameAr}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-sky-200">
+                                      {prod.barcode}
+                                    </div>
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+
+                            {lastScannedResult && (
+                              <div
+                                className={`mt-1 px-3 py-2 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                                  lastScannedResult.status === 'success'
+                                    ? 'bg-emerald-500/20 border-emerald-300/40 text-emerald-100'
+                                    : 'bg-rose-500/25 border-rose-300/40 text-rose-100'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  {lastScannedResult.status === 'success' ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                                  ) : (
+                                    <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+                                  )}
+                                  {lastScannedResult.status === 'success' &&
+                                  lastScannedResult.product ? (
+                                    <span>
+                                      تمت مطابقة الباركود{' '}
+                                      <strong className="font-mono underline">
+                                        {lastScannedResult.scannedCode}
+                                      </strong>{' '}
+                                      → <strong>{lastScannedResult.product.nameAr}</strong> (
+                                      {lastScannedResult.product.sku} •{' '}
+                                      {lastScannedResult.product.unitAr} •{' '}
+                                      {lastScannedResult.product.conversionText}) — السعر:{' '}
+                                      <strong>
+                                        {lastScannedResult.product.price.toFixed(2)} {currency}
+                                      </strong>
+                                    </span>
+                                  ) : (
+                                    <span>
+                                      فشل مطابقة الباركود{' '}
+                                      <strong className="font-mono underline">
+                                        {lastScannedResult.scannedCode}
+                                      </strong>{' '}
+                                      — الصنف غير موجود في كتالوج الفرع.
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] opacity-80 font-mono">
+                                  {lastScannedResult.timestamp}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         <div className="flex flex-wrap items-center gap-2">
                           {[
@@ -1641,19 +1840,31 @@ export default function App() {
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-1">
                           {filteredPosProducts.map((prod) => (
-                            <button
+                            <div
                               key={prod.id}
                               onClick={() => addToCart(prod)}
-                              className="rounded-2xl p-4 bg-white/80 dark:bg-slate-900/70 border border-white hover:border-[#0E5CAD] shadow-xs transition flex flex-col items-center text-center gap-2 cursor-pointer"
+                              className="rounded-2xl p-3.5 bg-white/80 dark:bg-slate-900/70 border border-white hover:border-[#0E5CAD] shadow-xs transition flex flex-col items-center text-center gap-1.5 cursor-pointer"
                             >
-                              <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${prod.iconBg} flex items-center justify-center`}>
-                                <ShoppingCart className="w-6 h-6 text-[#0A2547] dark:text-sky-200" />
+                              <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${prod.iconBg} flex items-center justify-center`}>
+                                <ShoppingCart className="w-5 h-5 text-[#0A2547] dark:text-sky-200" />
                               </div>
                               <div className="font-extrabold text-sm">{prod.nameAr}</div>
                               <div className="text-xs font-extrabold text-[#0E5CAD] dark:text-sky-300">
                                 {prod.price.toFixed(2)} {currency}
                               </div>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSimulateBarcodeScan(prod.barcode);
+                                }}
+                                className="mt-1 w-full px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#0A2547] hover:text-white dark:bg-slate-800 dark:hover:bg-sky-600 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1 transition cursor-pointer"
+                                title="محاكاة مسح باركود هذا الصنف"
+                              >
+                                <Barcode className="w-3 h-3 shrink-0" />
+                                <span>{prod.barcode}</span>
+                              </button>
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -2606,7 +2817,7 @@ export default function App() {
                         <div>• الطابعة الحرارية: 80mm قياسي • طباعة تلقائية بعد البيع</div>
                         <div className="pt-2 font-bold text-[#0E5CAD] flex items-center gap-1">
                           <Sparkles className="w-4 h-4" />
-                          <span>رَواج | RAWAJ ERP v2.5 • Drift SQLite Schema v11 • Windows & Android</span>
+                          <span>RAWAJ ERP v2.5 • Drift SQLite Schema v11 • Windows & Android</span>
                         </div>
                       </div>
                     </div>
@@ -2825,7 +3036,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white text-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-3 shadow-2xl text-xs font-mono">
             <div className="text-center border-b border-dashed border-slate-400 pb-3">
-              <div className="text-base font-black">رَواج | RAWAJ</div>
+              <div className="text-base font-black">RAWAJ</div>
               <div>{activeCompany.nameAr}</div>
               <div>{activeBranch.nameAr}</div>
               <div>فاتورة ضريبية مبسطة #INV-1089</div>
@@ -2847,7 +3058,7 @@ export default function App() {
               </span>
             </div>
             <div className="text-center text-[11px] text-slate-500 pt-1">
-              طريقة الدفع: {posPaymentMode} • شكراً لتعاملكم مع رَواج
+              طريقة الدفع: {posPaymentMode} • شكراً لتعاملكم مع RAWAJ
             </div>
             <div className="flex justify-end gap-2 pt-3 font-sans">
               <button

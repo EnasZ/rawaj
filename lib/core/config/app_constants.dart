@@ -1,7 +1,7 @@
-/// Application-wide constants, schema version, and RBAC permission keys for BizFlow.
+/// Application-wide constants, schema version, and RBAC permission keys for RAWAJ.
 abstract final class AppConstants {
-  static const String appName = 'BizFlow';
-  static const String appVersion = '1.0.0';
+  static const String appName = 'RAWAJ';
+  static const String appVersion = '2.5.0';
 
   /// Incremented to 11 in Sprint 13 (RAWAJ ERP Phase 2) for:
   /// Customers, Credit & Partial Payment Sales, Customer Receipts & Ledger,
@@ -48,6 +48,9 @@ abstract final class PermissionKeys {
   static const String catalogView = catalogManage;
   static const String posOperate = 'pos.operate';
   static const String posCancelOrReturn = 'pos.cancel_or_return';
+  static const String posManualScaleWeight = 'pos.manual_scale_weight';
+  static const String scaleConfigure = 'scale.configure';
+  static const String demoDataManage = 'demo_data.manage';
   static const String inventoryOperate = 'inventory.operate';
   static const String inventoryAdjust = 'inventory.adjust';
   static const String purchasesManage = 'purchases.manage';
@@ -74,6 +77,9 @@ abstract final class PermissionKeys {
     catalogManage,
     posOperate,
     posCancelOrReturn,
+    posManualScaleWeight,
+    scaleConfigure,
+    demoDataManage,
     inventoryOperate,
     inventoryAdjust,
     purchasesManage,

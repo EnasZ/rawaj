@@ -2,7 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 /// Official RAWAJ Brand & Enterprise ERP Color Palette.
-/// Brand: رَواج | RAWAJ — Tagline: كل أعمالك في مكان واحد
+/// Brand: RAWAJ — Tagline: كل أعمالك في مكان واحد
 abstract final class RawajColors {
   // Primary Brand Palette
   static const Color navy = Color(0xFF123B68);
@@ -447,7 +447,7 @@ class _RawajMonogramPainter extends CustomPainter {
       oldDelegate.isDark != isDark;
 }
 
-/// Official RAWAJ Brand Mark & Wordmark Lockup (`رَواج | RAWAJ`).
+/// Official RAWAJ Brand Mark & Wordmark Lockup (`RAWAJ`).
 class RawajLogo extends StatelessWidget {
   final double size;
   final bool showWordmark;
@@ -499,8 +499,6 @@ class RawajLogo extends StatelessWidget {
 
     final primaryColor =
         isDark ? RawajColors.darkPrimaryText : RawajColors.navy;
-    final secondaryColor =
-        isDark ? RawajColors.silverBlue : RawajColors.blue;
 
     final wordmarkColumn = Column(
       mainAxisSize: MainAxisSize.min,
@@ -508,24 +506,14 @@ class RawajLogo extends StatelessWidget {
           horizontal ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       children: [
         Text(
-          'رَواج',
-          style: TextStyle(
-            fontFamily: RawajTypography.arabicFontFamily,
-            fontSize: size * 0.48,
-            fontWeight: FontWeight.w900,
-            color: primaryColor,
-            height: 1.05,
-          ),
-        ),
-        Text(
-          'R A W A J',
+          'RAWAJ',
           style: TextStyle(
             fontFamily: RawajTypography.englishFontFamily,
-            fontSize: size * 0.24,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 2.2,
-            color: secondaryColor,
-            height: 1.15,
+            fontSize: size * 0.46,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 2.0,
+            color: primaryColor,
+            height: 1.05,
           ),
         ),
         if (showTagline) ...[

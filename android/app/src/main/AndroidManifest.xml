@@ -1,14 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Optional network permission exclusively for optional branch sync & encrypted Google Drive backup -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Bluetooth / USB POS Thermal Printer & Barcode Scanner permissions -->
+    <!-- Bluetooth / USB POS Thermal Printer, Barcode Scanner & Electronic Weighing Scale permissions -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <application
-        android:label="BizFlow"
+        android:label="RAWAJ"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

@@ -10,7 +10,7 @@ import 'package:bizflow/features/company_and_branches/presentation/controllers/c
 
 /// Official RAWAJ Splash Screen matching the top-left reference panel:
 /// Soft silver-blue & ice-white wave backdrop, centered R monogram,
-/// رَواج | RAWAJ wordmark, tagline "كل أعمالك في مكان واحد", and loading indicator.
+/// RAWAJ wordmark, tagline "كل أعمالك في مكان واحد", and loading indicator.
 class RawajSplashScreen extends ConsumerWidget {
   const RawajSplashScreen({super.key});
 

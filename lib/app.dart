@@ -6,7 +6,7 @@ import 'package:bizflow/core/router/app_router.dart';
 import 'package:bizflow/core/theme/app_theme.dart';
 import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
 
-/// Root رَواج | RAWAJ Application Widget.
+/// Root RAWAJ Application Widget.
 /// Reacts to persisted [AppSettingsEntity] for Arabic RTL (default) / English LTR
 /// and Material 3 Light / Dark / System themes.
 class BizFlowApp extends ConsumerWidget {
@@ -23,7 +23,7 @@ class BizFlowApp extends ConsumerWidget {
         settingsAsync.valueOrNull?.themeMode ?? ThemeMode.light;
 
     return MaterialApp.router(
-      title: 'رَواج | RAWAJ',
+      title: 'RAWAJ',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
       locale: locale,
