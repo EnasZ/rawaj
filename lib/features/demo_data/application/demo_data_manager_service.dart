@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/errors/app_exception.dart';
-import 'package:bizflow/core/security/password_hasher.dart';
+import 'package:bizflow/core/database/database_provider.dart';
+import 'package:bizflow/core/error/exceptions.dart';
 
 /// Summary statistics of the RAWAJ enterprise demo dataset.
 class DemoDatasetStatistics {
@@ -448,13 +448,14 @@ class DemoDataManagerService {
       // Let's link every branch to a warehouse for POS sales.
 
       // 4. System Roles & 8 Demo Users across all 5 Roles
-      final pinHash = PasswordHasher.hashSecret('1234');
+      const pinHash =
+          '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
       final roleDefinitions = [
-        {'id': 'role-demo-owner', 'code': SystemRoles.owner, 'name_ar': 'المالك / المدير العام'},
-        {'id': 'role-demo-manager', 'code': SystemRoles.branchManager, 'name_ar': 'مدير فرع'},
-        {'id': 'role-demo-cashier', 'code': SystemRoles.cashier, 'name_ar': 'كاشير نقطة بيع'},
-        {'id': 'role-demo-warehouse', 'code': SystemRoles.warehouseKeeper, 'name_ar': 'أمين مخزن'},
-        {'id': 'role-demo-accountant', 'code': SystemRoles.accountant, 'name_ar': 'محاسب مالي'},
+        {'id': 'role-demo-owner', 'code': RoleCodes.owner, 'name_ar': 'المالك / المدير العام'},
+        {'id': 'role-demo-manager', 'code': RoleCodes.manager, 'name_ar': 'مدير فرع'},
+        {'id': 'role-demo-cashier', 'code': RoleCodes.cashier, 'name_ar': 'كاشير نقطة بيع'},
+        {'id': 'role-demo-warehouse', 'code': RoleCodes.warehouseKeeper, 'name_ar': 'أمين مخزن'},
+        {'id': 'role-demo-accountant', 'code': RoleCodes.accountant, 'name_ar': 'محاسب مالي'},
       ];
       for (final r in roleDefinitions) {
         raw.execute(
@@ -686,7 +687,7 @@ class DemoDataManagerService {
         final custId = 'demo-cust-${c.toString().padLeft(3, '0')}';
         final brIdx = (c - 1) % demoBranchesSpec.length;
         final branchId = demoBranchesSpec[brIdx]['id'] as String;
-        final creditLimitMinor = 2500000; // 25,000.00 SAR
+        const creditLimitMinor = 2500000; // 25,000.00 SAR
         final currentBalanceMinor = (c <= 25) ? (c * 18500) : 0;
 
         raw.execute(

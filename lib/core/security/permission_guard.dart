@@ -1,7 +1,10 @@
 import 'package:fpdart/fpdart.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
+import 'package:bizflow/core/error/exceptions.dart';
 import 'package:bizflow/core/error/failures.dart';
+
+typedef UserAccessContext = AccessContext;
 
 /// Represents the verified security context of the authenticated actor.
 /// Passed into Domain UseCases and Repositories so authorization is enforced
@@ -33,6 +36,10 @@ class AccessContext {
         grantedPermissions = const {},
         permittedBranchIds = const {};
 
+  String get userId => actorUserId;
+  String get companyId => actorCompanyId;
+  Set<String> get allowedBranchIds => permittedBranchIds;
+
   bool get isOwner => isActorActive && roleCode == RoleCodes.owner;
 
   bool hasPermission(String permissionKey) {
@@ -51,6 +58,35 @@ class AccessContext {
 /// Enforces company isolation, branch assignment boundaries, active user status,
 /// and granular permissions inside Domain UseCases and Data Repositories.
 abstract final class AuthorizationGuard {
+  /// Throws [UnauthorizedAccessException] if [context] does not hold [requiredPermission].
+  static void enforcePermission(
+    AccessContext context,
+    String requiredPermission, {
+    String? actionDescriptionAr,
+  }) {
+    if (!context.isActorActive || !context.hasPermission(requiredPermission)) {
+      throw UnauthorizedAccessException(
+        actionDescriptionAr != null
+            ? 'غير مصرح بتنفيذ الإجراء ($actionDescriptionAr) — يتطلب الصلاحية: $requiredPermission'
+            : 'غير مصرح بتنفيذ هذا الإجراء — يتطلب الصلاحية: $requiredPermission',
+      );
+    }
+  }
+
+  /// Throws [UnauthorizedAccessException] if [context] cannot access [targetCompanyId] or [targetBranchId].
+  static void enforceBranchAccess(
+    AccessContext context, {
+    required String targetCompanyId,
+    required String targetBranchId,
+  }) {
+    if (!context.isActorActive ||
+        context.actorCompanyId != targetCompanyId ||
+        !context.canAccessBranch(targetBranchId)) {
+      throw const UnauthorizedAccessException(
+        'المستخدم غير مصرح له بالعمل على هذا الفرع.',
+      );
+    }
+  }
   /// Default granular permissions assigned to the 5 initial roles when seeding a company.
   static List<String> defaultPermissionsForRole(String roleCode) {
     switch (roleCode) {

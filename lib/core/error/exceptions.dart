@@ -15,3 +15,33 @@ class AuthenticationException implements Exception {
 
   const AuthenticationException({required this.code, required this.message});
 }
+
+class BusinessRuleException implements Exception {
+  final String message;
+  final String? code;
+
+  const BusinessRuleException(this.message, {this.code});
+
+  @override
+  String toString() => 'BusinessRuleException(${code ?? 'RULE'}): $message';
+}
+
+class UnauthorizedAccessException implements Exception {
+  final String message;
+
+  const UnauthorizedAccessException(this.message);
+
+  @override
+  String toString() => 'UnauthorizedAccessException: $message';
+}
+
+class DatabaseTransactionException implements Exception {
+  final String message;
+  final Object? cause;
+
+  const DatabaseTransactionException(this.message, {this.cause});
+
+  @override
+  String toString() =>
+      'DatabaseTransactionException: $message (${cause ?? ''})';
+}

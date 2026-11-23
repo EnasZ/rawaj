@@ -1,0 +1,2415 @@
+[{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/company_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'RoleCodes'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 119,
+	"startColumn": 19,
+	"endLineNumber": 119,
+	"endColumn": 28,
+	"modelVersionId": 2,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/company_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'PermissionKeys'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 124,
+	"startColumn": 29,
+	"endLineNumber": 124,
+	"endColumn": 43,
+	"modelVersionId": 2,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:bizflow/core/errors/app_exception.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 1,
+	"startColumn": 8,
+	"endLineNumber": 1,
+	"endColumn": 56,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:bizflow/core/security/authorization_guard.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 2,
+	"startColumn": 8,
+	"endLineNumber": 2,
+	"endColumn": 64,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_class",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_class",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined class 'UserAccessContext'.\nTry changing the name to the name of an existing class, or creating a class with the name 'UserAccessContext'.",
+	"source": "dart",
+	"startLineNumber": 104,
+	"startColumn": 14,
+	"endLineNumber": 104,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'UnauthorizedAccessException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 112,
+	"startColumn": 21,
+	"endLineNumber": 112,
+	"endColumn": 48,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'AuthorizationGuard'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 124,
+	"startColumn": 7,
+	"endLineNumber": 124,
+	"endColumn": 25,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'AuthorizationGuard'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 138,
+	"startColumn": 5,
+	"endLineNumber": 138,
+	"endColumn": 23,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:bizflow/core/errors/app_exception.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 5,
+	"startColumn": 8,
+	"endLineNumber": 5,
+	"endColumn": 56,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'rawDb' isn't defined for the type 'AppDatabase'.\nTry importing the library that defines 'rawDb', correcting the name to the name of an existing getter, or defining a getter or field named 'rawDb'.",
+	"source": "dart",
+	"startLineNumber": 167,
+	"startColumn": 21,
+	"endLineNumber": 167,
+	"endColumn": 26,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'rawDb' isn't defined for the type 'AppDatabase'.\nTry importing the library that defines 'rawDb', correcting the name to the name of an existing getter, or defining a getter or field named 'rawDb'.",
+	"source": "dart",
+	"startLineNumber": 239,
+	"startColumn": 21,
+	"endLineNumber": 239,
+	"endColumn": 26,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'DatabaseTransactionException' isn't defined for the type 'DemoDataManagerService'.\nTry correcting the name to the name of an existing method, or defining a method named 'DatabaseTransactionException'.",
+	"source": "dart",
+	"startLineNumber": 344,
+	"startColumn": 13,
+	"endLineNumber": 344,
+	"endColumn": 41,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'rawDb' isn't defined for the type 'AppDatabase'.\nTry importing the library that defines 'rawDb', correcting the name to the name of an existing getter, or defining a getter or field named 'rawDb'.",
+	"source": "dart",
+	"startLineNumber": 363,
+	"startColumn": 26,
+	"endLineNumber": 363,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_getter",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_getter",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The getter 'rawDb' isn't defined for the type 'AppDatabase'.\nTry importing the library that defines 'rawDb', correcting the name to the name of an existing getter, or defining a getter or field named 'rawDb'.",
+	"source": "dart",
+	"startLineNumber": 371,
+	"startColumn": 21,
+	"endLineNumber": 371,
+	"endColumn": 26,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "static_access_to_instance_member",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/static_access_to_instance_member",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Instance member 'hashSecret' can't be accessed using static access.",
+	"source": "dart",
+	"startLineNumber": 451,
+	"startColumn": 38,
+	"endLineNumber": 451,
+	"endColumn": 48,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'plaintext' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 451,
+	"startColumn": 38,
+	"endLineNumber": 451,
+	"endColumn": 48,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "missing_required_argument",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/missing_required_argument",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The named parameter 'saltHex' is required, but there's no corresponding argument.\nTry adding the required argument.",
+	"source": "dart",
+	"startLineNumber": 451,
+	"startColumn": 38,
+	"endLineNumber": 451,
+	"endColumn": 48,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "extra_positional_arguments_could_be_named",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/extra_positional_arguments_could_be_named",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Too many positional arguments: 0 expected, but 1 found.\nTry removing the extra positional arguments, or specifying the name for named arguments.",
+	"source": "dart",
+	"startLineNumber": 451,
+	"startColumn": 49,
+	"endLineNumber": 451,
+	"endColumn": 55,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoles'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 453,
+	"startColumn": 43,
+	"endLineNumber": 453,
+	"endColumn": 54,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoles'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 454,
+	"startColumn": 45,
+	"endLineNumber": 454,
+	"endColumn": 56,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoles'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 455,
+	"startColumn": 45,
+	"endLineNumber": 455,
+	"endColumn": 56,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoles'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 456,
+	"startColumn": 47,
+	"endLineNumber": 456,
+	"endColumn": 58,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoles'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 457,
+	"startColumn": 48,
+	"endLineNumber": 457,
+	"endColumn": 59,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'DatabaseTransactionException' isn't defined for the type 'DemoDataManagerService'.\nTry correcting the name to the name of an existing method, or defining a method named 'DatabaseTransactionException'.",
+	"source": "dart",
+	"startLineNumber": 1049,
+	"startColumn": 13,
+	"endLineNumber": 1049,
+	"endColumn": 41,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'appDatabaseProvider'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 1093,
+	"startColumn": 24,
+	"endLineNumber": 1093,
+	"endColumn": 43,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/demo_data/application/demo_data_manager_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "prefer_const_declarations",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/prefer_const_declarations",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "Use 'const' for final variables initialized to a constant value.\nTry replacing 'final' with 'const'.",
+	"source": "dart",
+	"startLineNumber": 689,
+	"startColumn": 9,
+	"endLineNumber": 689,
+	"endColumn": 41,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:bizflow/core/errors/app_exception.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 8,
+	"startColumn": 8,
+	"endLineNumber": 8,
+	"endColumn": 56,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:bizflow/core/security/authorization_guard.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 9,
+	"startColumn": 8,
+	"endLineNumber": 9,
+	"endColumn": 64,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'BusinessRuleException' isn't defined for the type 'TcpIpNetworkScaleAdapter'.\nTry correcting the name to the name of an existing method, or defining a method named 'BusinessRuleException'.",
+	"source": "dart",
+	"startLineNumber": 74,
+	"startColumn": 13,
+	"endLineNumber": 74,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 91,
+	"startColumn": 19,
+	"endLineNumber": 91,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'BusinessRuleException' isn't defined for the type 'WindowsComSerialScaleAdapter'.\nTry correcting the name to the name of an existing method, or defining a method named 'BusinessRuleException'.",
+	"source": "dart",
+	"startLineNumber": 126,
+	"startColumn": 13,
+	"endLineNumber": 126,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'BusinessRuleException' isn't defined for the type 'WindowsComSerialScaleAdapter'.\nTry correcting the name to the name of an existing method, or defining a method named 'BusinessRuleException'.",
+	"source": "dart",
+	"startLineNumber": 146,
+	"startColumn": 15,
+	"endLineNumber": 146,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "type_test_with_undefined_name",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/type_test_with_undefined_name",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't defined, so it can't be used in an 'is' expression.\nTry changing the name to the name of an existing type, or creating a type with the name 'BusinessRuleException'.",
+	"source": "dart",
+	"startLineNumber": 155,
+	"startColumn": 16,
+	"endLineNumber": 155,
+	"endColumn": 37,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'BusinessRuleException' isn't defined for the type 'WindowsComSerialScaleAdapter'.\nTry correcting the name to the name of an existing method, or defining a method named 'BusinessRuleException'.",
+	"source": "dart",
+	"startLineNumber": 156,
+	"startColumn": 13,
+	"endLineNumber": 156,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 173,
+	"startColumn": 19,
+	"endLineNumber": 173,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 219,
+	"startColumn": 19,
+	"endLineNumber": 219,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "non_type_in_catch_clause",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/non_type_in_catch_clause",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a type and can't be used in an on-catch clause.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 410,
+	"startColumn": 10,
+	"endLineNumber": 410,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 489,
+	"startColumn": 19,
+	"endLineNumber": 489,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 503,
+	"startColumn": 19,
+	"endLineNumber": 503,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 537,
+	"startColumn": 19,
+	"endLineNumber": 537,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 543,
+	"startColumn": 19,
+	"endLineNumber": 543,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 551,
+	"startColumn": 19,
+	"endLineNumber": 551,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 560,
+	"startColumn": 19,
+	"endLineNumber": 560,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_method",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_method",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The method 'BusinessRuleException' isn't defined for the type 'ScaleConnectionManager'.\nTry correcting the name to the name of an existing method, or defining a method named 'BusinessRuleException'.",
+	"source": "dart",
+	"startLineNumber": 570,
+	"startColumn": 13,
+	"endLineNumber": 570,
+	"endColumn": 34,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 578,
+	"startColumn": 19,
+	"endLineNumber": 578,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_class",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_class",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined class 'UserAccessContext'.\nTry changing the name to the name of an existing class, or creating a class with the name 'UserAccessContext'.",
+	"source": "dart",
+	"startLineNumber": 605,
+	"startColumn": 14,
+	"endLineNumber": 605,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 611,
+	"startColumn": 19,
+	"endLineNumber": 611,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'AuthorizationGuard'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 617,
+	"startColumn": 5,
+	"endLineNumber": 617,
+	"endColumn": 23,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/application/scale_service.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'BusinessRuleException' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 626,
+	"startColumn": 19,
+	"endLineNumber": 626,
+	"endColumn": 40,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/core/config/app_constants.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 3,
+	"startColumn": 8,
+	"endLineNumber": 3,
+	"endColumn": 54,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/core/database/app_database.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 4,
+	"startColumn": 8,
+	"endLineNumber": 4,
+	"endColumn": 55,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/features/auth_and_users/domain/entities/security_entities.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 5,
+	"startColumn": 8,
+	"endLineNumber": 5,
+	"endColumn": 86,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 6,
+	"startColumn": 8,
+	"endLineNumber": 6,
+	"endColumn": 101,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/features/demo_data/application/demo_data_manager_service.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 7,
+	"startColumn": 8,
+	"endLineNumber": 7,
+	"endColumn": 85,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/features/electronic_scale/application/scale_service.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 8,
+	"startColumn": 8,
+	"endLineNumber": 8,
+	"endColumn": 80,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/features/electronic_scale/data/adapters/scale_protocol_parser.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 9,
+	"startColumn": 8,
+	"endLineNumber": 9,
+	"endColumn": 90,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "uri_does_not_exist",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/uri_does_not_exist",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Target of URI doesn't exist: 'package:rawaj/features/electronic_scale/domain/entities/scale_entities.dart'.\nTry creating the file referenced by the URI, or try using a URI for a file that does exist.",
+	"source": "dart",
+	"startLineNumber": 10,
+	"startColumn": 8,
+	"endLineNumber": 10,
+	"endColumn": 85,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 16,
+	"startColumn": 26,
+	"endLineNumber": 16,
+	"endColumn": 45,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 18,
+	"startColumn": 19,
+	"endLineNumber": 18,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 20,
+	"startColumn": 33,
+	"endLineNumber": 20,
+	"endColumn": 51,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 26,
+	"startColumn": 25,
+	"endLineNumber": 26,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 28,
+	"startColumn": 19,
+	"endLineNumber": 28,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 30,
+	"startColumn": 32,
+	"endLineNumber": 30,
+	"endColumn": 50,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 37,
+	"startColumn": 24,
+	"endLineNumber": 37,
+	"endColumn": 43,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 39,
+	"startColumn": 19,
+	"endLineNumber": 39,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 41,
+	"startColumn": 31,
+	"endLineNumber": 41,
+	"endColumn": 49,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 44,
+	"startColumn": 24,
+	"endLineNumber": 44,
+	"endColumn": 43,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 46,
+	"startColumn": 19,
+	"endLineNumber": 46,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 48,
+	"startColumn": 31,
+	"endLineNumber": 48,
+	"endColumn": 49,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 51,
+	"startColumn": 20,
+	"endLineNumber": 51,
+	"endColumn": 39,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 53,
+	"startColumn": 19,
+	"endLineNumber": 53,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 55,
+	"startColumn": 27,
+	"endLineNumber": 55,
+	"endColumn": 45,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 58,
+	"startColumn": 24,
+	"endLineNumber": 58,
+	"endColumn": 43,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 60,
+	"startColumn": 19,
+	"endLineNumber": 60,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 62,
+	"startColumn": 31,
+	"endLineNumber": 62,
+	"endColumn": 49,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 65,
+	"startColumn": 25,
+	"endLineNumber": 65,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 67,
+	"startColumn": 19,
+	"endLineNumber": 67,
+	"endColumn": 36,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleReadingStatus'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 69,
+	"startColumn": 32,
+	"endLineNumber": 69,
+	"endColumn": 50,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'WeightPriceCalculation'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 74,
+	"startColumn": 20,
+	"endLineNumber": 74,
+	"endColumn": 42,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'WeightSourceType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 77,
+	"startColumn": 17,
+	"endLineNumber": 77,
+	"endColumn": 33,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleProtocolParser'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 83,
+	"startColumn": 22,
+	"endLineNumber": 83,
+	"endColumn": 41,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_function",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_function",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The function 'MockScaleHardwareAdapter' isn't defined.\nTry importing the library that defines 'MockScaleHardwareAdapter', correcting the name to the name of an existing function, or defining a function named 'MockScaleHardwareAdapter'.",
+	"source": "dart",
+	"startLineNumber": 91,
+	"startColumn": 27,
+	"endLineNumber": 91,
+	"endColumn": 51,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_function",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_function",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The function 'ScaleConnectionManager' isn't defined.\nTry importing the library that defines 'ScaleConnectionManager', correcting the name to the name of an existing function, or defining a function named 'ScaleConnectionManager'.",
+	"source": "dart",
+	"startLineNumber": 92,
+	"startColumn": 23,
+	"endLineNumber": 92,
+	"endColumn": 45,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "creation_with_non_type",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/creation_with_non_type",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The name 'ScaleSettingsEntity' isn't a class.\nTry correcting the name to match an existing class.",
+	"source": "dart",
+	"startLineNumber": 93,
+	"startColumn": 35,
+	"endLineNumber": 93,
+	"endColumn": 54,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'ScaleConnectionType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 95,
+	"startColumn": 25,
+	"endLineNumber": 95,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'WeightSourceType'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 122,
+	"startColumn": 52,
+	"endLineNumber": 122,
+	"endColumn": 68,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_class",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_class",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined class 'AppDatabase'.\nTry changing the name to the name of an existing class, or creating a class with the name 'AppDatabase'.",
+	"source": "dart",
+	"startLineNumber": 128,
+	"startColumn": 10,
+	"endLineNumber": 128,
+	"endColumn": 21,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_class",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_class",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined class 'DemoDataManagerService'.\nTry changing the name to the name of an existing class, or creating a class with the name 'DemoDataManagerService'.",
+	"source": "dart",
+	"startLineNumber": 129,
+	"startColumn": 10,
+	"endLineNumber": 129,
+	"endColumn": 32,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_function",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_function",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The function 'AppDatabase' isn't defined.\nTry importing the library that defines 'AppDatabase', correcting the name to the name of an existing function, or defining a function named 'AppDatabase'.",
+	"source": "dart",
+	"startLineNumber": 132,
+	"startColumn": 12,
+	"endLineNumber": 132,
+	"endColumn": 23,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_function",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_function",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The function 'DemoDataManagerService' isn't defined.\nTry importing the library that defines 'DemoDataManagerService', correcting the name to the name of an existing function, or defining a function named 'DemoDataManagerService'.",
+	"source": "dart",
+	"startLineNumber": 134,
+	"startColumn": 21,
+	"endLineNumber": 134,
+	"endColumn": 43,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_function",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_function",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The function 'AuthenticatedSessionContext' isn't defined.\nTry importing the library that defines 'AuthenticatedSessionContext', correcting the name to the name of an existing function, or defining a function named 'AuthenticatedSessionContext'.",
+	"source": "dart",
+	"startLineNumber": 184,
+	"startColumn": 28,
+	"endLineNumber": 184,
+	"endColumn": 55,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "const_initialized_with_non_constant_value",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/const_initialized_with_non_constant_value",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Const variables must be initialized with a constant value.\nTry changing the initializer to be a constant expression.",
+	"source": "dart",
+	"startLineNumber": 184,
+	"startColumn": 28,
+	"endLineNumber": 193,
+	"endColumn": 8,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoleCode'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 191,
+	"startColumn": 17,
+	"endLineNumber": 191,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "non_constant_list_element",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/non_constant_list_element",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The values in a const list literal must be constants.\nTry removing the keyword 'const' from the list literal.",
+	"source": "dart",
+	"startLineNumber": 191,
+	"startColumn": 17,
+	"endLineNumber": 191,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'PermissionKeys'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 192,
+	"startColumn": 30,
+	"endLineNumber": 192,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "non_constant_set_element",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/non_constant_set_element",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The values in a const set literal must be constants.\nTry removing the keyword 'const' from the set literal.",
+	"source": "dart",
+	"startLineNumber": 192,
+	"startColumn": 30,
+	"endLineNumber": 192,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'MultiBranchScopeResolver'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 195,
+	"startColumn": 33,
+	"endLineNumber": 195,
+	"endColumn": 57,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'BranchVisibilityScopeMode'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 197,
+	"startColumn": 24,
+	"endLineNumber": 197,
+	"endColumn": 49,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_function",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_function",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The function 'AuthenticatedSessionContext' isn't defined.\nTry importing the library that defines 'AuthenticatedSessionContext', correcting the name to the name of an existing function, or defining a function named 'AuthenticatedSessionContext'.",
+	"source": "dart",
+	"startLineNumber": 202,
+	"startColumn": 30,
+	"endLineNumber": 202,
+	"endColumn": 57,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "const_initialized_with_non_constant_value",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/const_initialized_with_non_constant_value",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Const variables must be initialized with a constant value.\nTry changing the initializer to be a constant expression.",
+	"source": "dart",
+	"startLineNumber": 202,
+	"startColumn": 30,
+	"endLineNumber": 211,
+	"endColumn": 8,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'SystemRoleCode'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 209,
+	"startColumn": 17,
+	"endLineNumber": 209,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "non_constant_list_element",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/non_constant_list_element",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The values in a const list literal must be constants.\nTry removing the keyword 'const' from the list literal.",
+	"source": "dart",
+	"startLineNumber": 209,
+	"startColumn": 17,
+	"endLineNumber": 209,
+	"endColumn": 31,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'PermissionKeys'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 210,
+	"startColumn": 30,
+	"endLineNumber": 210,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "non_constant_set_element",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/non_constant_set_element",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "The values in a const set literal must be constants.\nTry removing the keyword 'const' from the set literal.",
+	"source": "dart",
+	"startLineNumber": 210,
+	"startColumn": 30,
+	"endLineNumber": 210,
+	"endColumn": 44,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'MultiBranchScopeResolver'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 214,
+	"startColumn": 29,
+	"endLineNumber": 214,
+	"endColumn": 53,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'BranchVisibilityScopeMode'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 216,
+	"startColumn": 24,
+	"endLineNumber": 216,
+	"endColumn": 49,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "undefined_identifier",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/undefined_identifier",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 8,
+	"message": "Undefined name 'MultiBranchScopeResolver'.\nTry correcting the name to one that is defined, or defining the name.",
+	"source": "dart",
+	"startLineNumber": 223,
+	"startColumn": 9,
+	"endLineNumber": 223,
+	"endColumn": 33,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 3,
+	"startColumn": 8,
+	"endLineNumber": 3,
+	"endColumn": 54,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 4,
+	"startColumn": 8,
+	"endLineNumber": 4,
+	"endColumn": 55,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 5,
+	"startColumn": 8,
+	"endLineNumber": 5,
+	"endColumn": 86,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 6,
+	"startColumn": 8,
+	"endLineNumber": 6,
+	"endColumn": 101,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 7,
+	"startColumn": 8,
+	"endLineNumber": 7,
+	"endColumn": 85,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 8,
+	"startColumn": 8,
+	"endLineNumber": 8,
+	"endColumn": 80,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 9,
+	"startColumn": 8,
+	"endLineNumber": 9,
+	"endColumn": 90,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/test/features/sprint14_scale_demodata_multibranch_test.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "depend_on_referenced_packages",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/depend_on_referenced_packages",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "The imported package 'rawaj' isn't a dependency of the importing package.\nTry adding a dependency for 'rawaj' in the 'pubspec.yaml' file.",
+	"source": "dart",
+	"startLineNumber": 10,
+	"startColumn": 8,
+	"endLineNumber": 10,
+	"endColumn": 85,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/domain/entities/scale_entities.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "prefer_const_declarations",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/prefer_const_declarations",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "Use 'const' for final variables initialized to a constant value.\nTry replacing 'final' with 'const'.",
+	"source": "dart",
+	"startLineNumber": 210,
+	"startColumn": 5,
+	"endLineNumber": 210,
+	"endColumn": 60,
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/presentation/screens/scale_settings_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 376,
+	"startColumn": 31,
+	"endLineNumber": 376,
+	"endColumn": 36,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/presentation/screens/scale_settings_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 400,
+	"startColumn": 31,
+	"endLineNumber": 400,
+	"endColumn": 36,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/presentation/screens/scale_settings_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 438,
+	"startColumn": 31,
+	"endLineNumber": 438,
+	"endColumn": 36,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+},{
+	"resource": "/C:/Users/PC/StudioProjects/rawaj/lib/features/electronic_scale/presentation/screens/scale_settings_screen.dart",
+	"owner": "dartAnalysisLSP",
+	"code": {
+		"value": "deprecated_member_use",
+		"target": {
+			"$mid": 1,
+			"path": "/diagnostics/deprecated_member_use",
+			"scheme": "https",
+			"authority": "dart.dev"
+		}
+	},
+	"severity": 2,
+	"message": "'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre.\nTry replacing the use of the deprecated member with the replacement.",
+	"source": "dart",
+	"startLineNumber": 462,
+	"startColumn": 31,
+	"endLineNumber": 462,
+	"endColumn": 36,
+	"tags": [
+		2
+	],
+	"origin": "extHost1"
+}]

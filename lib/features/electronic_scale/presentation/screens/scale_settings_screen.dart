@@ -373,7 +373,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<ScaleConnectionType>(
-                              value: settings.connectionType,
+                              initialValue: settings.connectionType,
                               decoration: const InputDecoration(
                                 labelText: 'نوع توصيل الميزان (Connection Type)',
                               ),
@@ -397,7 +397,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           const SizedBox(width: BizDesignTokens.spaceMd),
                           Expanded(
                             child: DropdownButtonFormField<ScaleProtocolType>(
-                              value: settings.protocol,
+                              initialValue: settings.protocol,
                               decoration: const InputDecoration(
                                 labelText: 'بروتوكول الميزان (Scale Protocol)',
                               ),
@@ -435,7 +435,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           const SizedBox(width: BizDesignTokens.spaceMd),
                           Expanded(
                             child: DropdownButtonFormField<int>(
-                              value: settings.baudRate,
+                              initialValue: settings.baudRate,
                               decoration: const InputDecoration(
                                 labelText: 'سرعة النقل (Baud Rate)',
                               ),
@@ -459,7 +459,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           const SizedBox(width: BizDesignTokens.spaceMd),
                           Expanded(
                             child: DropdownButtonFormField<ScaleMeasurementUnit>(
-                              value: settings.defaultUnit,
+                              initialValue: settings.defaultUnit,
                               decoration: const InputDecoration(
                                 labelText: 'وحدة الوزن الافتراضية',
                               ),

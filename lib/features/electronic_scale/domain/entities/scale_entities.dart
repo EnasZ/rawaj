@@ -207,7 +207,7 @@ class WeightPriceCalculation {
 
     final weightInGrams = (weightKgScaled * 1000) ~/ AppConstants.quantityScaleFactor;
     final rawProduct = weightKgScaled * unitPricePerKgMinor;
-    final halfScale = AppConstants.quantityScaleFactor ~/ 2;
+    const halfScale = AppConstants.quantityScaleFactor ~/ 2;
     final lineTotalMinor = (rawProduct + halfScale) ~/ AppConstants.quantityScaleFactor;
 
     return WeightPriceCalculation(

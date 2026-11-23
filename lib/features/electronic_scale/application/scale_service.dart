@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/errors/app_exception.dart';
-import 'package:bizflow/core/security/authorization_guard.dart';
+import 'package:bizflow/core/error/exceptions.dart';
+import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/features/electronic_scale/data/adapters/scale_protocol_parser.dart';
 import 'package:bizflow/features/electronic_scale/domain/entities/scale_entities.dart';
 

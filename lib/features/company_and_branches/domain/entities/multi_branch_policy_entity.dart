@@ -1,5 +1,5 @@
-import 'package:bizflow/core/errors/app_exception.dart';
-import 'package:bizflow/core/security/authorization_guard.dart';
+import 'package:bizflow/core/error/exceptions.dart';
+import 'package:bizflow/core/security/permission_guard.dart';
 
 /// Scope mode for viewing and operating across branches in RAWAJ.
 enum BranchVisibilityScopeMode {
@@ -146,5 +146,13 @@ abstract final class MultiBranchScopeResolver {
       effectiveBranchIds: [targetBranchId],
       selectedSingleBranchId: targetBranchId,
     );
+  }
+
+  /// Checks whether [accessContext] is authorized to operate on [targetBranchId].
+  static bool canOperateOnBranch({
+    required UserAccessContext accessContext,
+    required String targetBranchId,
+  }) {
+    return accessContext.canAccessBranch(targetBranchId);
   }
 }
