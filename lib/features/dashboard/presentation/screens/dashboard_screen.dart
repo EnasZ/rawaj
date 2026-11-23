@@ -385,7 +385,7 @@ class DashboardScreen extends ConsumerWidget {
                       final isDesktop = constraints.maxWidth >= 920;
                       final crossAxisCount = constraints.maxWidth >= 820
                           ? 4
-                          : (constraints.maxWidth >= 520 ? 2 : 2);
+                          : (constraints.maxWidth >= 420 ? 2 : 1);
 
                       final grid = GridView.builder(
                         shrinkWrap: true,
@@ -394,7 +394,7 @@ class DashboardScreen extends ConsumerWidget {
                           crossAxisCount: crossAxisCount,
                           mainAxisSpacing: RawajSpacing.md,
                           crossAxisSpacing: RawajSpacing.md,
-                          childAspectRatio: 1.38,
+                          mainAxisExtent: 148,
                         ),
                         itemCount: primaryModules.length,
                         itemBuilder: (context, index) {
@@ -628,13 +628,16 @@ class DashboardScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(RawajSpacing.lg),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 860;
+          final isWide = constraints.maxWidth >= 1020;
 
           final chartSection = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Text(
                     isAr
@@ -645,8 +648,15 @@ class DashboardScreen extends ConsumerWidget {
                         ),
                   ),
                   TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
                     onPressed: () => context.go(RouteNames.reports),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 15),
                     label: Text(isAr ? 'التقارير التفصيلية' : 'Full Reports'),
                   ),
                 ],

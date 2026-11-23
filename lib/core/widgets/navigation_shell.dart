@@ -242,7 +242,48 @@ class _BizNavigationShellState extends State<BizNavigationShell> {
                         }
                       },
                     ),
-                  Expanded(child: widget.child),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (paneCtx, paneConstraints) {
+                        final pw = paneConstraints.maxWidth;
+                        final ph = paneConstraints.maxHeight;
+                        if (!pw.isFinite ||
+                            !ph.isFinite ||
+                            pw <= 0 ||
+                            ph <= 0) {
+                          return widget.child;
+                        }
+                        const minPaneWidth = 720.0;
+                        const minPaneHeight = 520.0;
+                        if (pw >= minPaneWidth && ph >= minPaneHeight) {
+                          return widget.child;
+                        }
+                        final scaleW =
+                            pw < minPaneWidth ? (pw / minPaneWidth) : 1.0;
+                        final scaleH =
+                            ph < minPaneHeight ? (ph / minPaneHeight) : 1.0;
+                        final scale =
+                            (scaleW < scaleH ? scaleW : scaleH).clamp(0.3, 1.0);
+                        final virtualW = pw / scale;
+                        final virtualH = ph / scale;
+                        final mq = MediaQuery.of(paneCtx);
+                        return FittedBox(
+                          fit: BoxFit.contain,
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            width: virtualW,
+                            height: virtualH,
+                            child: MediaQuery(
+                              data: mq.copyWith(
+                                size: Size(virtualW, virtualH),
+                              ),
+                              child: widget.child,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -213,6 +213,25 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               },
             ),
             BizButton(
+              label: 'تحميل ديمو البن والأصناف الكبير (30 لكل صنف)',
+              icon: Icons.coffee_rounded,
+              variant: BizButtonVariant.secondary,
+              onPressed: () async {
+                final count = await ref
+                    .read(catalogControllerProvider.notifier)
+                    .seedLargeCoffeeAndRetailDemo(stockPerItem: 30);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'تم تجهيز ديمو البن والأصناف الكبير بنجاح ($count صنف جديد) وتعبئة رصيد 30 لكل صنف في المخازن.',
+                    ),
+                    backgroundColor: RawajColors.successEmerald,
+                  ),
+                );
+              },
+            ),
+            BizButton(
               label: strings.addProductButton,
               icon: Icons.add_box_outlined,
               onPressed: () =>
@@ -777,34 +796,41 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }) async {
     final p = existing?.product;
     final defaultVariant = existing?.variants.firstOrNull;
-    final skuCtrl = TextEditingController(text: p?.sku ?? '');
+    final autoSku =
+        'RWJ-${(DateTime.now().millisecondsSinceEpoch % 1000000).toString().padLeft(6, '0')}';
+    final skuCtrl = TextEditingController(text: p?.sku ?? autoSku);
     final nameArCtrl = TextEditingController(text: p?.nameAr ?? '');
     final nameEnCtrl = TextEditingController(text: p?.nameEn ?? '');
-    final purchaseCtrl = TextEditingController(
-      text: defaultVariant != null
-          ? _formatMinorMoney(defaultVariant.purchasePriceMinor)
-          : '0.00',
-    );
     final saleCtrl = TextEditingController(
       text: defaultVariant != null
           ? _formatMinorMoney(defaultVariant.salePriceMinor)
-          : '0.00',
+          : '',
+    );
+    final purchaseCtrl = TextEditingController(
+      text: defaultVariant != null
+          ? _formatMinorMoney(defaultVariant.purchasePriceMinor)
+          : '',
     );
     final minSaleCtrl = TextEditingController(
       text: defaultVariant != null
           ? _formatMinorMoney(defaultVariant.minSalePriceMinor)
           : '0.00',
     );
+    final initialStockCtrl = TextEditingController(text: '30');
     final reorderCtrl = TextEditingController(
       text: p != null
           ? _scaledToDouble(p.reorderLevelScaled).toStringAsFixed(2)
-          : '0',
+          : '5',
     );
     final barcodeCtrl = TextEditingController();
 
     String? selectedCategoryId = p?.categoryId;
-    String selectedUnitId =
-        p?.baseUnitId ?? (state.units.isNotEmpty ? state.units.first.id : '');
+    // Default unit to KG if available so coffee/weighed items work by grams immediately
+    final kgUnit =
+        state.units.where((u) => u.code == 'KG').firstOrNull ??
+        state.units.where((u) => u.code == 'GRM').firstOrNull;
+    String selectedUnitId = p?.baseUnitId ??
+        (kgUnit?.id ?? (state.units.isNotEmpty ? state.units.first.id : ''));
     bool trackInventory = p?.trackInventory ?? true;
     bool hasVariants = p?.hasVariants ?? false;
 
@@ -816,8 +842,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             return AlertDialog(
               title: Text(
                 existing == null
-                    ? strings.addProductButton
-                    : strings.editProductButton,
+                    ? '${strings.addProductButton} (مع السعر والرصيد)'
+                    : '${strings.editProductButton} والسعر',
               ),
               content: SizedBox(
                 width: 520,
@@ -825,101 +851,170 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      BizTextField(
-                        controller: skuCtrl,
-                        label: strings.productSkuLabel,
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: RawajColors.infoSoft,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: RawajColors.blue.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.coffee_rounded,
+                              color: RawajColors.navy,
+                              size: 20,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'للبن والأصناف الموزونة: اكتب سعر الكيلو في خانة سعر البيع (مثلاً: 800)، وعند البيع في الكاشير يمكنك كتابة عدد الجرامات (مثلاً 125 أو 250 جرام) وسيحسب السعر تلقائياً.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: RawajColors.navy,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: BizDesignTokens.spaceSm),
                       BizTextField(
                         controller: nameArCtrl,
-                        label: strings.productNameArLabel,
+                        label: '${strings.productNameArLabel} (مثال: بن الزهراني غامق)',
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
-                      BizTextField(
-                        controller: nameEnCtrl,
-                        label: strings.productNameEnLabel,
-                      ),
-                      const SizedBox(height: BizDesignTokens.spaceSm),
-                      DropdownButtonFormField<String?>(
-                        initialValue: selectedCategoryId,
-                        decoration: InputDecoration(
-                          labelText: strings.categoryFilterLabel,
-                        ),
-                        items: [
-                          DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text(strings.uncategorizedLabel),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: BizTextField(
+                              controller: saleCtrl,
+                              label: 'سعر البيع (سعر الكيلو للبن أو سعر القطعة) *',
+                              keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                            ),
                           ),
-                          ...state.categories.map(
-                            (c) => DropdownMenuItem<String?>(
-                              value: c.id,
-                              child: Text(c.nameAr),
+                          const SizedBox(width: BizDesignTokens.spaceSm),
+                          Expanded(
+                            flex: 2,
+                            child: BizTextField(
+                              controller: purchaseCtrl,
+                              label: 'سعر التكلفة (اختياري)',
+                              keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
                             ),
                           ),
                         ],
-                        onChanged: (val) =>
-                            setDialogState(() => selectedCategoryId = val),
+                      ),
+                      const SizedBox(height: BizDesignTokens.spaceSm),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String?>(
+                              initialValue: selectedCategoryId,
+                              decoration: InputDecoration(
+                                labelText: strings.categoryFilterLabel,
+                              ),
+                              items: [
+                                DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text(strings.uncategorizedLabel),
+                                ),
+                                ...state.categories.map(
+                                  (c) => DropdownMenuItem<String?>(
+                                    value: c.id,
+                                    child: Text(c.nameAr),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (val) =>
+                                  setDialogState(() => selectedCategoryId = val),
+                            ),
+                          ),
+                          if (existing == null) ...[
+                            const SizedBox(width: BizDesignTokens.spaceSm),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: selectedUnitId,
+                                decoration: const InputDecoration(
+                                  labelText: 'طريقة البيع / الوحدة',
+                                ),
+                                items: state.units
+                                    .map(
+                                      (u) => DropdownMenuItem<String>(
+                                        value: u.id,
+                                        child: Text(
+                                          u.code == 'KG' || u.code == 'GRM'
+                                              ? '${u.nameAr} — يباع بالجرام والكيلو'
+                                              : '${u.nameAr} (${u.code})',
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setDialogState(() => selectedUnitId = val);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: BizDesignTokens.spaceSm),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: BizTextField(
+                              controller: skuCtrl,
+                              label: '${strings.productSkuLabel} (تلقائي)',
+                            ),
+                          ),
+                          const SizedBox(width: BizDesignTokens.spaceSm),
+                          if (existing == null)
+                            Expanded(
+                              child: BizTextField(
+                                controller: initialStockCtrl,
+                                label: 'الرصيد الافتتاحي بالمخزن (افتراضي 30)',
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                              ),
+                            )
+                          else
+                            Expanded(
+                              child: BizTextField(
+                                controller: nameEnCtrl,
+                                label: strings.productNameEnLabel,
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       if (existing == null) ...[
-                        DropdownButtonFormField<String>(
-                          initialValue: selectedUnitId,
-                          decoration: InputDecoration(
-                            labelText: strings.baseUnitLabel,
-                          ),
-                          items: state.units
-                              .map(
-                                (u) => DropdownMenuItem<String>(
-                                  value: u.id,
-                                  child: Text('${u.nameAr} (${u.code})'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setDialogState(() => selectedUnitId = val);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: BizDesignTokens.spaceSm),
                         BizTextField(
                           controller: barcodeCtrl,
                           label: 'الباركود الأساسي (اختياري)',
                         ),
                         const SizedBox(height: BizDesignTokens.spaceSm),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: BizTextField(
-                                controller: purchaseCtrl,
-                                label: strings.purchasePriceLabel,
-                                keyboardType: TextInputType.number,
-                              ),
-                            ),
-                            const SizedBox(width: BizDesignTokens.spaceSm),
-                            Expanded(
-                              child: BizTextField(
-                                controller: saleCtrl,
-                                label: strings.salePriceLabel,
-                                keyboardType: TextInputType.number,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: BizDesignTokens.spaceSm),
                       ],
                       Row(
                         children: [
-                          if (existing == null) ...[
-                            Expanded(
-                              child: BizTextField(
-                                controller: minSaleCtrl,
-                                label: strings.minSalePriceLabel,
-                                keyboardType: TextInputType.number,
-                              ),
+                          Expanded(
+                            child: BizTextField(
+                              controller: minSaleCtrl,
+                              label: strings.minSalePriceLabel,
+                              keyboardType: TextInputType.number,
                             ),
-                            const SizedBox(width: BizDesignTokens.spaceSm),
-                          ],
+                          ),
+                          const SizedBox(width: BizDesignTokens.spaceSm),
                           Expanded(
                             child: BizTextField(
                               controller: reorderCtrl,
@@ -953,15 +1048,23 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   child: const Text('إلغاء'),
                 ),
                 BizButton(
-                  label: 'حفظ الصنف',
+                  label: 'حفظ الصنف والسعر',
                   onPressed: () async {
-                    final purchaseMinor =
-                        _parseMajorMoneyToMinor(purchaseCtrl.text);
                     final saleMinor = _parseMajorMoneyToMinor(saleCtrl.text);
-                    final minSaleMinor =
+                    final rawPurchaseMinor =
+                        _parseMajorMoneyToMinor(purchaseCtrl.text);
+                    final purchaseMinor =
+                        (rawPurchaseMinor <= 0 && saleMinor > 0)
+                            ? ((saleMinor * 70) ~/ 100)
+                            : rawPurchaseMinor;
+                    final rawMinSaleMinor =
                         _parseMajorMoneyToMinor(minSaleCtrl.text);
+                    final minSaleMinor =
+                        rawMinSaleMinor > saleMinor ? saleMinor : rawMinSaleMinor;
                     final reorderScaled =
                         _parseDecimalToScaled(reorderCtrl.text);
+                    final initialStockScaled =
+                        _parseDecimalToScaled(initialStockCtrl.text);
                     final baseUnit = state.units
                         .where((u) => u.id == selectedUnitId)
                         .firstOrNull;
@@ -974,7 +1077,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                               categoryId: selectedCategoryId,
                               baseUnitId: selectedUnitId,
                               baseUnitAllowsDecimals:
-                                  baseUnit?.allowDecimalQty ?? false,
+                                  baseUnit?.allowDecimalQty ?? true,
                               sku: skuCtrl.text,
                               nameAr: nameArCtrl.text,
                               nameEn: nameEnCtrl.text,
@@ -985,6 +1088,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                               trackInventory: trackInventory,
                               hasVariants: hasVariants,
                               primaryBarcode: barcodeCtrl.text,
+                              initialStockScaled: initialStockScaled > 0
+                                  ? initialStockScaled
+                                  : 300000,
                             );
                       } else {
                         await ref
@@ -998,6 +1104,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                 reorderLevelScaled: reorderScaled,
                                 trackInventory: trackInventory,
                               ),
+                              salePriceMinor: saleMinor,
+                              purchasePriceMinor: purchaseMinor,
+                              minSalePriceMinor: minSaleMinor,
                             );
                       }
                       if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();

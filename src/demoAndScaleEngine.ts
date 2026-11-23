@@ -561,6 +561,17 @@ export const DEMO_BRANCHES_5: DemoBranchRecord[] = [
 ];
 
 const WEIGHED_PRODUCT_NAMES_32 = [
+  { nameAr: 'الزهراني غامق (بن محمص بالجرام/الكيلو)', nameEn: 'Al-Zahrani Dark Roast Coffee', price: 800.0, cat: 'drinks' as const },
+  { nameAr: 'كولومبي (بن مختص بالجرام/الكيلو)', nameEn: 'Colombian Specialty Coffee', price: 1000.0, cat: 'drinks' as const },
+  { nameAr: 'حبشي هرري (بن فاخر بالجرام/الكيلو)', nameEn: 'Ethiopian Harari Coffee', price: 650.0, cat: 'drinks' as const },
+  { nameAr: 'بن الزهراني فاتح سادة', nameEn: 'Al-Zahrani Light Roast Coffee', price: 780.0, cat: 'drinks' as const },
+  { nameAr: 'بن الزهراني وسط محوج فاخر', nameEn: 'Al-Zahrani Medium Spiced Coffee', price: 860.0, cat: 'drinks' as const },
+  { nameAr: 'بن يمني خولاني ملكي', nameEn: 'Royal Yemeni Khawlani Coffee', price: 1200.0, cat: 'drinks' as const },
+  { nameAr: 'بن برازيلي سانتوس وسط', nameEn: 'Brazilian Santos Medium Roast', price: 720.0, cat: 'drinks' as const },
+  { nameAr: 'بن تركي محوج بالحبهان والمستكة', nameEn: 'Turkish Spiced Cardamom Coffee', price: 880.0, cat: 'drinks' as const },
+  { nameAr: 'بن إسبريسو إيطالي دارك روست', nameEn: 'Italian Dark Roast Espresso', price: 920.0, cat: 'drinks' as const },
+  { nameAr: 'بن فرنسي بالبندق والكريمة', nameEn: 'French Hazelnut Cream Coffee', price: 780.0, cat: 'drinks' as const },
+  { nameAr: 'حبهان (هيل) أمريكي جامبو رقم 1', nameEn: 'Jumbo American Cardamom No.1', price: 1600.0, cat: 'drinks' as const },
   { nameAr: 'أرز بسمتي ملكي هندي فاخر (موزون)', nameEn: 'Royal Basmati Rice (Weighed)', price: 40.0, cat: 'food' as const },
   { nameAr: 'أرز مزة بنجابي درجة أولى (موزون)', nameEn: 'Punjabi Sella Rice (Weighed)', price: 36.0, cat: 'food' as const },
   { nameAr: 'لحم حاشي بلدي طازج (موزون)', nameEn: 'Fresh Local Camel Meat (Weighed)', price: 68.0, cat: 'meals' as const },
@@ -571,26 +582,15 @@ const WEIGHED_PRODUCT_NAMES_32 = [
   { nameAr: 'جبنة قشقوان طبيعي (موزون)', nameEn: 'Natural Kashkaval Cheese (Weighed)', price: 58.0, cat: 'food' as const },
   { nameAr: 'زيتون أخضر أسباني محشي (موزون)', nameEn: 'Stuffed Spanish Green Olives', price: 32.0, cat: 'food' as const },
   { nameAr: 'زيتون أسود كلاماتا يوناني (موزون)', nameEn: 'Greek Kalamata Olives', price: 38.0, cat: 'food' as const },
-  { nameAr: 'قهوة عربية خولاني محمصة (موزون)', nameEn: 'Khawlani Arabic Coffee (Weighed)', price: 85.0, cat: 'drinks' as const },
-  { nameAr: 'قهوة هرري شقراء بالهيل (موزون)', nameEn: 'Harari Blonde Coffee (Weighed)', price: 74.0, cat: 'drinks' as const },
-  { nameAr: 'هيل أمريكي جامبو رقم 1 (موزون)', nameEn: 'Jumbo Cardamom No.1 (Weighed)', price: 140.0, cat: 'drinks' as const },
-  { nameAr: 'فستق حلبي جامبو محمص (موزون)', nameEn: 'Roasted Jumbo Pistachio', price: 96.0, cat: 'sweets' as const },
-  { nameAr: 'كاجو فيتنامي مشوي فاخر (موزون)', nameEn: 'Roasted Vietnamese Cashew', price: 72.0, cat: 'sweets' as const },
-  { nameAr: 'لوز أمريكي نيء مقشر (موزون)', nameEn: 'Raw Peeled Almonds', price: 64.0, cat: 'sweets' as const },
+  { nameAr: 'فستق حلبي جامبو محمص (موزون)', nameEn: 'Roasted Jumbo Pistachio', price: 680.0, cat: 'sweets' as const },
+  { nameAr: 'كاجو فيتنامي مشوي فاخر (موزون)', nameEn: 'Roasted Vietnamese Cashew', price: 590.0, cat: 'sweets' as const },
+  { nameAr: 'لوز أمريكي نيء مقشر (موزون)', nameEn: 'Raw Peeled Almonds', price: 520.0, cat: 'sweets' as const },
   { nameAr: 'تمر سكري القصيم ملكي مفتل (موزون)', nameEn: 'Royal Sukkari Dates (Weighed)', price: 45.0, cat: 'sweets' as const },
   { nameAr: 'تمر خلاص الأحساء فاخر (موزون)', nameEn: 'Al-Ahsa Khalas Dates (Weighed)', price: 35.0, cat: 'sweets' as const },
-  { nameAr: 'فلفل أسود حب مطحون طازج (موزون)', nameEn: 'Fresh Ground Black Pepper', price: 54.0, cat: 'food' as const },
-  { nameAr: 'كمون بلدي مطحون نقي (موزون)', nameEn: 'Pure Ground Cumin', price: 48.0, cat: 'food' as const },
-  { nameAr: 'بهارات مشكلة كبسة سعودية (موزون)', nameEn: 'Kabsa Mixed Spices', price: 62.0, cat: 'food' as const },
-  { nameAr: 'قرفة سيلاني أعواد فاخرة (موزون)', nameEn: 'Ceylon Cinnamon Sticks', price: 70.0, cat: 'food' as const },
-  { nameAr: 'عدس أحمر تركي مجروش (موزون)', nameEn: 'Turkish Red Lentils', price: 18.0, cat: 'food' as const },
-  { nameAr: 'حمص حب شامي جامبو (موزون)', nameEn: 'Jumbo Levantine Chickpeas', price: 20.0, cat: 'food' as const },
-  { nameAr: 'فاصوليا بيضاء جافة (موزون)', nameEn: 'Dry White Beans', price: 22.0, cat: 'food' as const },
-  { nameAr: 'سمك كنعد طازج فيليه (موزون)', nameEn: 'Fresh Kingfish Fillet', price: 75.0, cat: 'meals' as const },
-  { nameAr: 'روبيان بحري جامبو مقشر (موزون)', nameEn: 'Peeled Jumbo Shrimp', price: 88.0, cat: 'meals' as const },
-  { nameAr: 'تفاح أحمر سكري مستورد (موزون)', nameEn: 'Imported Red Apples', price: 12.0, cat: 'food' as const },
-  { nameAr: 'موز إكوادوري طازج (موزون)', nameEn: 'Fresh Ecuadorian Bananas', price: 9.0, cat: 'food' as const },
-  { nameAr: 'طماطم محمية طازجة (موزون)', nameEn: 'Fresh Greenhouse Tomatoes', price: 8.5, cat: 'food' as const },
+  { nameAr: 'فلفل أسود حب مطحون طازج (موزون)', nameEn: 'Fresh Ground Black Pepper', price: 380.0, cat: 'food' as const },
+  { nameAr: 'كمون بلدي مطحون نقي (موزون)', nameEn: 'Pure Ground Cumin', price: 340.0, cat: 'food' as const },
+  { nameAr: 'بهارات مشكلة كبسة سعودية (موزون)', nameEn: 'Kabsa Mixed Spices', price: 260.0, cat: 'food' as const },
+  { nameAr: 'قرفة سيلاني أعواد فاخرة (موزون)', nameEn: 'Ceylon Cinnamon Sticks', price: 420.0, cat: 'food' as const },
   { nameAr: 'كنافة نابلسية بالجبن الساخن (موزون)', nameEn: 'Nabulsi Cheese Kunafa (Weighed)', price: 56.0, cat: 'sweets' as const },
   { nameAr: 'بقلاوة مشكلة بالفستق الحلبي (موزون)', nameEn: 'Mixed Pistachio Baklava (Weighed)', price: 82.0, cat: 'sweets' as const },
 ];
@@ -605,6 +605,7 @@ export interface ExtendedPosProduct {
   categoryNameAr: string;
   price: number;
   wacCost: number;
+  stockQty: number;
   unitAr: string;
   unitCode: ScaleUnit | 'PCS' | 'BOX' | 'CTN';
   isSoldByWeight: boolean;
@@ -617,12 +618,12 @@ export interface ExtendedPosProduct {
 export function generateDemoProducts160(): ExtendedPosProduct[] {
   const list: ExtendedPosProduct[] = [];
 
-  // First 32: Weighed products (sold by KG on Electronic Scale)
+  // First 32: Weighed & Coffee Roastery products (sold by Grams / KG with 30 initial stock each)
   for (let i = 0; i < 32; i++) {
     const spec = WEIGHED_PRODUCT_NAMES_32[i];
     const idx = i + 1;
     const plu = String(100 + idx).padStart(5, '0');
-    const prefix12 = `21${plu}02450`;
+    const prefix12 = `21${plu}00250`;
     const check = computeEan13CheckDigit(prefix12);
     const catMeta = DEMO_CATEGORIES_16[i % 8];
     list.push({
@@ -635,17 +636,18 @@ export function generateDemoProducts160(): ExtendedPosProduct[] {
       categoryNameAr: catMeta.nameAr,
       price: spec.price,
       wacCost: Number((spec.price * 0.68).toFixed(2)),
-      unitAr: 'كجم (kg)',
+      stockQty: 30,
+      unitAr: 'كجم / جرام',
       unitCode: 'KG',
       isSoldByWeight: true,
-      conversionText: '1 كجم = 1000 جرام (ميزان إلكتروني مباشر)',
-      variantAr: 'صنف موزون بالكيلو / الجرام',
+      conversionText: '1 كجم = 1000 جرام (بيع بالجرام أو الكيلو)',
+      variantAr: 'صنف موزون بالجرام / الكيلو (رصيد 30)',
       iconBg: 'from-cyan-600/20 to-emerald-500/20',
       isDemoData: true,
     });
   }
 
-  // Remaining 128: Standard Barcode & Multi-Unit Products (Total = 160 products)
+  // Remaining 128: Standard Barcode & Multi-Unit Products (Total = 160 products, 30 stock each)
   const cats: ('drinks' | 'food' | 'sweets' | 'meals')[] = ['drinks', 'food', 'sweets', 'meals'];
   const baseUnitTitles = [
     'زيت دوار الشمس نقي 1.5 لتر',
@@ -681,11 +683,12 @@ export function generateDemoProducts160(): ExtendedPosProduct[] {
       categoryNameAr: catMeta.nameAr,
       price,
       wacCost: Number((price * 0.65).toFixed(2)),
+      stockQty: 30,
       unitAr: i % 3 === 0 ? 'علبة' : 'قطعة',
       unitCode: i % 3 === 0 ? 'BOX' : 'PCS',
       isSoldByWeight: false,
       conversionText: '1 كرتون جملة = 12 وحدة أساسية',
-      variantAr: i % 2 === 0 ? 'حجم عائلي' : 'حجم قياسي',
+      variantAr: i % 2 === 0 ? 'حجم عائلي (رصيد 30)' : 'حجم قياسي (رصيد 30)',
       iconBg: 'from-sky-600/20 to-indigo-500/20',
       isDemoData: true,
     });

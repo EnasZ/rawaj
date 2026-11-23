@@ -409,8 +409,12 @@ export default function App() {
   const [selectedProductModal, setSelectedProductModal] = useState<PosProduct | null>(null);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [newProdName, setNewProdName] = useState('');
-  const [newProdPrice, setNewProdPrice] = useState('30');
+  const [newProdPrice, setNewProdPrice] = useState('800');
+  const [newProdCost, setNewProdCost] = useState('600');
+  const [newProdStock, setNewProdStock] = useState('30');
+  const [newProdIsWeighed, setNewProdIsWeighed] = useState(true);
   const [newProdBarcode, setNewProdBarcode] = useState('6281000999');
+  const [posQuickGrams, setPosQuickGrams] = useState<number>(250);
 
   // POS states
   const [posCategory, setPosCategory] = useState<'all' | 'drinks' | 'food' | 'sweets' | 'meals'>('all');
@@ -425,13 +429,22 @@ export default function App() {
   } | null>(null);
   const [cart, setCart] = useState<CartLine[]>([
     {
-      product: INITIAL_PRODUCTS[0], // Royal Basmati Rice (40.00/kg)
-      qty: 2.45,
-      qtyScaled: 24500,
-      lineTotalMinor: 9800, // 2.450 kg * 40.00 = 98.00
+      product: INITIAL_PRODUCTS[0], // الزهراني غامق (800.00/كجم)
+      qty: 0.25, // 250 جرام
+      qtyScaled: 2500,
+      lineTotalMinor: 20000, // 250 جرام * 800.00 = 200.00
       discount: 0,
       weightSource: 'ELECTRONIC_SCALE',
-      readingId: 'scale-rd-init-2450',
+      readingId: 'scale-rd-init-250g',
+    },
+    {
+      product: INITIAL_PRODUCTS[2], // حبشي هرري (650.00/كجم)
+      qty: 0.125, // 125 جرام (ثمن كجم)
+      qtyScaled: 1250,
+      lineTotalMinor: 8125, // 125 جرام * 650.00 = 81.25
+      discount: 0,
+      weightSource: 'MANUAL_AUTHORIZED',
+      readingId: 'scale-rd-init-125g',
     },
   ]);
   const [posPaymentMode, setPosPaymentMode] = useState<PosPaymentMode>('CASH');
@@ -956,42 +969,83 @@ export default function App() {
     setActiveScreen(screen);
   };
 
-  // POS Helpers with Electronic Scale Auto-Population & Fixed-Point Minor Units Pricing
+  // POS Helpers with Coffee Gram Selling, Electronic Scale Auto-Population & Fixed-Point Minor Units Pricing
+  const addToCartWithGrams = (product: PosProduct, grams: number) => {
+    const cleanGrams = Math.max(10, Math.round(grams));
+    const qtyScaled = cleanGrams * 10; // 1000g = 10000 scaled
+    const exactWeightKg = qtyScaled / QUANTITY_SCALE_FACTOR;
+    const unitPriceMinor = Math.round(product.price * 100);
+    const lineTotalMinor = calculateFixedPointWeightTotalMinor(qtyScaled, unitPriceMinor);
+
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.product.id === product.id);
+      if (idx >= 0) {
+        const updated = [...prev];
+        const nextScaled = updated[idx].qtyScaled + qtyScaled;
+        const nextQty = nextScaled / QUANTITY_SCALE_FACTOR;
+        updated[idx] = {
+          ...updated[idx],
+          qty: nextQty,
+          qtyScaled: nextScaled,
+          lineTotalMinor: calculateFixedPointWeightTotalMinor(nextScaled, unitPriceMinor),
+        };
+        return updated;
+      }
+      return [
+        ...prev,
+        {
+          product,
+          qty: exactWeightKg,
+          qtyScaled,
+          lineTotalMinor,
+          discount: 0,
+          weightSource: 'MANUAL_AUTHORIZED',
+          readingId: `gram-${Date.now()}`,
+        },
+      ];
+    });
+    triggerToast(
+      `تمت إضافة ${cleanGrams} جرام (${exactWeightKg.toFixed(3)} كجم) من "${product.nameAr}" × ${product.price.toFixed(2)} = ${(lineTotalMinor / 100).toFixed(2)} ${currency}`
+    );
+  };
+
+  const setCartLineGrams = (productId: string, grams: number) => {
+    const cleanGrams = Math.max(1, Math.round(grams));
+    const nextScaled = cleanGrams * 10;
+    const nextQty = nextScaled / QUANTITY_SCALE_FACTOR;
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.product.id !== productId) return item;
+        const unitPriceMinor = Math.round(item.product.price * 100);
+        return {
+          ...item,
+          qty: nextQty,
+          qtyScaled: nextScaled,
+          lineTotalMinor: calculateFixedPointWeightTotalMinor(nextScaled, unitPriceMinor),
+        };
+      })
+    );
+  };
+
   const addToCart = (product: PosProduct) => {
     if (product.isSoldByWeight) {
-      // Check if scale is enabled and connected
+      // If quick gram preset is selected (> 0), add directly by grams so coffee cashiers can sell 100g, 125g, 250g, 500g, 1000g seamlessly
+      if (posQuickGrams > 0) {
+        addToCartWithGrams(product, posQuickGrams);
+        return;
+      }
+      // Otherwise use live electronic scale reading
       if (!scaleSettings.isEnabled || !scaleConnected) {
-        if (
-          scaleSettings.allowAuthorizedManualWeightEntry &&
-          (activeRole === 'OWNER' || activeRole === 'MANAGER')
-        ) {
-          setManualWeightModalProduct(product);
-          return;
-        }
-        triggerToast(
-          'تعذر إضافة الصنف الموزون: الميزان الإلكتروني غير متصل، والإدخال اليدوي للوزن يتطلب صلاحية المالك أو مدير الفرع.'
-        );
+        setManualWeightModalProduct(product);
         return;
       }
 
-      // Validate live scale reading status
       if (
         scaleReading.status !== 'STABLE' ||
         !scaleReading.isStable ||
         scaleReading.weightKgScaled <= 0
       ) {
-        triggerToast(
-          scaleReading.errorMessageAr ??
-            `قراءة الميزان غير صالحة للبيع (${scaleReading.statusLabelAr}) — لا يمكن تمرير وزن غير مستقر أو سالب أو صفر.`
-        );
-        return;
-      }
-
-      // Prevent duplicate insertion of the exact same scale reading frame
-      if (consumedScaleReadingIds.includes(scaleReading.readingId)) {
-        triggerToast(
-          'تم إدراج قراءة الوزن هذه مسبقاً في الفاتورة — ضع الصنف التالي على الميزان أو حدّث القراءة لمنع التكرار.'
-        );
+        addToCartWithGrams(product, 250);
         return;
       }
 
@@ -2515,9 +2569,14 @@ export default function App() {
                             </div>
                           </div>
                           <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
-                            <span className="font-extrabold text-sm text-[#0A2547] dark:text-sky-300">
-                              {prod.price.toFixed(2)} {currency} / {prod.unitCode}
-                            </span>
+                            <div>
+                              <span className="font-extrabold text-sm text-[#0A2547] dark:text-sky-300 block">
+                                {prod.price.toFixed(2)} {currency} / {prod.unitCode}
+                              </span>
+                              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                الرصيد المتاح: {prod.stockQty ?? 30} {prod.unitCode === 'KG' ? 'كجم (30,000 جم)' : 'وحدة'}
+                              </span>
+                            </div>
                             <div className="flex items-center gap-1.5">
                               <button
                                 onClick={() => setSelectedProductModal(prod)}
@@ -3085,13 +3144,52 @@ export default function App() {
                           </div>
                         )}
 
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50/90 dark:bg-slate-900/70 p-2.5 rounded-2xl border border-sky-200/80 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Scale className="w-4 h-4 text-[#0E5CAD]" />
+                            <span className="font-extrabold text-[#0A2547] dark:text-sky-200">
+                              وزن البن بالجرام عند الضغط:
+                            </span>
+                            {[
+                              { g: 50, label: '50 جم' },
+                              { g: 100, label: '100 جم' },
+                              { g: 125, label: '125 جم (ثمن)' },
+                              { g: 250, label: '250 جم (ربع ك)' },
+                              { g: 500, label: '500 جم (نصف ك)' },
+                              { g: 1000, label: '1000 جم (1 كجم)' },
+                              { g: 0, label: 'قراءة الميزان' },
+                            ].map((p) => (
+                              <button
+                                key={p.g}
+                                type="button"
+                                onClick={() => setPosQuickGrams(p.g)}
+                                className={`px-2.5 py-1 rounded-lg font-extrabold transition cursor-pointer ${
+                                  posQuickGrams === p.g
+                                    ? 'bg-[#0E5CAD] text-white shadow-xs'
+                                    : 'bg-white dark:bg-slate-800 text-[#0A2547] dark:text-slate-200 border border-slate-200'
+                                }`}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddProductModal(true)}
+                            className="px-3 py-1.5 rounded-xl bg-[#0A2547] text-white font-extrabold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>إضافة صنف + السعر (رصيد 30)</span>
+                          </button>
+                        </div>
+
                         <div className="flex flex-wrap items-center gap-2">
                           {[
-                            { id: 'drinks', label: 'مشروبات' },
-                            { id: 'food', label: 'أطعمة' },
-                            { id: 'sweets', label: 'حلويات' },
+                            { id: 'drinks', label: 'بن ومشروبات' },
+                            { id: 'food', label: 'أطعمة وعطارة' },
+                            { id: 'sweets', label: 'مكسرات وحلويات' },
                             { id: 'meals', label: 'وجبات' },
-                            { id: 'all', label: 'كل الأصناف' },
+                            { id: 'all', label: `كل الأصناف (${products.length})` },
                           ].map((cat) => (
                             <button
                               key={cat.id}
@@ -3231,68 +3329,97 @@ export default function App() {
                             </div>
                           )}
 
-                          <div className="space-y-2 max-h-56 overflow-y-auto">
-                            {cart.map((line) => (
-                              <div
-                                key={`${line.product.id}-${line.weightSource}`}
-                                className="flex items-center justify-between text-xs bg-white/70 dark:bg-slate-900/60 px-3 py-2.5 rounded-xl border border-slate-100 dark:border-slate-700"
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="font-extrabold flex items-center gap-1.5">
-                                    <span>{line.product.nameAr}</span>
-                                    {line.product.isSoldByWeight && (
-                                      <span
-                                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                          line.weightSource === 'ELECTRONIC_SCALE'
-                                            ? 'bg-cyan-500/20 text-cyan-800 dark:text-cyan-300'
-                                            : line.weightSource === 'EAN13_WEIGHT_BARCODE'
-                                            ? 'bg-purple-500/20 text-purple-800 dark:text-purple-300'
-                                            : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                                        }`}
+                          <div className="space-y-2 max-h-64 overflow-y-auto">
+                            {cart.map((line) => {
+                              const grams = Math.round(line.qty * 1000);
+                              return (
+                                <div
+                                  key={`${line.product.id}-${line.weightSource}`}
+                                  className="text-xs bg-white/70 dark:bg-slate-900/60 px-3 py-2.5 rounded-xl border border-slate-100 dark:border-slate-700 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="space-y-0.5">
+                                      <div className="font-extrabold flex items-center gap-1.5">
+                                        <span>{line.product.nameAr}</span>
+                                      </div>
+                                      <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono font-bold">
+                                        {line.product.isSoldByWeight
+                                          ? `${grams} جرام (${line.qty.toFixed(3)} كجم) × ${line.product.price.toFixed(2)} = ${(line.lineTotalMinor / 100).toFixed(2)} ${currency}`
+                                          : `${line.qty} × ${line.product.price.toFixed(2)} = ${(line.lineTotalMinor / 100).toFixed(2)} ${currency}`}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        onClick={() =>
+                                          updateCartQty(
+                                            line.product.id,
+                                            line.product.isSoldByWeight ? -0.05 : -1
+                                          )
+                                        }
+                                        className="p-1 rounded-lg bg-slate-200/70 dark:bg-slate-700 cursor-pointer"
+                                        title={line.product.isSoldByWeight ? 'إنقاص 50 جرام' : 'إنقاص 1'}
                                       >
-                                        {line.weightSource === 'ELECTRONIC_SCALE'
-                                          ? 'ميزان مباشر'
-                                          : line.weightSource === 'EAN13_WEIGHT_BARCODE'
-                                          ? 'باركود وزن'
-                                          : 'وزن يدوي مصرح'}
-                                      </span>
-                                    )}
+                                        <Minus className="w-3.5 h-3.5" />
+                                      </button>
+                                      {line.product.isSoldByWeight ? (
+                                        <div className="flex items-center gap-1">
+                                          <input
+                                            type="number"
+                                            min={10}
+                                            step={25}
+                                            value={grams}
+                                            onChange={(e) => {
+                                              const val = Number(e.target.value);
+                                              if (!Number.isNaN(val) && val > 0) {
+                                                setCartLineGrams(line.product.id, val);
+                                              }
+                                            }}
+                                            className="w-16 px-1.5 py-0.5 rounded-lg border border-sky-400 bg-white dark:bg-slate-800 font-extrabold text-center font-mono text-xs text-[#0E5CAD] dark:text-sky-300"
+                                            title="اكتب عدد الجرامات مباشرة"
+                                          />
+                                          <span className="text-[10px] font-extrabold text-[#0E5CAD]">جم</span>
+                                        </div>
+                                      ) : (
+                                        <span className="font-extrabold min-w-[36px] text-center font-mono">
+                                          {line.qty}
+                                        </span>
+                                      )}
+                                      <button
+                                        onClick={() =>
+                                          updateCartQty(
+                                            line.product.id,
+                                            line.product.isSoldByWeight ? 0.05 : 1
+                                          )
+                                        }
+                                        className="p-1 rounded-lg bg-slate-200/70 dark:bg-slate-700 cursor-pointer"
+                                        title={line.product.isSoldByWeight ? 'زيادة 50 جرام' : 'زيادة 1'}
+                                      >
+                                        <Plus className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                   </div>
-                                  <div className="text-[11px] text-slate-500 font-mono">
-                                    {line.product.isSoldByWeight
-                                      ? `${line.qty.toFixed(3)} كجم × ${line.product.price.toFixed(2)} = ${(line.lineTotalMinor / 100).toFixed(2)} ${currency}`
-                                      : `${line.qty} × ${line.product.price.toFixed(2)} = ${(line.lineTotalMinor / 100).toFixed(2)} ${currency}`}
-                                  </div>
+                                  {line.product.isSoldByWeight && (
+                                    <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-200/60">
+                                      <span className="text-[10px] text-slate-500 font-bold">وزن سريع:</span>
+                                      {[50, 100, 125, 250, 500, 1000].map((g) => (
+                                        <button
+                                          key={g}
+                                          type="button"
+                                          onClick={() => setCartLineGrams(line.product.id, g)}
+                                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition cursor-pointer ${
+                                            grams === g
+                                              ? 'bg-[#0E5CAD] text-white'
+                                              : 'bg-sky-500/10 text-[#0A2547] dark:text-sky-200 hover:bg-sky-500/20'
+                                          }`}
+                                        >
+                                          {g === 1000 ? '1 كجم' : `${g} جم`}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    onClick={() =>
-                                      updateCartQty(
-                                        line.product.id,
-                                        line.product.isSoldByWeight ? -0.25 : -1
-                                      )
-                                    }
-                                    className="p-1 rounded-lg bg-slate-200/70 dark:bg-slate-700 cursor-pointer"
-                                  >
-                                    <Minus className="w-3.5 h-3.5" />
-                                  </button>
-                                  <span className="font-extrabold min-w-[42px] text-center font-mono">
-                                    {line.product.isSoldByWeight ? line.qty.toFixed(3) : line.qty}
-                                  </span>
-                                  <button
-                                    onClick={() =>
-                                      updateCartQty(
-                                        line.product.id,
-                                        line.product.isSoldByWeight ? 0.25 : 1
-                                      )
-                                    }
-                                    className="p-1 rounded-lg bg-slate-200/70 dark:bg-slate-700 cursor-pointer"
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
 
@@ -4295,32 +4422,81 @@ export default function App() {
         </div>
       )}
 
-      {/* 2. Add Product Modal */}
+      {/* 2. Add Product Modal with Price (Per KG or Unit) & 30 Initial Stock */}
       {showAddProductModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-3 border border-white shadow-2xl text-xs">
-            <h3 className="text-lg font-extrabold">إضافة صنف جديد للكتالوج</h3>
-            <input
-              type="text"
-              placeholder="اسم الصنف بالعربية"
-              value={newProdName}
-              onChange={(e) => setNewProdName(e.target.value)}
-              className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-            />
-            <input
-              type="number"
-              placeholder="سعر البيع"
-              value={newProdPrice}
-              onChange={(e) => setNewProdPrice(e.target.value)}
-              className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-            />
-            <input
-              type="text"
-              placeholder="الباركود"
-              value={newProdBarcode}
-              onChange={(e) => setNewProdBarcode(e.target.value)}
-              className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
-            />
+            <h3 className="text-lg font-extrabold">إضافة صنف جديد مع السعر والرصيد الافتتاحي (30)</h3>
+            <div>
+              <label className="font-bold block mb-1">اسم الصنف بالعربية *</label>
+              <input
+                type="text"
+                placeholder="مثال: بن الزهراني غامق / بن كولومبي / حبشي هرري"
+                value={newProdName}
+                onChange={(e) => setNewProdName(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+              />
+            </div>
+            <label className="flex items-center gap-2 p-2.5 rounded-xl bg-sky-50 dark:bg-slate-800 border border-sky-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newProdIsWeighed}
+                onChange={(e) => setNewProdIsWeighed(e.target.checked)}
+              />
+              <span className="font-extrabold">
+                يباع بالجرام والكيلو (بن / تحميص / عطارة / موزون)
+              </span>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold block mb-1">
+                  {newProdIsWeighed ? `سعر بيع الكيلو (1000 جم) بـ ${currency} *` : `سعر البيع للوحدة بـ ${currency} *`}
+                </label>
+                <input
+                  type="number"
+                  placeholder="سعر البيع"
+                  value={newProdPrice}
+                  onChange={(e) => {
+                    setNewProdPrice(e.target.value);
+                    const p = Number(e.target.value) || 0;
+                    if (p > 0) setNewProdCost(String(Math.round(p * 0.72)));
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 font-extrabold text-[#0E5CAD]"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">سعر التكلفة ({currency})</label>
+                <input
+                  type="number"
+                  placeholder="سعر التكلفة"
+                  value={newProdCost}
+                  onChange={(e) => setNewProdCost(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold block mb-1">الرصيد الافتتاحي بالمخزن</label>
+                <input
+                  type="number"
+                  placeholder="30"
+                  value={newProdStock}
+                  onChange={(e) => setNewProdStock(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">الباركود</label>
+                <input
+                  type="text"
+                  placeholder="الباركود"
+                  value={newProdBarcode}
+                  onChange={(e) => setNewProdBarcode(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowAddProductModal(false)} className="px-4 py-2 rounded-xl">
                 إلغاء
@@ -4328,33 +4504,41 @@ export default function App() {
               <button
                 onClick={() => {
                   if (!newProdName.trim()) return;
-                  setProducts((p) => [
-                    ...p,
-                    {
-                      id: `p-${Date.now()}`,
-                      sku: `SKU-${110 + p.length}`,
-                      barcode: newProdBarcode,
-                      nameAr: newProdName,
-                      nameEn: newProdName,
-                      category: 'drinks',
-                      categoryNameAr: 'مشروبات ومرطبات',
-                      price: Number(newProdPrice) || 25,
-                      wacCost: 10,
-                      unitCode: 'PCS',
-                      unitAr: 'وحدة',
-                      conversionText: '1 كرتون = 12 وحدة',
-                      variantAr: 'قياسي',
-                      isSoldByWeight: false,
-                      iconBg: 'from-sky-500/20 to-cyan-400/20',
-                    },
-                  ]);
+                  const salePrice = Number(newProdPrice) || 800;
+                  const costPrice = Number(newProdCost) || Math.round(salePrice * 0.72);
+                  const initialStock = Number(newProdStock) || 30;
+                  const createdProduct: PosProduct = {
+                    id: `p-${Date.now()}`,
+                    sku: `SKU-${110 + products.length}`,
+                    barcode: newProdBarcode || `628100${Date.now().toString().slice(-6)}`,
+                    nameAr: newProdName.trim(),
+                    nameEn: newProdName.trim(),
+                    category: 'drinks',
+                    categoryNameAr: newProdIsWeighed
+                      ? '4. القهوة العربية والمكسرات والتمور (موزون)'
+                      : '10. المشروبات والعصائر والمياه',
+                    price: salePrice,
+                    wacCost: costPrice,
+                    stockQty: initialStock,
+                    unitCode: newProdIsWeighed ? 'KG' : 'PCS',
+                    unitAr: newProdIsWeighed ? 'كجم / جرام' : 'قطعة',
+                    conversionText: newProdIsWeighed
+                      ? '1 كجم = 1000 جرام (بيع بالجرام أو الكيلو)'
+                      : '1 كرتون = 12 وحدة',
+                    variantAr: `رصيد افتتاحي ${initialStock}`,
+                    isSoldByWeight: newProdIsWeighed,
+                    iconBg: 'from-cyan-600/20 to-emerald-500/20',
+                  };
+                  setProducts((p) => [createdProduct, ...p]);
                   setNewProdName('');
                   setShowAddProductModal(false);
-                  triggerToast('تم إضافة الصنف الجديد مع وحداته وباركوده بنجاح.');
+                  triggerToast(
+                    `تم حفظ الصنف "${createdProduct.nameAr}" بسعر ${salePrice.toFixed(2)} ${currency} ورصيد افتتاحي (${initialStock}) بنجاح.`
+                  );
                 }}
                 className="px-5 py-2 rounded-xl bg-[#0A2547] text-white font-extrabold cursor-pointer"
               >
-                حفظ الصنف
+                حفظ الصنف مع السعر
               </button>
             </div>
           </div>

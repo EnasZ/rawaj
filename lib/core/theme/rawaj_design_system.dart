@@ -692,104 +692,130 @@ class RawajGlassHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return RawajGlassCard(
-      useBlur: true,
-      borderRadius: RawajRadius.lg,
-      padding: const EdgeInsets.symmetric(
-        horizontal: RawajSpacing.md,
-        vertical: RawajSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          // Zone 1: User Profile & Active Role
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: RawajColors.blue.withValues(alpha: 0.15),
-            child: Icon(
-              Icons.person_rounded,
-              color: isDark ? RawajColors.cyan : RawajColors.navy,
-              size: 22,
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        final isCompact = maxW < 520;
+        final isVeryCompact = maxW < 360;
+
+        return RawajGlassCard(
+          useBlur: true,
+          borderRadius: RawajRadius.lg,
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompact ? RawajSpacing.sm : RawajSpacing.md,
+            vertical: RawajSpacing.xs,
           ),
-          const SizedBox(width: RawajSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  userFullName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+          child: Row(
+            children: [
+              // Zone 1: User Profile & Active Role
+              if (!isVeryCompact) ...[
+                CircleAvatar(
+                  radius: isCompact ? 16 : 20,
+                  backgroundColor: RawajColors.blue.withValues(alpha: 0.15),
+                  child: Icon(
+                    Icons.person_rounded,
+                    color: isDark ? RawajColors.cyan : RawajColors.navy,
+                    size: isCompact ? 18 : 22,
+                  ),
                 ),
-                Text(
-                  [
-                    if (roleLabel.isNotEmpty) roleLabel,
-                    if (companyName.isNotEmpty) companyName,
-                    if (branchName.isNotEmpty) branchName,
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
+                const SizedBox(width: RawajSpacing.xs),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      userFullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: isCompact ? 13.5 : null,
+                          ),
+                    ),
+                    Text(
+                      [
+                        if (roleLabel.isNotEmpty) roleLabel,
+                        if (companyName.isNotEmpty) companyName,
+                        if (branchName.isNotEmpty) branchName,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: isCompact ? 11 : null,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Zone 2: Live Date & Time (Desktop / Tablet)
+              if (maxW >= 720) ...[
+                const SizedBox(width: RawajSpacing.md),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 15,
+                      color: isDark
+                          ? RawajColors.silverBlue
+                          : RawajColors.lightSecondaryText,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      formattedDateTime,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: RawajSpacing.md),
+                Container(
+                  width: 1,
+                  height: 28,
+                  color: Theme.of(context).dividerColor,
+                ),
+                const SizedBox(width: RawajSpacing.md),
+              ],
+
+              // Zone 3: Optional Actions & Brand Logo
+              if (trailingAction != null && !isVeryCompact) ...[
+                Flexible(
+                  flex: 0,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxW * 0.42),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: trailingAction!,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: RawajSpacing.xs),
+              ],
+              if (onLogoutTap != null) ...[
+                IconButton(
+                  tooltip: 'تسجيل الخروج',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onLogoutTap,
+                  icon: const Icon(Icons.logout_rounded, size: 20),
                 ),
               ],
-            ),
-          ),
-
-          // Zone 2: Live Date & Time (Desktop / Tablet)
-          if (MediaQuery.sizeOf(context).width >= 680) ...[
-            const SizedBox(width: RawajSpacing.md),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.calendar_today_outlined,
-                  size: 15,
-                  color: isDark
-                      ? RawajColors.silverBlue
-                      : RawajColors.lightSecondaryText,
+              if (!isVeryCompact)
+                InkWell(
+                  onTap: onHomeTap,
+                  borderRadius: RawajRadius.circularSm,
+                  child: RawajLogo(
+                    size: isCompact ? 30 : 38,
+                    showWordmark: !isCompact,
+                  ),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  formattedDateTime,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ],
-            ),
-            const SizedBox(width: RawajSpacing.md),
-            Container(
-              width: 1,
-              height: 28,
-              color: Theme.of(context).dividerColor,
-            ),
-            const SizedBox(width: RawajSpacing.md),
-          ],
-
-          // Zone 3: Optional Actions & Brand Logo
-          if (trailingAction != null) ...[
-            trailingAction!,
-            const SizedBox(width: RawajSpacing.sm),
-          ],
-          if (onLogoutTap != null) ...[
-            IconButton(
-              tooltip: 'تسجيل الخروج',
-              onPressed: onLogoutTap,
-              icon: const Icon(Icons.logout_rounded, size: 20),
-            ),
-            const SizedBox(width: RawajSpacing.xs),
-          ],
-          InkWell(
-            onTap: onHomeTap,
-            borderRadius: RawajRadius.circularSm,
-            child: const RawajLogo(size: 38, showWordmark: true),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -821,7 +847,7 @@ class RawajPrimaryButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: bg,
         foregroundColor: Colors.white,
-        minimumSize: const Size(96, RawajSpacing.minTouchTarget),
+        minimumSize: const Size(72, RawajSpacing.minTouchTarget),
         padding: const EdgeInsets.symmetric(
           horizontal: RawajSpacing.md,
           vertical: 11,
@@ -894,7 +920,7 @@ class RawajSecondaryButton extends StatelessWidget {
         side: BorderSide(
           color: isDark ? RawajColors.darkBorder : RawajColors.silverBlue,
         ),
-        minimumSize: const Size(88, RawajSpacing.minTouchTarget),
+        minimumSize: const Size(72, RawajSpacing.minTouchTarget),
         padding: const EdgeInsets.symmetric(
           horizontal: RawajSpacing.md,
           vertical: 11,
@@ -1071,6 +1097,7 @@ class RawajCategoryPill extends StatelessWidget {
 }
 
 /// Home Dashboard Module Launcher Card matching the 8-card grid in the RAWAJ reference image.
+/// Uses FittedBox + LayoutBuilder so it adapts to ANY cell height/width with zero overflow.
 class RawajDashboardCard extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -1096,70 +1123,89 @@ class RawajDashboardCard extends StatelessWidget {
     return RawajGlassCard(
       onTap: onTap,
       borderRadius: RawajRadius.lg,
-      padding: const EdgeInsets.all(RawajSpacing.md),
-      child: Stack(
-        children: [
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 54,
-                  height: 54,
+      padding: const EdgeInsets.symmetric(
+        horizontal: RawajSpacing.sm,
+        vertical: RawajSpacing.xs,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cardW =
+              constraints.maxWidth.isFinite ? constraints.maxWidth : 180.0;
+          return Stack(
+            children: [
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: cardW > 24 ? cardW - 8 : 160,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: effectiveIconColor.withValues(alpha: 0.10),
+                            borderRadius: RawajRadius.circularMd,
+                          ),
+                          child: Icon(
+                            icon,
+                            size: 26,
+                            color: effectiveIconColor,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              PositionedDirectional(
+                bottom: 0,
+                end: 0,
+                child: Container(
+                  width: 22,
+                  height: 22,
                   decoration: BoxDecoration(
-                    color: effectiveIconColor.withValues(alpha: 0.10),
-                    borderRadius: RawajRadius.circularMd,
+                    color: isDark
+                        ? RawajColors.darkBorder.withValues(alpha: 0.6)
+                        : Colors.white.withValues(alpha: 0.9),
+                    shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    icon,
-                    size: 30,
-                    color: effectiveIconColor,
+                    Icons.chevron_right_rounded,
+                    size: 14,
+                    color: isDark ? RawajColors.silverBlue : RawajColors.navy,
                   ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          PositionedDirectional(
-            bottom: 0,
-            end: 0,
-            child: Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? RawajColors.darkBorder.withValues(alpha: 0.6)
-                    : Colors.white.withValues(alpha: 0.9),
-                shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: isDark ? RawajColors.silverBlue : RawajColors.navy,
-              ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -1530,63 +1576,119 @@ class RawajAppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return RawajGlassCard(
-      useBlur: true,
-      borderRadius: RawajRadius.lg,
-      padding: const EdgeInsets.symmetric(
-        horizontal: RawajSpacing.md,
-        vertical: RawajSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          if (onHomeTap != null) ...[
-            InkWell(
-              onTap: onHomeTap,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? RawajColors.darkBorder.withValues(alpha: 0.5)
-                      : Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        final isCompact = maxW < 640;
+
+        final titleRow = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onHomeTap != null) ...[
+              InkWell(
+                onTap: onHomeTap,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
                     color: isDark
-                        ? RawajColors.darkBorder
-                        : RawajColors.lightBorder,
+                        ? RawajColors.darkBorder.withValues(alpha: 0.5)
+                        : Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isDark
+                          ? RawajColors.darkBorder
+                          : RawajColors.lightBorder,
+                    ),
                   ),
-                ),
-                child: Icon(
-                  Icons.home_outlined,
-                  size: 20,
-                  color: isDark ? RawajColors.cyan : RawajColors.navy,
+                  child: Icon(
+                    Icons.home_outlined,
+                    size: 19,
+                    color: isDark ? RawajColors.cyan : RawajColors.navy,
+                  ),
                 ),
               ),
+              const SizedBox(width: RawajSpacing.sm),
+            ],
+            Icon(
+              icon,
+              size: 22,
+              color: isDark ? RawajColors.cyan : RawajColors.navy,
             ),
-            const SizedBox(width: RawajSpacing.md),
+            const SizedBox(width: RawajSpacing.xs),
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: isCompact ? 15.5 : null,
+                    ),
+              ),
+            ),
           ],
-          Icon(
-            icon,
-            size: 24,
-            color: isDark ? RawajColors.cyan : RawajColors.navy,
+        );
+
+        return RawajGlassCard(
+          useBlur: true,
+          borderRadius: RawajRadius.lg,
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompact ? RawajSpacing.sm : RawajSpacing.md,
+            vertical: RawajSpacing.xs,
           ),
-          const SizedBox(width: RawajSpacing.xs),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-          ),
-          ...actions,
-          const SizedBox(width: RawajSpacing.sm),
-          const RawajLogo(size: 34, showWordmark: true),
-        ],
-      ),
+          child: isCompact && actions.isNotEmpty
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: titleRow),
+                        const RawajLogo(size: 28, showWordmark: false),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (int i = 0; i < actions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 6),
+                            actions[i],
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: titleRow),
+                    if (actions.isNotEmpty)
+                      Flexible(
+                        flex: 0,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: actions,
+                          ),
+                        ),
+                      ),
+                    if (maxW >= 540) ...[
+                      const SizedBox(width: RawajSpacing.sm),
+                      RawajLogo(
+                        size: 32,
+                        showWordmark: maxW >= 780,
+                      ),
+                    ],
+                  ],
+                ),
+        );
+      },
     );
   }
 }

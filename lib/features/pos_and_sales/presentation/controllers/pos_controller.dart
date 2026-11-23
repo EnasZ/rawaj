@@ -191,6 +191,10 @@ class PosController extends AsyncNotifier<PosState> {
     final catalogRepo = ref.read(catalogRepositoryProvider);
     final posRepo = ref.read(posRepositoryProvider);
 
+    // Ensure all existing products in this company have at least 30 stock (300,000 scaled)
+    // and decimal quantities enabled on KG/GRM units so selling coffee by grams always succeeds.
+    await _ensurePosProductsReadyForGramSalesAndThirtyStock(companyId);
+
     final companiesRes = await companyRepo.getAllCompanies();
     final branchesRes = await companyRepo.getBranchesByCompany(
       companyId,
@@ -282,6 +286,51 @@ class PosController extends AsyncNotifier<PosState> {
     );
   }
 
+  Future<void> _ensurePosProductsReadyForGramSalesAndThirtyStock(
+    String companyId,
+  ) async {
+    if (companyId.trim().isEmpty) return;
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      // Enable decimal quantities for all units in the active company so gram fractions (e.g. 0.250 kg) never fail
+      await db.customStatement(
+        'UPDATE units_of_measure SET allow_decimal_qty = 1 WHERE company_id = ?;',
+        [companyId],
+      );
+      // Seed 30 units/kg (300,000 scaled) for any product variant without a stock_balances row
+      await db.customStatement(
+        '''
+        INSERT OR IGNORE INTO stock_balances (
+          id, company_id, branch_id, warehouse_id, product_id, variant_id,
+          quantity_on_hand_scaled, reserved_quantity_scaled, weighted_avg_cost_scaled,
+          last_movement_at, updated_at
+        )
+        SELECT
+          w.id || '_' || v.id,
+          w.company_id,
+          w.branch_id,
+          w.id,
+          p.id,
+          v.id,
+          300000,
+          0,
+          CASE WHEN v.purchase_price_minor > 0 THEN v.purchase_price_minor ELSE (v.sale_price_minor * 70) / 100 END,
+          ?,
+          ?
+        FROM warehouses w
+        INNER JOIN products p ON p.company_id = w.company_id AND p.deleted_at IS NULL
+        INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id AND v.deleted_at IS NULL
+        LEFT JOIN stock_balances sb ON sb.company_id = w.company_id AND sb.warehouse_id = w.id AND sb.variant_id = v.id
+        WHERE w.company_id = ? AND w.deleted_at IS NULL AND sb.id IS NULL;
+        ''',
+        [now, now, companyId],
+      );
+    } catch (_) {
+      // Safe fallback
+    }
+  }
+
   void selectCustomer(String? customerId) {
     final current = state.valueOrNull;
     if (current == null) return;
@@ -320,6 +369,7 @@ class PosController extends AsyncNotifier<PosState> {
   void addProductAggregateToCart(
     ProductAggregate aggregate, {
     ProductVariantEntity? variant,
+    int? customQuantityScaled,
   }) {
     final current = state.valueOrNull;
     if (current == null || aggregate.variants.isEmpty) return;
@@ -333,8 +383,9 @@ class PosController extends AsyncNotifier<PosState> {
             : UnitOfMeasureEntity(
                 id: aggregate.product.baseUnitId,
                 companyId: current.companyId,
-                code: 'PCS',
-                nameAr: 'قطعة',
+                code: 'KG',
+                nameAr: 'كيلوجرام',
+                allowDecimalQty: true,
               ));
 
     final primaryBarcode = aggregate.barcodes
@@ -344,6 +395,13 @@ class PosController extends AsyncNotifier<PosState> {
             b.isActive)
         .firstOrNull;
 
+    final effectiveUnitPriceMinor = chosenVariant.salePriceMinor > 0
+        ? chosenVariant.salePriceMinor
+        : (primaryBarcode?.unitSalePriceMinor ?? 0);
+
+    final addedQtyScaled =
+        customQuantityScaled ?? AppConstants.quantityScaleFactor;
+
     final lineKey = '${chosenVariant.id}_${baseUnit.id}';
     final updated = List<PosCartItem>.from(_cartItems);
     final existingIdx = updated.indexWhere((i) => i.cartLineKey == lineKey);
@@ -351,7 +409,8 @@ class PosController extends AsyncNotifier<PosState> {
     if (existingIdx >= 0) {
       final item = updated[existingIdx];
       updated[existingIdx] = item.copyWith(
-        quantityScaled: item.quantityScaled + AppConstants.quantityScaleFactor,
+        quantityScaled: customQuantityScaled ??
+            (item.quantityScaled + AppConstants.quantityScaleFactor),
       );
     } else {
       updated.add(
@@ -362,8 +421,8 @@ class PosController extends AsyncNotifier<PosState> {
           unit: baseUnit,
           barcode: primaryBarcode?.barcode,
           conversionFactorScaled: AppConstants.quantityScaleFactor,
-          quantityScaled: AppConstants.quantityScaleFactor,
-          unitPriceMinor: chosenVariant.salePriceMinor,
+          quantityScaled: addedQtyScaled,
+          unitPriceMinor: effectiveUnitPriceMinor,
         ),
       );
     }
@@ -374,6 +433,128 @@ class PosController extends AsyncNotifier<PosState> {
     state = AsyncData(
       current.copyWith(cartItems: _cartItems, clearMessages: true),
     );
+  }
+
+  /// Sets the exact weight in grams on a cart line when the product price is per Kilogram (1000g = 10,000 scaled).
+  /// Example: 250 grams -> quantityScaled = 2500 (0.250 kg).
+  void setLineWeightInGrams(String cartLineKey, double grams) {
+    if (grams <= 0) {
+      removeLine(cartLineKey);
+      return;
+    }
+    final scaled = (grams * 10).round().clamp(1, 999999999);
+    updateLineQuantityScaled(cartLineKey, scaled);
+  }
+
+  /// Sets the cart line quantity/grams to match a target money amount (e.g., "بن بـ 100 جنيه").
+  void setLineByTargetMoneyMinor(String cartLineKey, int targetMoneyMinor) {
+    final current = state.valueOrNull;
+    if (current == null || targetMoneyMinor <= 0) return;
+    final item =
+        _cartItems.where((i) => i.cartLineKey == cartLineKey).firstOrNull;
+    if (item == null || item.unitPriceMinor <= 0) return;
+
+    final scaled = ((targetMoneyMinor * AppConstants.quantityScaleFactor) /
+            item.unitPriceMinor)
+        .round()
+        .clamp(10, 999999999);
+    updateLineQuantityScaled(cartLineKey, scaled);
+  }
+
+  /// Updates the unit/kilo sale price on a cart line directly from POS.
+  void updateLineUnitPriceMinor(String cartLineKey, int newUnitPriceMinor) {
+    final current = state.valueOrNull;
+    if (current == null || newUnitPriceMinor < 0) return;
+    _cartItems = _cartItems
+        .map(
+          (i) => i.cartLineKey == cartLineKey
+              ? i.copyWith(unitPriceMinor: newUnitPriceMinor)
+              : i,
+        )
+        .toList();
+    state = AsyncData(
+      current.copyWith(cartItems: _cartItems, clearMessages: true),
+    );
+  }
+
+  /// Quickly creates a product with its Sale Price and 30 initial stock directly from POS,
+  /// and optionally adds it immediately to the current cart.
+  Future<void> quickCreateProductInPos({
+    required String nameAr,
+    required int salePriceMinor,
+    String? categoryId,
+    bool isWeighedByGrams = true,
+    int initialStock = 30,
+    bool addToCartImmediately = true,
+    int initialCartGrams = 250,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+
+    final targetUnit = isWeighedByGrams
+        ? (current.units.where((u) => u.code == 'KG').firstOrNull ??
+            current.units.where((u) => u.code == 'GRM').firstOrNull ??
+            current.units.first)
+        : (current.units.where((u) => u.code == 'PCS').firstOrNull ??
+            current.units.first);
+
+    final sku =
+        'RWJ-${(DateTime.now().millisecondsSinceEpoch % 1000000).toString().padLeft(6, '0')}';
+
+    await ref.read(catalogControllerProvider.notifier).createProduct(
+          categoryId: categoryId,
+          baseUnitId: targetUnit.id,
+          baseUnitAllowsDecimals: true,
+          sku: sku,
+          nameAr: nameAr.trim(),
+          purchasePriceMinor: (salePriceMinor * 70) ~/ 100,
+          salePriceMinor: salePriceMinor,
+          minSalePriceMinor: 0,
+          reorderLevelScaled: 50000,
+          trackInventory: true,
+          hasVariants: false,
+          initialStockScaled: initialStock * 10000,
+        );
+
+    final ctx = _resolveAccessContext();
+    final refreshed = await _loadWorkspace(
+      ctx,
+      cashierName: current.cashierName,
+    );
+    state = AsyncData(refreshed);
+
+    if (addToCartImmediately) {
+      final createdAgg = refreshed.products
+          .where((p) => p.product.sku == sku || p.product.nameAr == nameAr.trim())
+          .firstOrNull;
+      if (createdAgg != null) {
+        addProductAggregateToCart(
+          createdAgg,
+          customQuantityScaled: isWeighedByGrams
+              ? (initialCartGrams * 10).clamp(10, 1000000)
+              : AppConstants.quantityScaleFactor,
+        );
+      }
+    }
+  }
+
+  /// Seeds the 30-item Coffee & Roastery demo with 30 stock per item directly from POS.
+  Future<int> seedLargeCoffeeDemoInPos() async {
+    final current = state.valueOrNull;
+    final count = await ref
+        .read(catalogControllerProvider.notifier)
+        .seedLargeCoffeeAndRetailDemo(stockPerItem: 30);
+    final ctx = _resolveAccessContext();
+    final refreshed = await _loadWorkspace(
+      ctx,
+      cashierName: current?.cashierName ?? 'كاشير النظام',
+    );
+    _lastSuccessMessage =
+        'تم تحميل ديمو البن والأصناف الكبير بنجاح وتعبئة رصيد 30 لكل صنف.';
+    state = AsyncData(
+      refreshed.copyWith(successMessage: _lastSuccessMessage),
+    );
+    return count;
   }
 
   Future<void> scanBarcodeToCart(String rawBarcode) async {

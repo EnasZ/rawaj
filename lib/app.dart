@@ -39,6 +39,53 @@ class BizFlowApp extends ConsumerWidget {
       theme: BizAppTheme.lightTheme(isAr: isAr),
       darkTheme: BizAppTheme.darkTheme(isAr: isAr),
       themeMode: themeMode,
+      builder: (context, child) {
+        if (child == null) return const SizedBox.shrink();
+        final mq = MediaQuery.of(context);
+        final clampedScaler = mq.textScaler.clamp(
+          minScaleFactor: 0.85,
+          maxScaleFactor: 1.10,
+        );
+        return MediaQuery(
+          data: mq.copyWith(textScaler: clampedScaler),
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              final w = constraints.maxWidth;
+              final h = constraints.maxHeight;
+              if (!w.isFinite || !h.isFinite || w <= 0 || h <= 0) {
+                return child;
+              }
+              const minSafeWidth = 480.0;
+              const minSafeHeight = 460.0;
+              if (w >= minSafeWidth && h >= minSafeHeight) {
+                return child;
+              }
+              final scale = (w / minSafeWidth) < (h / minSafeHeight)
+                  ? (w / minSafeWidth)
+                  : (h / minSafeHeight);
+              final effectiveScale = scale.clamp(0.25, 1.0);
+              final virtualWidth = w / effectiveScale;
+              final virtualHeight = h / effectiveScale;
+
+              return FittedBox(
+                fit: BoxFit.contain,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: virtualWidth,
+                  height: virtualHeight,
+                  child: MediaQuery(
+                    data: mq.copyWith(
+                      size: Size(virtualWidth, virtualHeight),
+                      textScaler: clampedScaler,
+                    ),
+                    child: child,
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

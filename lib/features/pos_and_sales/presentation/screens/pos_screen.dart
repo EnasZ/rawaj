@@ -32,6 +32,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
   String _searchQuery = '';
   String? _selectedCategoryId;
 
+  /// Default weight in grams when tapping a coffee/weighed item (`0` = ask in dialog, or `100`, `125`, `250`, `500`, `1000`).
+  int _selectedCoffeeQuickGrams = 250;
+  bool _askGramsOnCoffeeTap = false;
+
   @override
   void initState() {
     super.initState();
@@ -60,7 +64,50 @@ class _PosScreenState extends ConsumerState<PosScreen>
     if (scaled % AppConstants.quantityScaleFactor == 0) {
       return val.toInt().toString();
     }
+    if (scaled % 10 == 0) {
+      return val.toStringAsFixed(3).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
     return val.toStringAsFixed(2);
+  }
+
+  bool _isCoffeeOrGramProduct(ProductAggregate agg, List<CategoryEntity> categories) {
+    final name = agg.product.nameAr;
+    if (name.contains('بن') ||
+        name.contains('قهوة') ||
+        name.contains('الزهراني') ||
+        name.contains('كولومبي') ||
+        name.contains('حبشي') ||
+        name.contains('هرري') ||
+        name.contains('برازيلي') ||
+        name.contains('يمني') ||
+        name.contains('خولاني') ||
+        name.contains('محوج') ||
+        name.contains('إسبريسو') ||
+        name.contains('حبهان') ||
+        name.contains('قرنفل') ||
+        name.contains('مستكة') ||
+        name.contains('جوزة الطيب') ||
+        name.contains('قرفة') ||
+        name.contains('زنجبيل') ||
+        name.contains('كاكاو') ||
+        name.contains('سحلب') ||
+        name.contains('لوز') ||
+        name.contains('فستق') ||
+        name.contains('كاجو') ||
+        name.contains('بندق') ||
+        name.contains('عين جمل')) {
+      return true;
+    }
+    final cat = categories.where((c) => c.id == agg.product.categoryId).firstOrNull;
+    if (cat != null &&
+        (cat.nameAr.contains('بن') ||
+            cat.nameAr.contains('تحميص') ||
+            cat.nameAr.contains('توابل') ||
+            cat.nameAr.contains('عطارة') ||
+            cat.nameAr.contains('مكسرات'))) {
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -192,30 +239,47 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 size: 26,
               ),
               const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'المبيعات ونقطة البيع (POS)',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  Text(
-                    'الكاشير: ${state.cashierName} | العملة: ${state.currencyCode}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'المبيعات ونقطة البيع (POS)',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    Text(
+                      'الكاشير: ${state.cashierName} | العملة: ${state.currencyCode} | بيع البن بالجرامات مفعل',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.add_box_outlined, size: 18),
+                label: const Text('إضافة صنف + السعر'),
+                onPressed: () => _showQuickAddProductInPosDialog(context, state),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.coffee_outlined, size: 18),
+                label: const Text('ديمو البن الكبير (30 لكل صنف)'),
+                onPressed: () {
+                  ref.read(posControllerProvider.notifier).seedLargeCoffeeDemoInPos();
+                },
+              ),
               SizedBox(
-                width: 260,
+                width: 230,
                 child: DropdownButtonFormField<String>(
                   initialValue: state.selectedWarehouseId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'مستودع الصرف لنقطة البيع',
                     isDense: true,
@@ -225,7 +289,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       .map(
                         (w) => DropdownMenuItem(
                           value: w.id,
-                          child: Text('${w.nameAr} (${w.code})'),
+                          child: Text(
+                            '${w.nameAr} (${w.code})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),
@@ -238,7 +305,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   },
                 ),
               ),
-              const SizedBox(width: 8),
               IconButton(
                 tooltip: 'العودة للرئيسية',
                 icon: const Icon(Icons.home_outlined),
@@ -272,18 +338,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Wrap(
+                spacing: BizDesignTokens.spaceSm,
+                runSpacing: BizDesignTokens.spaceXs,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
+                  SizedBox(
+                    width: constraints.maxWidth > 680 ? 280 : constraints.maxWidth,
                     child: RawajSearchField(
                       controller: _searchController,
                       hintText: 'البحث عن منتج بالاسم أو الكود (SKU)...',
                       onChanged: (v) => setState(() => _searchQuery = v),
                     ),
                   ),
-                  const SizedBox(width: BizDesignTokens.spaceSm),
                   SizedBox(
-                    width: 220,
+                    width: 195,
                     child: BizTextField(
                       controller: _barcodeController,
                       label: 'باركود سريع',
@@ -300,7 +369,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       },
                     ),
                   ),
-                  const SizedBox(width: BizDesignTokens.spaceXs),
                   IconButton.filledTonal(
                     tooltip: 'إضافة بالباركود',
                     icon: const Icon(Icons.add_shopping_cart),
@@ -314,7 +382,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       }
                     },
                   ),
-                  const SizedBox(width: BizDesignTokens.spaceXs),
                   PopupMenuButton<String>(
                     tooltip: 'محاكاة قارئ الباركود (Barcode Scanner Simulator)',
                     icon: const Icon(
@@ -365,7 +432,73 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: BizDesignTokens.spaceSm),
+              const SizedBox(height: 8),
+              // Quick Gram Selector Bar for Coffee Roastery & Spices
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: RawajColors.royalBlue.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: RawajColors.royalBlue.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.scale_outlined,
+                        size: 17,
+                        color: RawajColors.royalBlue,
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'وزن البن عند الضغط:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          color: RawajColors.deepNavy,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('كتابة الجرامات يدوياً', style: TextStyle(fontSize: 11.5)),
+                        selected: _askGramsOnCoffeeTap,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _askGramsOnCoffeeTap = true),
+                      ),
+                      const SizedBox(width: 6),
+                      ...[
+                        (50, '50 جم'),
+                        (100, '100 جم'),
+                        (125, '125 جم (ثمن)'),
+                        (250, '250 جم (ربع)'),
+                        (500, '500 جم (نصف)'),
+                        (1000, '1000 جم (كيلو)'),
+                      ].map(
+                        (preset) => Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: ChoiceChip(
+                            label: Text(
+                              preset.$2,
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            selected: !_askGramsOnCoffeeTap &&
+                                _selectedCoffeeQuickGrams == preset.$1,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) => setState(() {
+                              _askGramsOnCoffeeTap = false;
+                              _selectedCoffeeQuickGrams = preset.$1;
+                            }),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               // Horizontal Category Filter Pills matching RAWAJ POS design
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -374,7 +507,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
                       child: RawajCategoryPill(
-                        label: 'كل الأصناف',
+                        label: 'كل الأصناف (${state.products.length})',
                         selected: _selectedCategoryId == null,
                         onTap: () => setState(() => _selectedCategoryId = null),
                       ),
@@ -393,25 +526,45 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: BizDesignTokens.spaceMd),
+              const SizedBox(height: BizDesignTokens.spaceSm),
               Expanded(
                 child: filteredProducts.isEmpty
-                    ? const Center(
-                        child: Text('لا توجد أصناف مطابقة للتصنيف أو البحث.'),
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('لا توجد أصناف مطابقة للتصنيف أو البحث.'),
+                            const SizedBox(height: 8),
+                            FilledButton.tonalIcon(
+                              icon: const Icon(Icons.coffee_outlined),
+                              label: const Text('تحميل ديمو البن والأصناف (30 لكل صنف)'),
+                              onPressed: () {
+                                setState(() {
+                                  _selectedCategoryId = null;
+                                  _searchQuery = '';
+                                  _searchController.clear();
+                                });
+                                ref
+                                    .read(posControllerProvider.notifier)
+                                    .seedLargeCoffeeDemoInPos();
+                              },
+                            ),
+                          ],
+                        ),
                       )
                     : GridView.builder(
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 200,
+                          maxCrossAxisExtent: 205,
                           mainAxisSpacing: BizDesignTokens.spaceSm,
                           crossAxisSpacing: BizDesignTokens.spaceSm,
-                          childAspectRatio: 1.15,
+                          mainAxisExtent: 148,
                         ),
                         itemCount: filteredProducts.length,
                         itemBuilder: (context, idx) => _buildProductTile(
                           context,
                           filteredProducts[idx],
-                          state.currencyCode,
+                          state,
                         ),
                       ),
               ),
@@ -448,53 +601,115 @@ class _PosScreenState extends ConsumerState<PosScreen>
   Widget _buildProductTile(
     BuildContext context,
     ProductAggregate agg,
-    String currencyCode,
+    PosState state,
   ) {
     final variant = agg.variants.isNotEmpty ? agg.variants.first : null;
     final priceMinor = variant?.salePriceMinor ?? 0;
+    final isCoffee = _isCoffeeOrGramProduct(agg, state.categories);
 
     return RawajGlassCard(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       borderRadius: RawajRadius.radiusLg,
-      onTap: () => ref
-          .read(posControllerProvider.notifier)
-          .addProductAggregateToCart(agg, variant: variant),
+      onTap: () {
+        if (isCoffee && _askGramsOnCoffeeTap) {
+          _showAddCoffeeWithGramsDialog(context, agg, variant, state.currencyCode);
+          return;
+        }
+        final customQtyScaled = isCoffee
+            ? (_selectedCoffeeQuickGrams * 10)
+            : AppConstants.quantityScaleFactor;
+        ref.read(posControllerProvider.notifier).addProductAggregateToCart(
+              agg,
+              variant: variant,
+              customQuantityScaled: customQtyScaled,
+            );
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  RawajColors.royalBlue.withValues(alpha: 0.15),
-                  RawajColors.cyanGlow.withValues(alpha: 0.22),
-                ],
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      RawajColors.royalBlue.withValues(alpha: 0.15),
+                      RawajColors.cyanGlow.withValues(alpha: 0.22),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  isCoffee ? Icons.coffee_outlined : Icons.inventory_2_outlined,
+                  color: RawajColors.deepNavy,
+                  size: 20,
+                ),
               ),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(
-              Icons.inventory_2_outlined,
-              color: RawajColors.deepNavy,
-              size: 24,
-            ),
+              if (isCoffee)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _showAddCoffeeWithGramsDialog(
+                    context,
+                    agg,
+                    variant,
+                    state.currencyCode,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: RawajColors.royalBlue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.scale, size: 12, color: RawajColors.royalBlue),
+                        SizedBox(width: 3),
+                        Text(
+                          'بالجرام',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: RawajColors.royalBlue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ),
           Text(
             agg.product.nameAr,
             maxLines: 2,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
           ),
-          Text(
-            '${_formatMoney(priceMinor)} $currencyCode',
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              color: RawajColors.royalBlue,
-            ),
+          Column(
+            children: [
+              Text(
+                '${_formatMoney(priceMinor)} ${state.currencyCode}${isCoffee ? ' / كجم' : ''}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12.5,
+                  color: RawajColors.royalBlue,
+                ),
+              ),
+              if (isCoffee)
+                Text(
+                  'ربع ك (250 جم): ${_formatMoney((priceMinor * 250) ~/ 1000)} ${state.currencyCode}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: RawajColors.deepNavy.withValues(alpha: 0.7),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -509,11 +724,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'الطلب الحالي (${state.cartItems.length})',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+            Flexible(
+              child: Text(
+                'الطلب الحالي (${state.cartItems.length})',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             if (state.cartItems.isNotEmpty)
               IconButton(
@@ -542,56 +760,182 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   itemBuilder: (context, idx) {
                     final item = state.cartItems[idx];
                     final calc = totals.calculatedLines[idx];
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${item.product.nameAr} (${item.unit.nameAr})',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${_formatQty(item.quantityScaled)} × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)}',
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                    final isGramItem = item.isCoffeeOrWeighedItem ||
+                        (item.quantityScaled % AppConstants.quantityScaleFactor != 0);
+                    final grams = item.weightInGrams;
+                    final stepScaled = isGramItem ? 500 : AppConstants.quantityScaleFactor; // 50g step for coffee/weighed items, 1 unit for regular
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          IconButton(
-                            icon:
-                                const Icon(Icons.discount_outlined, size: 18),
-                            tooltip: 'خصم السطر',
-                            onPressed: () =>
-                                _showLineDiscountDialog(context, item),
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.remove_circle_outline,
-                              size: 20,
-                            ),
-                            onPressed: () => ref
-                                .read(posControllerProvider.notifier)
-                                .updateLineQuantityScaled(
-                                  item.cartLineKey,
-                                  item.quantityScaled -
-                                      AppConstants.quantityScaleFactor,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.product.nameAr,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      isGramItem
+                                          ? 'الوزن: $grams جرام (${_formatQty(item.quantityScaled)} كجم) × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)} ${state.currencyCode}'
+                                          : '${_formatQty(item.quantityScaled)} × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)} ${state.currencyCode}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: RawajColors.deepNavy.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.scale_outlined, size: 18, color: RawajColors.royalBlue),
+                                    tooltip: 'كتابة عدد الجرامات أو المبلغ أو تعديل السعر',
+                                    onPressed: () => _showGramAndPriceEditorDialog(
+                                      context,
+                                      item,
+                                      state.currencyCode,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.discount_outlined, size: 17),
+                                    tooltip: 'خصم السطر',
+                                    onPressed: () =>
+                                        _showLineDiscountDialog(context, item),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                      size: 20,
+                                    ),
+                                    onPressed: () => ref
+                                        .read(posControllerProvider.notifier)
+                                        .updateLineQuantityScaled(
+                                          item.cartLineKey,
+                                          item.quantityScaled - stepScaled,
+                                        ),
+                                  ),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () => _showGramAndPriceEditorDialog(
+                                      context,
+                                      item,
+                                      state.currencyCode,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: RawajColors.royalBlue.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: RawajColors.royalBlue.withValues(alpha: 0.3),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        isGramItem ? '$grams جم' : _formatQty(item.quantityScaled),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                          color: RawajColors.royalBlue,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
+                                    onPressed: () => ref
+                                        .read(posControllerProvider.notifier)
+                                        .updateLineQuantityScaled(
+                                          item.cartLineKey,
+                                          item.quantityScaled + stepScaled,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          Text(
-                            _formatQty(item.quantityScaled),
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.add_circle_outline,
-                              size: 20,
-                            ),
-                            onPressed: () => ref
-                                .read(posControllerProvider.notifier)
-                                .updateLineQuantityScaled(
-                                  item.cartLineKey,
-                                  item.quantityScaled +
-                                      AppConstants.quantityScaleFactor,
+                          const SizedBox(height: 4),
+                          // Quick Gram Action Chips right inside the cart line
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  avatar: const Icon(Icons.edit_outlined, size: 13),
+                                  label: const Text(
+                                    'اكتب الجرامات / السعر',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                  ),
+                                  onPressed: () => _showGramAndPriceEditorDialog(
+                                    context,
+                                    item,
+                                    state.currencyCode,
+                                  ),
                                 ),
+                                const SizedBox(width: 4),
+                                ...[50, 100, 125, 250, 500, 1000].map(
+                                  (g) => Padding(
+                                    padding: const EdgeInsetsDirectional.only(end: 4),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(6),
+                                      onTap: () => ref
+                                          .read(posControllerProvider.notifier)
+                                          .setLineWeightInGrams(
+                                            item.cartLineKey,
+                                            g.toDouble(),
+                                          ),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: grams == g
+                                              ? RawajColors.royalBlue
+                                              : RawajColors.royalBlue.withValues(alpha: 0.08),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          g == 1000 ? '1 كجم' : '$g جم',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: grams == g
+                                                ? Colors.white
+                                                : RawajColors.deepNavy,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -1146,6 +1490,498 @@ class _PosScreenState extends ConsumerState<PosScreen>
             child: const Text('تأكيد الإلغاء وعكس الأرصدة'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Dialog to add a coffee/weighed product by specifying the exact number of grams
+  /// or target money amount, with live proportional calculation from the per-KG price.
+  void _showAddCoffeeWithGramsDialog(
+    BuildContext context,
+    ProductAggregate agg,
+    ProductVariantEntity? variant,
+    String currencyCode,
+  ) {
+    final pricePerKgMinor = variant?.salePriceMinor ?? 0;
+    final gramsCtrl = TextEditingController(
+      text: _selectedCoffeeQuickGrams.toString(),
+    );
+    final amountCtrl = TextEditingController(
+      text: _formatMoney((pricePerKgMinor * _selectedCoffeeQuickGrams) ~/ 1000),
+    );
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final currentGrams = double.tryParse(gramsCtrl.text.trim()) ?? 0.0;
+          final computedMinor = ((currentGrams / 1000.0) * pricePerKgMinor).round();
+
+          return AlertDialog(
+            title: Text('تحديد وزن البن بالجرام: ${agg.product.nameAr}'),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: RawajColors.royalBlue.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'سعر الكيلو (1000 جرام): ${_formatMoney(pricePerKgMinor)} $currencyCode',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            'المطلوب: ${_formatMoney(computedMinor)} $currencyCode',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: RawajColors.royalBlue,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        (50, '50 جم'),
+                        (100, '100 جم'),
+                        (125, '125 جم (ثمن)'),
+                        (200, '200 جم'),
+                        (250, '250 جم (ربع ك)'),
+                        (500, '500 جم (نصف ك)'),
+                        (1000, '1000 جم (1 كجم)'),
+                      ].map((preset) {
+                        return ActionChip(
+                          label: Text(preset.$2),
+                          onPressed: () {
+                            setDialogState(() {
+                              gramsCtrl.text = preset.$1.toString();
+                              final m = ((preset.$1 / 1000.0) * pricePerKgMinor).round();
+                              amountCtrl.text = _formatMoney(m);
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: gramsCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'عدد الجرامات (اكتب أي وزن بالجرام مثل 125 أو 250 أو 350)',
+                        suffixText: 'جرام',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (val) {
+                        setDialogState(() {
+                          final g = double.tryParse(val.trim()) ?? 0.0;
+                          final m = ((g / 1000.0) * pricePerKgMinor).round();
+                          amountCtrl.text = _formatMoney(m);
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'أو اكتب المبلغ المطلوب (مثلاً: بن بـ 100 $currencyCode)',
+                        suffixText: currencyCode,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (val) {
+                        if (pricePerKgMinor <= 0) return;
+                        setDialogState(() {
+                          final targetMinor = _parseMajorToMinor(val);
+                          final g = ((targetMinor * 1000.0) / pricePerKgMinor).round();
+                          gramsCtrl.text = g.toString();
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.add_shopping_cart),
+                label: Text(
+                  'إضافة للسلة (${currentGrams.toInt()} جرام = ${_formatMoney(computedMinor)} $currencyCode)',
+                ),
+                onPressed: () {
+                  final g = double.tryParse(gramsCtrl.text.trim()) ?? 250.0;
+                  final qtyScaled = (g * 10).round().clamp(10, 100000000);
+                  ref
+                      .read(posControllerProvider.notifier)
+                      .addProductAggregateToCart(
+                        agg,
+                        variant: variant,
+                        customQuantityScaled: qtyScaled,
+                      );
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Dialog to edit a cart line's weight in Grams, target Money Amount, or Unit Price per KG/Unit.
+  void _showGramAndPriceEditorDialog(
+    BuildContext context,
+    PosCartItem item,
+    String currencyCode,
+  ) {
+    final initialGrams = item.weightInGrams;
+    final gramsCtrl = TextEditingController(text: initialGrams.toString());
+    final priceCtrl = TextEditingController(
+      text: _formatMoney(item.unitPriceMinor),
+    );
+    final initialAmountMinor =
+        ((item.quantityScaled * item.unitPriceMinor) + 5000) ~/
+            AppConstants.quantityScaleFactor;
+    final amountCtrl = TextEditingController(
+      text: _formatMoney(initialAmountMinor),
+    );
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final currentPriceMinor = _parseMajorToMinor(priceCtrl.text);
+          final currentGrams = double.tryParse(gramsCtrl.text.trim()) ?? 0.0;
+          final computedMinor =
+              ((currentGrams / 1000.0) * currentPriceMinor).round();
+
+          return AlertDialog(
+            title: Text('تعديل الجرامات والسعر: ${item.product.nameAr}'),
+            content: SizedBox(
+              width: 450,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: RawajColors.royalBlue.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'الوزن: ${currentGrams.toInt()} جرام (${(currentGrams / 1000.0).toStringAsFixed(3)} كجم) × ${_formatMoney(currentPriceMinor)} = ${_formatMoney(computedMinor)} $currencyCode',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: RawajColors.deepNavy,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        (50, '50 جم'),
+                        (100, '100 جم'),
+                        (125, '125 جم (ثمن)'),
+                        (200, '200 جم'),
+                        (250, '250 جم (ربع)'),
+                        (500, '500 جم (نصف)'),
+                        (1000, '1000 جم (كيلو)'),
+                      ].map((preset) {
+                        return ActionChip(
+                          label: Text(preset.$2),
+                          onPressed: () {
+                            setDialogState(() {
+                              gramsCtrl.text = preset.$1.toString();
+                              final m =
+                                  ((preset.$1 / 1000.0) * currentPriceMinor)
+                                      .round();
+                              amountCtrl.text = _formatMoney(m);
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: gramsCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'عدد الجرامات (مثلاً 100 أو 125 أو 250 أو 500 جرام)',
+                        suffixText: 'جرام',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (val) {
+                        setDialogState(() {
+                          final g = double.tryParse(val.trim()) ?? 0.0;
+                          final m = ((g / 1000.0) * currentPriceMinor).round();
+                          amountCtrl.text = _formatMoney(m);
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'أو اكتب المبلغ المطلوب بالعملة ($currencyCode)',
+                        suffixText: currencyCode,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (val) {
+                        if (currentPriceMinor <= 0) return;
+                        setDialogState(() {
+                          final targetMinor = _parseMajorToMinor(val);
+                          final g =
+                              ((targetMinor * 1000.0) / currentPriceMinor)
+                                  .round();
+                          gramsCtrl.text = g.toString();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: priceCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'سعر الكيلو (1000 جرام) أو سعر الوحدة ($currencyCode)',
+                        suffixText: currencyCode,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (val) {
+                        setDialogState(() {
+                          final p = _parseMajorToMinor(val);
+                          final g =
+                              double.tryParse(gramsCtrl.text.trim()) ?? 0.0;
+                          final m = ((g / 1000.0) * p).round();
+                          amountCtrl.text = _formatMoney(m);
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final newPriceMinor = _parseMajorToMinor(priceCtrl.text);
+                  if (newPriceMinor > 0 &&
+                      newPriceMinor != item.unitPriceMinor) {
+                    ref
+                        .read(posControllerProvider.notifier)
+                        .updateLineUnitPriceMinor(
+                          item.cartLineKey,
+                          newPriceMinor,
+                        );
+                  }
+                  final grams =
+                      double.tryParse(gramsCtrl.text.trim()) ?? 250.0;
+                  ref
+                      .read(posControllerProvider.notifier)
+                      .setLineWeightInGrams(item.cartLineKey, grams);
+                  Navigator.pop(ctx);
+                },
+                child: const Text('حفظ الوزن والسعر'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Quick dialog to create a new product directly from POS with its Sale Price
+  /// (per Kilogram for coffee/spices or per piece) and 30 initial stock.
+  void _showQuickAddProductInPosDialog(BuildContext context, PosState state) {
+    final nameCtrl = TextEditingController();
+    final salePriceCtrl = TextEditingController(text: '800');
+    final costPriceCtrl = TextEditingController(text: '600');
+    final stockCtrl = TextEditingController(text: '30');
+    String? selectedCatId =
+        state.categories.isNotEmpty ? state.categories.first.id : null;
+    bool isSoldByGram = true;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: const Text('إضافة صنف جديد مع السعر والرصيد (30)'),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم الصنف (مثلاً: بن الزهراني غامق / بن يمني)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'يباع بالجرام والكيلو (بن / تحميص / عطارة)',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                      ),
+                      subtitle: const Text(
+                        'اكتب سعر الكيلو (1000 جرام)، وعند البيع اكتب أي عدد جرامات (مثلاً 250 جم)',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      value: isSoldByGram,
+                      onChanged: (v) => setDialogState(() => isSoldByGram = v),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: salePriceCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: isSoldByGram
+                                  ? 'سعر بيع الكيلو (1000 جم) *'
+                                  : 'سعر البيع للوحدة *',
+                              suffixText: state.currencyCode,
+                              border: const OutlineInputBorder(),
+                            ),
+                            onChanged: (val) {
+                              final sale = double.tryParse(val.trim()) ?? 0;
+                              if (sale > 0) {
+                                costPriceCtrl.text =
+                                    (sale * 0.75).toStringAsFixed(0);
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: costPriceCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'سعر التكلفة',
+                              suffixText: state.currencyCode,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (state.categories.isNotEmpty)
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: selectedCatId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'التصنيف',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: state.categories
+                                  .map(
+                                    (c) => DropdownMenuItem(
+                                      value: c.id,
+                                      child: Text(
+                                        c.nameAr,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setDialogState(() => selectedCatId = v),
+                            ),
+                          ),
+                        if (state.categories.isNotEmpty)
+                          const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: stockCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: isSoldByGram
+                                  ? 'الرصيد الافتتاحي (كجم)'
+                                  : 'الرصيد الافتتاحي',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.check),
+                label: const Text('حفظ الصنف مع السعر'),
+                onPressed: () {
+                  final name = nameCtrl.text.trim();
+                  final saleMinor = _parseMajorToMinor(salePriceCtrl.text);
+                  final costMinor = _parseMajorToMinor(costPriceCtrl.text);
+                  final stockCount =
+                      int.tryParse(stockCtrl.text.trim()) ?? 30;
+                  if (name.isEmpty || saleMinor <= 0) return;
+
+                  ref.read(posControllerProvider.notifier).quickCreateProductInPos(
+                        nameAr: name,
+                        salePriceMinor: saleMinor,
+                        purchasePriceMinor:
+                            costMinor > 0 ? costMinor : (saleMinor * 70) ~/ 100,
+                        categoryId: selectedCatId,
+                        isSoldByWeightOrGrams: isSoldByGram,
+                        initialStockCount: stockCount > 0 ? stockCount : 30,
+                      );
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }

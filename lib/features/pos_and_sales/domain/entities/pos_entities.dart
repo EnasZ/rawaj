@@ -136,6 +136,30 @@ class PosCartItem {
     return net < 0 ? 0 : net;
   }
 
+  /// Returns true if this item is sold by weight/grams (KG, GRM, decimal unit, or coffee/roastery product).
+  bool get isCoffeeOrWeighedItem {
+    final code = unit.code.toUpperCase();
+    if (code == 'KG' || code == 'GRM' || unit.allowDecimalQty) {
+      return true;
+    }
+    final name = '${product.nameAr} ${unit.nameAr}';
+    return name.contains('بن') ||
+        name.contains('قهوة') ||
+        name.contains('كيلو') ||
+        name.contains('جرام') ||
+        name.contains('موزون') ||
+        name.contains('غامق') ||
+        name.contains('فاتح') ||
+        name.contains('محوج') ||
+        name.contains('كولومبي') ||
+        name.contains('هرري');
+  }
+
+  /// Weight in grams when [unitPriceMinor] is the price per 1 Kilogram (1000 Grams = 10,000 scaled).
+  int get weightInGrams =>
+      ((quantityScaled * 1000) + (AppConstants.quantityScaleFactor ~/ 2)) ~/
+      AppConstants.quantityScaleFactor;
+
   PosCartItem copyWith({
     int? quantityScaled,
     int? unitPriceMinor,

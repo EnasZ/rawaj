@@ -167,8 +167,13 @@ class ManageCatalogUseCases {
     final effectiveTrackExpiry = input?.trackExpiry ?? trackExpiry;
     final effectiveTaxRateBps = input?.taxRateBps ?? taxRateBps;
     final effectiveIsTaxInclusive = input?.isTaxInclusive ?? isTaxInclusive;
-    final effectivePurchasePriceMinor = input?.purchasePriceMinor ?? purchasePriceMinor ?? 0;
     final effectiveSalePriceMinor = input?.salePriceMinor ?? salePriceMinor ?? 0;
+    final rawPurchasePriceMinor =
+        input?.purchasePriceMinor ?? purchasePriceMinor ?? 0;
+    final effectivePurchasePriceMinor =
+        (rawPurchasePriceMinor <= 0 && effectiveSalePriceMinor > 0)
+            ? ((effectiveSalePriceMinor * 70) ~/ 100)
+            : rawPurchasePriceMinor;
     final effectiveMinSalePriceMinor = input?.minSalePriceMinor ?? minSalePriceMinor;
     final effectiveReorderLevelScaled = input?.reorderLevelScaled ?? reorderLevelScaled;
     final effectivePrimaryBarcode = input?.primaryBarcode ?? primaryBarcode;
@@ -230,6 +235,7 @@ class ManageCatalogUseCases {
     }
 
     final now = DateTime.now().millisecondsSinceEpoch;
+
     final productId = IdGenerator.newUuidV7();
     final defaultVariantId = IdGenerator.newUuidV7();
 
