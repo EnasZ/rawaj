@@ -287,7 +287,7 @@ class DisasterRecoveryDocumentation {
   final List<String> failedRestoreRecoveryStepsAr;
 
   const DisasterRecoveryDocumentation({
-    this.titleAr = 'دليل النسخ الاحتياطي الآمن وخطة التعافي من الكوارث (BizFlow)',
+    this.titleAr = 'دليل النسخ الاحتياطي الآمن وخطة التعافي من الكوارث (RAWAJ)',
     this.consistentSqliteBackupRuleAr =
         'يعتمد النظام على أمر SQLite المتسق (VACUUM INTO) لإنشاء لقطة قاعدة بيانات مكتملة ومتسقة مع سجل المعاملات (WAL) دون نسخ ملفات مفتوحة بطريقة غير آمنة.',
     this.encryptionAndKeySeparationRuleAr =

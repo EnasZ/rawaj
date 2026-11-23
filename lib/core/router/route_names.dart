@@ -1,4 +1,4 @@
-/// Typed route path constants for رَواج | RAWAJ GoRouter configuration.
+/// Typed route path constants for RAWAJ GoRouter configuration.
 abstract final class RouteNames {
   static const String splash = '/splash';
   static const String companySetup = '/company-setup';
@@ -17,6 +17,9 @@ abstract final class RouteNames {
   static const String reports = '/reports';
   static const String usersAndRoles = '/users-roles';
   static const String backupAndSync = '/backup-sync';
+  static const String electronicScale = '/electronic-scale';
+  static const String demoDataManager = '/demo-data-manager';
   static const String settings = '/settings';
 }
+
 

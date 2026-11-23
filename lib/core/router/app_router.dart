@@ -15,6 +15,8 @@ import 'package:bizflow/features/company_and_branches/presentation/screens/branc
 import 'package:bizflow/features/company_and_branches/presentation/screens/company_setup_screen.dart';
 import 'package:bizflow/features/customers/presentation/screens/customers_screen.dart';
 import 'package:bizflow/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:bizflow/features/demo_data/presentation/screens/demo_data_manager_screen.dart';
+import 'package:bizflow/features/electronic_scale/presentation/screens/scale_settings_screen.dart';
 import 'package:bizflow/features/employees/presentation/screens/employees_screen.dart';
 import 'package:bizflow/features/inventory/presentation/screens/inventory_screen.dart';
 import 'package:bizflow/features/pos_and_sales/presentation/screens/pos_screen.dart';
@@ -72,6 +74,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             RouteNames.reports => PermissionKeys.accountingViewReports,
             RouteNames.usersAndRoles => PermissionKeys.userManage,
             RouteNames.backupAndSync => PermissionKeys.backupManage,
+            RouteNames.electronicScale => PermissionKeys.scaleConfigure,
+            RouteNames.demoDataManager => PermissionKeys.demoDataManage,
             _ => null,
           };
           if (requiredPerm != null && !ctx.hasPermission(requiredPerm)) {
@@ -168,6 +172,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RouteNames.backupAndSync,
             builder: (context, state) => const BackupAndSyncScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.electronicScale,
+            builder: (context, state) => const ScaleSettingsScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.demoDataManager,
+            builder: (context, state) => const DemoDataManagerScreen(),
           ),
           GoRoute(
             path: RouteNames.settings,

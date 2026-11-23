@@ -277,7 +277,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   size: 16,
                                 ),
                                 label: Text(
-                                  'الشركة النشطة: ${activeCompany?.nameAr ?? 'رَواج للتجارة والأعمال'}',
+                                  'الشركة النشطة: ${activeCompany?.nameAr ?? 'RAWAJ Enterprise Group'}',
                                 ),
                               ),
                               Chip(
@@ -297,6 +297,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 label: Text(
                                   'العملة والتنسيق: ${activeCompany?.baseCurrency ?? 'SAR'} (دقة قرش/هللة Minor Units)',
                                 ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: BizDesignTokens.spaceXl),
+                          Wrap(
+                            spacing: BizDesignTokens.spaceMd,
+                            runSpacing: BizDesignTokens.spaceSm,
+                            children: [
+                              BizButton(
+                                label: 'إعدادات الميزان الإلكتروني (Electronic Scale)',
+                                icon: Icons.scale_rounded,
+                                onPressed: () =>
+                                    context.go(RouteNames.electronicScale),
+                              ),
+                              BizButton(
+                                label: 'مدير البيانات التجريبية (Demo Data Manager)',
+                                icon: Icons.dataset_rounded,
+                                onPressed: () =>
+                                    context.go(RouteNames.demoDataManager),
                               ),
                             ],
                           ),
