@@ -1,0 +1,137 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'enaszoraa@gmail.com'
+      );
+    }
+
+    // Validation Blueprint for BranchHeartbeat (matches firebase-blueprint.json verbatim)
+    function isValidBranchHeartbeat(data) {
+      return data.keys().hasAll([
+        'branchId',
+        'branchCode',
+        'branchNameAr',
+        'companyId',
+        'companyNameAr',
+        'deviceId',
+        'deviceLabelAr',
+        'isConnected',
+        'syncStatus',
+        'pendingOutboxCount',
+        'lastHeartbeatIso',
+        'ownerId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'branchId',
+        'branchCode',
+        'branchNameAr',
+        'companyId',
+        'companyNameAr',
+        'deviceId',
+        'deviceLabelAr',
+        'isConnected',
+        'syncStatus',
+        'pendingOutboxCount',
+        'lastHeartbeatIso',
+        'ownerId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 64 && data.branchId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.branchCode is string && data.branchCode.size() >= 1 && data.branchCode.size() <= 32 &&
+      data.branchNameAr is string && data.branchNameAr.size() >= 1 && data.branchNameAr.size() <= 120 &&
+      data.companyId is string && data.companyId.size() >= 1 && data.companyId.size() <= 64 && data.companyId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.companyNameAr is string && data.companyNameAr.size() >= 1 && data.companyNameAr.size() <= 120 &&
+      data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.deviceLabelAr is string && data.deviceLabelAr.size() >= 1 && data.deviceLabelAr.size() <= 120 &&
+      data.isConnected is bool &&
+      data.syncStatus is string && data.syncStatus.size() >= 1 && data.syncStatus.size() <= 16 &&
+      (data.syncStatus == 'SYNCED' || data.syncStatus == 'SYNCING' || data.syncStatus == 'OFFLINE') &&
+      data.pendingOutboxCount is int && data.pendingOutboxCount >= 0 && data.pendingOutboxCount <= 100000 &&
+      data.lastHeartbeatIso is string && data.lastHeartbeatIso.size() >= 10 && data.lastHeartbeatIso.size() <= 40 &&
+      data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.ownerId == request.auth.uid &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Real-time Multi-Company Branch Heartbeats Collection
+    match /branch_heartbeats/{branchHeartbeatId} {
+      allow get: if isVerifiedUser() && isValidId(branchHeartbeatId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(branchHeartbeatId) &&
+        isValidBranchHeartbeat(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(branchHeartbeatId) &&
+        isValidBranchHeartbeat(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().companyId == existing().companyId &&
+        incoming().branchId == existing().branchId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'isConnected',
+              'syncStatus',
+              'pendingOutboxCount',
+              'lastHeartbeatIso',
+              'deviceId',
+              'deviceLabelAr',
+              'branchNameAr',
+              'companyNameAr',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(branchHeartbeatId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+    }
+  }
+}

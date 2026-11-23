@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "BranchHeartbeat": {
+      "title": "BranchHeartbeat",
+      "description": "Real-time connection status and heartbeat telemetry for a branch device within a company in RAWAJ multi-company ERP.",
+      "type": "object",
+      "properties": {
+        "branchId": {
+          "type": "string",
+          "description": "Unique identifier of the branch.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchCode": {
+          "type": "string",
+          "description": "Short branch code (e.g., BR-MAIN, BR-02, BR-03).",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "branchNameAr": {
+          "type": "string",
+          "description": "Arabic display name of the branch.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "companyId": {
+          "type": "string",
+          "description": "Company identifier owning this branch.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyNameAr": {
+          "type": "string",
+          "description": "Arabic display name of the company.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Installed device identifier for the branch.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceLabelAr": {
+          "type": "string",
+          "description": "Arabic label for the physical terminal or device.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "isConnected": {
+          "type": "boolean",
+          "description": "Whether the branch device is currently online and connected."
+        },
+        "syncStatus": {
+          "type": "string",
+          "description": "Current synchronization status of the branch device.",
+          "enum": ["SYNCED", "SYNCING", "OFFLINE"],
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "pendingOutboxCount": {
+          "type": "integer",
+          "description": "Number of pending outbox operations waiting to sync."
+        },
+        "lastHeartbeatIso": {
+          "type": "string",
+          "description": "ISO-8601 timestamp of the most recent heartbeat pulse.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the company owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "branchId",
+        "branchCode",
+        "branchNameAr",
+        "companyId",
+        "companyNameAr",
+        "deviceId",
+        "deviceLabelAr",
+        "isConnected",
+        "syncStatus",
+        "pendingOutboxCount",
+        "lastHeartbeatIso",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/branch_heartbeats/{branchHeartbeatId}": {
+      "schema": {
+        "$ref": "#/entities/BranchHeartbeat"
+      },
+      "description": "Stores real-time connection presence and last heartbeat timestamps for branch devices across companies."
+    }
+  }
+}

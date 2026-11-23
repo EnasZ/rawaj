@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Warehouse,
   ShoppingCart,
@@ -54,6 +54,10 @@ import {
   Scale,
   Database,
   Layers,
+  Wifi,
+  WifiOff,
+  Activity,
+  Radio,
 } from 'lucide-react';
 import {
   DEMO_BRANCHES_5,
@@ -83,6 +87,20 @@ import {
   type ScaleSettings,
   type WeightSourceType,
 } from './demoAndScaleEngine';
+import {
+  auth,
+  onAuthStateChanged,
+  signInWithGoogleForCloudSync,
+  signOutFromCloudSync,
+  subscribeToFirestoreBranchHeartbeats,
+  upsertBranchHeartbeatToFirestore,
+  createRealtimeBroadcastBus,
+  FirestoreErrorBoundary,
+  PREPARED_3_DEVICE_BRANCHES,
+  type BranchHeartbeatRecord,
+  type BranchSyncStatus,
+  type User as FirebaseAuthUser,
+} from './firebaseBranchSync';
 
 export type ScreenId =
   | 'splash'
@@ -272,29 +290,55 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeRole, setActiveRole] = useState<RoleCode>('OWNER');
 
-  // Demo Company vs Real Company + Multi-Branch Scope State
+  // Demo Company vs User's 3-Device Real Company + Multi-Branch Scope State
   const [companies, setCompanies] = useState([
-    { id: DEMO_COMPANY_ID, nameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية', currency: 'ر.س', taxNo: '310998877600003', isDemo: true },
-    { id: 'comp-real-01', nameAr: 'شركة النخبة للأغذية والضيافة (شركة حقيقية محفوظة)', currency: 'ر.س', taxNo: '310445566700003', isDemo: false },
+    { id: DEMO_COMPANY_ID, nameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية (5 فروع)', currency: 'ر.س', taxNo: '310998877600003', isDemo: true },
+    { id: 'comp-real-01', nameAr: 'شركة أعمال RAWAJ الرئيسية — الفروع الثلاثة المرتبطة (الرئيسي + فرع 2 + فرع 3)', currency: 'ر.س', taxNo: '310445566700003', isDemo: false },
   ]);
-  const [selectedCompanyId, setSelectedCompanyId] = useState(DEMO_COMPANY_ID);
+  const [selectedCompanyId, setSelectedCompanyId] = useState('comp-real-01');
   const [branches, setBranches] = useState<DemoBranchRecord[]>([
-    ...DEMO_BRANCHES_5,
     {
-      id: 'real-br-01',
+      id: 'real-br-main',
       companyId: 'comp-real-01',
-      code: 'REAL-HQ',
-      nameAr: 'فرع شركة النخبة الرئيسي (بيانات حقيقية محفوظة)',
+      code: 'BR-MAIN',
+      nameAr: 'الفرع الرئيسي (Main Branch — الجهاز 1)',
       cityAr: 'الرياض',
-      warehouseId: 'real-wh-01',
-      warehouseAr: 'مستودع النخبة الرئيسي',
+      warehouseId: 'real-wh-main',
+      warehouseAr: 'المخزن المركزي للفرع الرئيسي',
       isMainBranch: true,
       syncStatus: 'SYNCED',
-      lastSyncAt: '2026-11-22 10:00:00',
+      lastSyncAt: '2026-11-23 16:00:00',
       pendingOutboxCount: 0,
     },
+    {
+      id: 'real-br-02',
+      companyId: 'comp-real-01',
+      code: 'BR-02',
+      nameAr: 'فرع 2 (Branch 2 — الجهاز 2)',
+      cityAr: 'الرياض',
+      warehouseId: 'real-wh-02',
+      warehouseAr: 'مخزن فرع 2',
+      isMainBranch: false,
+      syncStatus: 'SYNCED',
+      lastSyncAt: '2026-11-23 15:59:45',
+      pendingOutboxCount: 0,
+    },
+    {
+      id: 'real-br-03',
+      companyId: 'comp-real-01',
+      code: 'BR-03',
+      nameAr: 'فرع 3 (Branch 3 — الجهاز 3)',
+      cityAr: 'الرياض',
+      warehouseId: 'real-wh-03',
+      warehouseAr: 'مخزن فرع 3',
+      isMainBranch: false,
+      syncStatus: 'SYNCED',
+      lastSyncAt: '2026-11-23 15:59:30',
+      pendingOutboxCount: 1,
+    },
+    ...DEMO_BRANCHES_5,
   ]);
-  const [selectedBranchId, setSelectedBranchId] = useState('demo-br-hq');
+  const [selectedBranchId, setSelectedBranchId] = useState('real-br-main');
   const [branchScopeMode, setBranchScopeMode] = useState<BranchScopeMode>('ALL_BRANCHES');
 
   // Shared vs Branch-Specific Master Data Policy
@@ -473,18 +517,321 @@ export default function App() {
     setTimeout(() => setToastMsg(null), 3800);
   };
 
+  // ============================================================================
+  // REAL-TIME MULTI-COMPANY BRANCH SYNC & HEARTBEAT LISTENER (Firestore + BroadcastBus)
+  // ============================================================================
+  const [cloudUser, setCloudUser] = useState<FirebaseAuthUser | null>(null);
+  const [firestoreAsyncError, setFirestoreAsyncError] = useState<Error | null>(null);
+  if (firestoreAsyncError) {
+    throw firestoreAsyncError;
+  }
+
+  const [branchHeartbeats, setBranchHeartbeats] = useState<Record<string, BranchHeartbeatRecord>>(() => {
+    const nowIso = new Date().toISOString();
+    const map: Record<string, BranchHeartbeatRecord> = {};
+    // 1. User's 3 prepared device branches (comp-real-01: الفرع الرئيسي + فرع 2 + فرع 3)
+    for (const pb of PREPARED_3_DEVICE_BRANCHES) {
+      map[pb.id] = {
+        id: `${pb.companyId}_${pb.id}`,
+        branchId: pb.id,
+        branchCode: pb.code,
+        branchNameAr: pb.nameAr,
+        companyId: pb.companyId,
+        companyNameAr: pb.companyNameAr,
+        deviceId: pb.deviceId,
+        deviceLabelAr: pb.deviceLabelAr,
+        isConnected: pb.isConnected,
+        syncStatus: pb.syncStatus,
+        pendingOutboxCount: pb.pendingOutboxCount,
+        lastHeartbeatIso: nowIso,
+        ownerId: 'local-multi-device-session',
+        sourceTransport: 'LOCAL_REALTIME_BUS',
+      };
+    }
+    // 2. Demo company 5 branches (demo-comp-rawaj-01)
+    DEMO_BRANCHES_5.forEach((dbBranch, index) => {
+      const mappedSyncStatus: BranchSyncStatus =
+        dbBranch.syncStatus === 'OFFLINE_QUEUED'
+          ? 'OFFLINE'
+          : dbBranch.syncStatus === 'PENDING'
+          ? 'SYNCING'
+          : 'SYNCED';
+      map[dbBranch.id] = {
+        id: `${DEMO_COMPANY_ID}_${dbBranch.id}`,
+        companyId: DEMO_COMPANY_ID,
+        companyNameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية (5 فروع)',
+        branchId: dbBranch.id,
+        branchCode: dbBranch.code,
+        branchNameAr: dbBranch.nameAr,
+        deviceId: `DEV-DEMO-0${index + 1}`,
+        deviceLabelAr: `DEV-DEMO-0${index + 1} (${dbBranch.cityAr})`,
+        isConnected: dbBranch.syncStatus !== 'OFFLINE_QUEUED',
+        syncStatus: mappedSyncStatus,
+        pendingOutboxCount: dbBranch.pendingOutboxCount,
+        lastHeartbeatIso: nowIso,
+        ownerId: 'local-multi-device-session',
+        sourceTransport: 'LOCAL_REALTIME_BUS',
+      };
+    });
+    return map;
+  });
+
+  const broadcastBusRef = useRef<ReturnType<typeof createRealtimeBroadcastBus> | null>(null);
+
+  // Listen to Firebase Auth state & sync branch heartbeats to Cloud Firestore
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      setCloudUser(user);
+      if (user) {
+        try {
+          for (const hb of Object.values(branchHeartbeats)) {
+            await upsertBranchHeartbeatToFirestore({
+              branchId: hb.branchId,
+              branchCode: hb.branchCode,
+              branchNameAr: hb.branchNameAr,
+              companyId: hb.companyId,
+              companyNameAr: hb.companyNameAr,
+              deviceId: hb.deviceId,
+              deviceLabelAr: hb.deviceLabelAr,
+              isConnected: hb.isConnected,
+              syncStatus: hb.syncStatus,
+              pendingOutboxCount: hb.pendingOutboxCount,
+              lastHeartbeatIso: new Date().toISOString(),
+            });
+          }
+        } catch (err) {
+          setFirestoreAsyncError(err instanceof Error ? err : new Error(String(err)));
+        }
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  // Subscribe to Firestore onSnapshot when authenticated
+  useEffect(() => {
+    if (!cloudUser) return;
+    const unsubSnapshot = subscribeToFirestoreBranchHeartbeats(
+      cloudUser,
+      (records) => {
+        if (records.length === 0) return;
+        setBranchHeartbeats((prev) => {
+          const next = { ...prev };
+          for (const rec of records) {
+            next[rec.branchId] = rec;
+          }
+          return next;
+        });
+      }
+    );
+    return () => unsubSnapshot();
+  }, [cloudUser]);
+
+  // Subscribe to Real-Time Cross-Tab / Local WebSocket BroadcastChannel Bus
+  useEffect(() => {
+    const bus = createRealtimeBroadcastBus((incoming) => {
+      setBranchHeartbeats((prev) => ({
+        ...prev,
+        [incoming.branchId]: incoming,
+      }));
+    });
+    broadcastBusRef.current = bus;
+    return () => bus.close();
+  }, []);
+
+  const handleSendBranchHeartbeat = async (branch: DemoBranchRecord) => {
+    const nowIso = new Date().toISOString();
+    const existing = branchHeartbeats[branch.id];
+    const updatedRecord: BranchHeartbeatRecord = {
+      id: `${branch.companyId}_${branch.id}`,
+      companyId: branch.companyId,
+      companyNameAr:
+        companies.find((c) => c.id === branch.companyId)?.nameAr ?? activeCompany.nameAr,
+      branchId: branch.id,
+      branchCode: branch.code,
+      branchNameAr: branch.nameAr,
+      deviceId: existing?.deviceId ?? (branch.isMainBranch ? 'DEV-MAIN-01' : `DEV-${branch.code}`),
+      deviceLabelAr:
+        existing?.deviceLabelAr ??
+        (branch.isMainBranch ? 'DEV-MAIN-01 (Main Server & POS)' : `DEV-${branch.code}`),
+      isConnected: true,
+      syncStatus: 'SYNCED',
+      pendingOutboxCount: 0,
+      lastHeartbeatIso: nowIso,
+      ownerId: cloudUser?.uid ?? 'local-multi-device-session',
+      sourceTransport: cloudUser ? 'FIRESTORE_REALTIME' : 'LOCAL_REALTIME_BUS',
+    };
+
+    setBranchHeartbeats((prev) => ({
+      ...prev,
+      [branch.id]: updatedRecord,
+    }));
+    setBranches((prev) =>
+      prev.map((b) =>
+        b.id === branch.id
+          ? {
+              ...b,
+              syncStatus: 'SYNCED',
+              pendingOutboxCount: 0,
+              lastSyncAt: nowIso.replace('T', ' ').slice(0, 19),
+            }
+          : b
+      )
+    );
+    broadcastBusRef.current?.publishLocalHeartbeat(updatedRecord);
+
+    if (cloudUser) {
+      try {
+        await upsertBranchHeartbeatToFirestore(updatedRecord);
+      } catch (err) {
+        setFirestoreAsyncError(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    triggerToast(
+      `تم إرسال نبض اتصال لحظي (Heartbeat) من [${branch.nameAr}] وتحديث الطابع الزمني (${nowIso.slice(11, 19)}).`
+    );
+  };
+
+  const handleToggleBranchConnection = async (branch: DemoBranchRecord) => {
+    const nowIso = new Date().toISOString();
+    const existing = branchHeartbeats[branch.id];
+    const nextConnected = !(existing?.isConnected ?? branch.syncStatus !== 'OFFLINE_QUEUED');
+    const nextHbStatus: BranchSyncStatus = nextConnected ? 'SYNCED' : 'OFFLINE';
+    const nextDemoBranchStatus: DemoBranchRecord['syncStatus'] = nextConnected
+      ? 'SYNCED'
+      : 'OFFLINE_QUEUED';
+
+    const updatedRecord: BranchHeartbeatRecord = {
+      id: `${branch.companyId}_${branch.id}`,
+      companyId: branch.companyId,
+      companyNameAr:
+        companies.find((c) => c.id === branch.companyId)?.nameAr ?? activeCompany.nameAr,
+      branchId: branch.id,
+      branchCode: branch.code,
+      branchNameAr: branch.nameAr,
+      deviceId: existing?.deviceId ?? (branch.isMainBranch ? 'DEV-MAIN-01' : `DEV-${branch.code}`),
+      deviceLabelAr:
+        existing?.deviceLabelAr ??
+        (branch.isMainBranch ? 'DEV-MAIN-01 (Main Server & POS)' : `DEV-${branch.code}`),
+      isConnected: nextConnected,
+      syncStatus: nextHbStatus,
+      pendingOutboxCount: nextConnected ? 0 : branch.pendingOutboxCount + 2,
+      lastHeartbeatIso: nowIso,
+      ownerId: cloudUser?.uid ?? 'local-multi-device-session',
+      sourceTransport: cloudUser ? 'FIRESTORE_REALTIME' : 'LOCAL_REALTIME_BUS',
+    };
+
+    setBranchHeartbeats((prev) => ({
+      ...prev,
+      [branch.id]: updatedRecord,
+    }));
+    setBranches((prev) =>
+      prev.map((b) =>
+        b.id === branch.id
+          ? {
+              ...b,
+              syncStatus: nextDemoBranchStatus,
+              pendingOutboxCount: updatedRecord.pendingOutboxCount,
+              lastSyncAt: nowIso.replace('T', ' ').slice(0, 19),
+            }
+          : b
+      )
+    );
+    broadcastBusRef.current?.publishLocalHeartbeat(updatedRecord);
+
+    if (cloudUser) {
+      try {
+        await upsertBranchHeartbeatToFirestore(updatedRecord);
+      } catch (err) {
+        setFirestoreAsyncError(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    triggerToast(
+      nextConnected
+        ? `تم توصيل [${branch.nameAr}] بالمزامنة اللحظية وإرسال نبض الاتصال للفرع الرئيسي.`
+        : `تم تحويل [${branch.nameAr}] إلى وضع العمل المحلي دون اتصال (Offline Queue Mode).`
+    );
+  };
+
+  const handleActivatePrepared3Branches = async () => {
+    const nowIso = new Date().toISOString();
+    setSelectedCompanyId('comp-real-01');
+    setSelectedBranchId('real-br-main');
+    setBranchScopeMode('ALL_BRANCHES');
+    setActiveRole('OWNER');
+
+    const nextMap = { ...branchHeartbeats };
+    for (const pb of PREPARED_3_DEVICE_BRANCHES) {
+      const rec: BranchHeartbeatRecord = {
+        id: `${pb.companyId}_${pb.id}`,
+        branchId: pb.id,
+        branchCode: pb.code,
+        branchNameAr: pb.nameAr,
+        companyId: pb.companyId,
+        companyNameAr: pb.companyNameAr,
+        deviceId: pb.deviceId,
+        deviceLabelAr: pb.deviceLabelAr,
+        isConnected: true,
+        syncStatus: 'SYNCED',
+        pendingOutboxCount: 0,
+        lastHeartbeatIso: nowIso,
+        ownerId: cloudUser?.uid ?? 'local-multi-device-session',
+        sourceTransport: cloudUser ? 'FIRESTORE_REALTIME' : 'LOCAL_REALTIME_BUS',
+      };
+      nextMap[pb.id] = rec;
+      broadcastBusRef.current?.publishLocalHeartbeat(rec);
+      if (cloudUser) {
+        try {
+          await upsertBranchHeartbeatToFirestore(rec);
+        } catch (err) {
+          setFirestoreAsyncError(err instanceof Error ? err : new Error(String(err)));
+        }
+      }
+    }
+    setBranchHeartbeats(nextMap);
+    setBranches((prev) =>
+      prev.map((b) =>
+        b.companyId === 'comp-real-01'
+          ? {
+              ...b,
+              syncStatus: 'SYNCED',
+              pendingOutboxCount: 0,
+              lastSyncAt: nowIso.replace('T', ' ').slice(0, 19),
+            }
+          : b
+      )
+    );
+    triggerToast(
+      'تم تجهيز وربط الفروع الثلاثة (الفرع الرئيسي + فرع 2 + فرع 3) وتفعيل رؤية جميع الفروع من الجهاز الرئيسي!'
+    );
+  };
+
+  const handleConnectCloudFirestore = async () => {
+    try {
+      const user = await signInWithGoogleForCloudSync();
+      if (user) {
+        triggerToast(`تم الربط السحابي اللحظي عبر Cloud Firestore بنجاح (${user.email ?? user.uid}).`);
+      }
+    } catch {
+      triggerToast('تعذر إكمال تسجيل الدخول السحابي — يعمل النظام الآن عبر قناة المزامنة اللحظية المحلية (BroadcastBus).');
+    }
+  };
+
   // Multi-Branch Scope Filtering for Invoices, Customers, Stock, and KPIs
   const scopedSalesInvoices = demoSalesInvoices.filter((inv) => {
     if (inv.companyId !== selectedCompanyId) return false;
     if (branchScopeMode === 'ALL_BRANCHES') return true;
-    if (branchScopeMode === 'MAIN_BRANCH') return inv.branchId === 'demo-br-hq';
+    if (branchScopeMode === 'MAIN_BRANCH') {
+      return inv.branchId === 'demo-br-hq' || inv.branchId === 'real-br-main';
+    }
     return inv.branchId === selectedBranchId;
   });
 
   const scopedPurchaseInvoices = demoPurchaseInvoices.filter((pur) => {
     if (pur.companyId !== selectedCompanyId) return false;
     if (branchScopeMode === 'ALL_BRANCHES') return true;
-    if (branchScopeMode === 'MAIN_BRANCH') return pur.branchId === 'demo-br-hq';
+    if (branchScopeMode === 'MAIN_BRANCH') {
+      return pur.branchId === 'demo-br-hq' || pur.branchId === 'real-br-main';
+    }
     return pur.branchId === selectedBranchId;
   });
 
@@ -500,13 +847,13 @@ export default function App() {
     setCompanies((prev) => {
       const withoutDemo = prev.filter((c) => c.id !== DEMO_COMPANY_ID);
       return [
-        { id: DEMO_COMPANY_ID, nameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية', currency: 'ر.س', taxNo: '310998877600003', isDemo: true },
+        { id: DEMO_COMPANY_ID, nameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية (5 فروع)', currency: 'ر.س', taxNo: '310998877600003', isDemo: true },
         ...withoutDemo,
       ];
     });
     setBranches((prev) => {
       const realOnly = prev.filter((b) => b.companyId !== DEMO_COMPANY_ID);
-      return [...DEMO_BRANCHES_5, ...realOnly];
+      return [...realOnly, ...DEMO_BRANCHES_5];
     });
     setProducts(generateDemoProducts160());
     setDemoSalesInvoices(generateDemoSalesInvoices110());
@@ -534,11 +881,11 @@ export default function App() {
     setStockItems((prev) => prev.filter((s) => !s.isDemoData));
     setBranches((prev) => prev.filter((b) => b.companyId !== DEMO_COMPANY_ID));
     setSelectedCompanyId('comp-real-01');
-    setSelectedBranchId('real-br-01');
-    setBranchScopeMode('SPECIFIC_BRANCH');
+    setSelectedBranchId('real-br-main');
+    setBranchScopeMode('ALL_BRANCHES');
     setDemoDataInstalled(false);
     triggerToast(
-      'تم حذف البيانات التجريبية فقط (demo-comp-rawaj-01) بنجاح مع الحفاظ الكامل على بيانات الشركات الحقيقية.'
+      'تم حذف البيانات التجريبية فقط (demo-comp-rawaj-01) بنجاح مع الحفاظ الكامل على الفروع الثلاثة لشركتك (الفرع الرئيسي + فرع 2 + فرع 3).'
     );
   };
 
@@ -1000,6 +1347,7 @@ export default function App() {
         : 'max-w-[1440px]';
 
   return (
+    <FirestoreErrorBoundary>
     <div
       dir={isAr ? 'rtl' : 'ltr'}
       style={{ fontFamily: "'Cairo', sans-serif" }}
@@ -1584,6 +1932,213 @@ export default function App() {
                         <div className="text-[11px] font-bold text-amber-600 mt-1">
                           {DEMO_CATEGORIES_16.length} تصنيفاً • {DEMO_UNITS_7.length} وحدات • نواقص المخزون: {lowStockAlertsCount}
                         </div>
+                      </div>
+                    </div>
+
+                    {/* ============================================================== */}
+                    {/* REAL-TIME MULTI-COMPANY 'SYNC STATUS' DASHBOARD CARD           */}
+                    {/* Uses Firestore onSnapshot + Real-Time BroadcastChannel Bus     */}
+                    {/* Pre-configured with the user's 3 Devices (Main + Br2 + Br3)    */}
+                    {/* ============================================================== */}
+                    <div className="rounded-[24px] p-5 bg-white/85 dark:bg-slate-800/90 border-2 border-[#0E5CAD]/25 dark:border-sky-400/25 shadow-sm space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0A2547] to-[#1FA2C9] text-white flex items-center justify-center shadow-sm">
+                            <Activity className="w-5 h-5 animate-pulse" />
+                          </div>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm md:text-base font-extrabold text-[#0A2547] dark:text-white">
+                                حالة مزامنة الفروع ونبض الاتصال اللحظي (Sync Status — Real-Time Branch Heartbeats)
+                              </h3>
+                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                                <Radio className="w-3 h-3 animate-ping" />
+                                <span>
+                                  {cloudUser
+                                    ? 'Cloud Firestore onSnapshot + BroadcastBus نشط'
+                                    : 'Real-Time BroadcastBus + Firestore Ready'}
+                                </span>
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-300 mt-0.5">
+                              معمارية الشركات المتعددة (Multi-Company): الشركة النشطة{' '}
+                              <span className="font-extrabold text-[#0E5CAD] dark:text-sky-300">
+                                [{activeCompany.nameAr}]
+                              </span>{' '}
+                              • الفروع المتصلة الآن:{' '}
+                              <span className="font-extrabold text-emerald-600">
+                                {
+                                  companyBranches.filter(
+                                    (b) => branchHeartbeats[b.id]?.isConnected ?? b.syncStatus !== 'OFFLINE_QUEUED'
+                                  ).length
+                                }{' '}
+                                من {companyBranches.length} فروع
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <button
+                            onClick={handleActivatePrepared3Branches}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>تفعيل الفروع الثلاثة (الرئيسي + فرع 2 + فرع 3)</span>
+                          </button>
+
+                          <button
+                            onClick={() => {
+                              const nextCompanyId =
+                                selectedCompanyId === 'comp-real-01' ? DEMO_COMPANY_ID : 'comp-real-01';
+                              const nextCompanyBranches = branches.filter(
+                                (b) => b.companyId === nextCompanyId
+                              );
+                              setSelectedCompanyId(nextCompanyId);
+                              if (nextCompanyBranches.length > 0) {
+                                setSelectedBranchId(nextCompanyBranches[0].id);
+                              }
+                              setBranchScopeMode('ALL_BRANCHES');
+                              triggerToast(
+                                nextCompanyId === 'comp-real-01'
+                                  ? 'تم التبديل إلى شركتك الرئيسية (3 أجهزة مرتبطة: الفرع الرئيسي + فرع 2 + فرع 3).'
+                                  : 'تم التبديل إلى الشركة التجريبية (RAWAJ Enterprise Group — 5 فروع).'
+                              );
+                            }}
+                            className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 font-extrabold text-[#0A2547] dark:text-sky-200 flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Building2 className="w-3.5 h-3.5" />
+                            <span>
+                              {selectedCompanyId === 'comp-real-01'
+                                ? 'عرض الشركة التجريبية (5 فروع)'
+                                : 'عرض شركتك الرئيسية (3 فروع)'}
+                            </span>
+                          </button>
+
+                          {cloudUser ? (
+                            <button
+                              onClick={async () => {
+                                await signOutFromCloudSync();
+                                triggerToast('تم تسجيل الخروج من المزامنة السحابية والعودة للمزامنة المحلية.');
+                              }}
+                              className="px-3 py-2 rounded-xl bg-sky-100 dark:bg-slate-700 text-[#0E5CAD] dark:text-sky-300 font-extrabold cursor-pointer"
+                            >
+                              سحابة Firestore متصلة ({cloudUser.email?.split('@')[0] ?? 'User'})
+                            </button>
+                          ) : (
+                            <button
+                              onClick={handleConnectCloudFirestore}
+                              className="px-3 py-2 rounded-xl bg-[#0A2547] hover:bg-[#0E5CAD] text-white font-extrabold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <CloudUpload className="w-3.5 h-3.5" />
+                              <span>ربط Firestore السحابي بين الأجهزة</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Branch Cards Grid for the Active Company */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                        {companyBranches.map((branch) => {
+                          const hb = branchHeartbeats[branch.id];
+                          const isOnline = hb ? hb.isConnected : branch.syncStatus !== 'OFFLINE_QUEUED';
+                          const lastBeatDisplay = hb?.lastHeartbeatIso
+                            ? hb.lastHeartbeatIso.replace('T', ' ').slice(0, 19)
+                            : branch.lastSyncAt;
+                          const deviceLabel =
+                            hb?.deviceLabelAr ??
+                            (branch.isMainBranch
+                              ? 'DEV-MAIN-01 (الجهاز 1 - الفرع الرئيسي)'
+                              : `DEV-${branch.code}`);
+                          const pendingCount = hb?.pendingOutboxCount ?? branch.pendingOutboxCount;
+
+                          return (
+                            <div
+                              key={branch.id}
+                              className={`rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+                                isOnline
+                                  ? 'bg-emerald-50/50 dark:bg-slate-900/75 border-emerald-400/50'
+                                  : 'bg-rose-50/50 dark:bg-slate-900/50 border-rose-400/40'
+                              }`}
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-extrabold bg-[#0A2547] text-white">
+                                    {branch.code} {branch.isMainBranch ? '• HQ' : ''}
+                                  </span>
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold flex items-center gap-1 ${
+                                      isOnline
+                                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                                        : 'bg-rose-500/20 text-rose-800 dark:text-rose-300'
+                                    }`}
+                                  >
+                                    {isOnline ? (
+                                      <>
+                                        <Wifi className="w-3 h-3 text-emerald-600" />
+                                        <span>متصل الآن • ONLINE</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <WifiOff className="w-3 h-3 text-rose-600" />
+                                        <span>غير متصل • OFFLINE</span>
+                                      </>
+                                    )}
+                                  </span>
+                                </div>
+
+                                <div className="font-extrabold text-sm text-[#0A2547] dark:text-white">
+                                  {branch.nameAr}
+                                </div>
+
+                                <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 bg-white/80 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-slate-500">معرف الجهاز:</span>
+                                    <span className="font-mono font-bold text-[#0E5CAD] dark:text-sky-300">
+                                      {deviceLabel}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-slate-500">آخر نبض اتصال (Heartbeat):</span>
+                                    <span className="font-mono font-extrabold text-emerald-700 dark:text-emerald-400">
+                                      {lastBeatDisplay}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-slate-500">المخزن المرتبط:</span>
+                                    <span className="font-bold">{branch.warehouseAr}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-slate-500">طابور المزامنة (Outbox):</span>
+                                    <span className="font-mono font-bold">
+                                      {pendingCount === 0 ? '0 (متزامن 100%)' : `${pendingCount} حركة بالانتظار`}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                                <button
+                                  onClick={() => handleSendBranchHeartbeat(branch)}
+                                  className="py-1.5 px-2.5 rounded-xl bg-[#0A2547] hover:bg-[#0E5CAD] text-white font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  <span>نبض اتصال الآن</span>
+                                </button>
+                                <button
+                                  onClick={() => handleToggleBranchConnection(branch)}
+                                  className={`py-1.5 px-2.5 rounded-xl font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+                                    isOnline
+                                      ? 'bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                  }`}
+                                >
+                                  {isOnline ? 'محاكاة انقطاع' : 'إعادة توصيل'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -4311,6 +4866,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </FirestoreErrorBoundary>
   );
 }
 
