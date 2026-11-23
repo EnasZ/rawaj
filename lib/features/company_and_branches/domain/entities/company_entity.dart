@@ -1,5 +1,4 @@
 import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
 
 /// Domain Entities for Company, Branch, Warehouse, and Audit Logs.

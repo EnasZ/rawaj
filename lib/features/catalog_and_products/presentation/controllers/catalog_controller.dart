@@ -358,12 +358,6 @@ class CatalogController extends AsyncNotifier<CatalogState> {
 
     await db.seedDefaultUnitsForCompany(companyId: companyId, timestamp: now);
 
-    final unitRows = await db.customSelect(
-      'SELECT id, code FROM units_of_measure WHERE company_id = ? AND deleted_at IS NULL;',
-      variables: [
-        // ignore: avoid_dynamic_calls
-      ],
-    ).get().catchError((_) => const []);
     String kgUnitId = '';
     String pcsUnitId = '';
     final uRows = db.rawDb.select(
@@ -601,9 +595,6 @@ class CatalogController extends AsyncNotifier<CatalogState> {
       [stockScaled, stockScaled, now, companyId],
     );
     await _ensureAllProductsHaveInitialStockThirty(companyId);
-
-    // Unused variable guard
-    if (unitRows.isEmpty) {}
 
     state = await AsyncValue.guard(() => _loadCatalog(ctx, _currentFilter));
     return seededCount;

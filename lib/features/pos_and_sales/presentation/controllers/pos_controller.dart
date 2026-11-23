@@ -482,16 +482,26 @@ class PosController extends AsyncNotifier<PosState> {
   Future<void> quickCreateProductInPos({
     required String nameAr,
     required int salePriceMinor,
+    int? purchasePriceMinor,
     String? categoryId,
     bool isWeighedByGrams = true,
+    bool? isSoldByWeightOrGrams,
     int initialStock = 30,
+    int? initialStockCount,
     bool addToCartImmediately = true,
     int initialCartGrams = 250,
   }) async {
     final current = state.valueOrNull;
     if (current == null) return;
 
-    final targetUnit = isWeighedByGrams
+    final effectiveWeighed = isSoldByWeightOrGrams ?? isWeighedByGrams;
+    final effectiveStock = initialStockCount ?? initialStock;
+    final effectiveCostMinor =
+        (purchasePriceMinor != null && purchasePriceMinor > 0)
+            ? purchasePriceMinor
+            : (salePriceMinor * 70) ~/ 100;
+
+    final targetUnit = effectiveWeighed
         ? (current.units.where((u) => u.code == 'KG').firstOrNull ??
             current.units.where((u) => u.code == 'GRM').firstOrNull ??
             current.units.first)
@@ -507,13 +517,13 @@ class PosController extends AsyncNotifier<PosState> {
           baseUnitAllowsDecimals: true,
           sku: sku,
           nameAr: nameAr.trim(),
-          purchasePriceMinor: (salePriceMinor * 70) ~/ 100,
+          purchasePriceMinor: effectiveCostMinor,
           salePriceMinor: salePriceMinor,
           minSalePriceMinor: 0,
           reorderLevelScaled: 50000,
           trackInventory: true,
           hasVariants: false,
-          initialStockScaled: initialStock * 10000,
+          initialStockScaled: effectiveStock * 10000,
         );
 
     final ctx = _resolveAccessContext();
@@ -530,7 +540,7 @@ class PosController extends AsyncNotifier<PosState> {
       if (createdAgg != null) {
         addProductAggregateToCart(
           createdAgg,
-          customQuantityScaled: isWeighedByGrams
+          customQuantityScaled: effectiveWeighed
               ? (initialCartGrams * 10).clamp(10, 1000000)
               : AppConstants.quantityScaleFactor,
         );
