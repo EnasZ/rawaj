@@ -182,6 +182,8 @@ class PosController extends AsyncNotifier<PosState> {
     return _loadWorkspace(ctx, cashierName: user?.fullName ?? 'كاشير النظام');
   }
 
+  final Set<String> _posReadyCompanies = <String>{};
+
   Future<PosState> _loadWorkspace(
     AccessContext ctx, {
     required String cashierName,
@@ -190,33 +192,50 @@ class PosController extends AsyncNotifier<PosState> {
     final companyRepo = ref.read(companyRepositoryProvider);
     final catalogRepo = ref.read(catalogRepositoryProvider);
     final posRepo = ref.read(posRepositoryProvider);
+    final customersRepo = ref.read(customersRepositoryProvider);
 
     // Ensure all existing products in this company have at least 30 stock (300,000 scaled)
-    // and decimal quantities enabled on KG/GRM units so selling coffee by grams always succeeds.
-    await _ensurePosProductsReadyForGramSalesAndThirtyStock(companyId);
+    // and decimal quantities enabled on KG/GRM units once per company session.
+    if (!_posReadyCompanies.contains(companyId)) {
+      await _ensurePosProductsReadyForGramSalesAndThirtyStock(companyId);
+      _posReadyCompanies.add(companyId);
+    }
 
-    final companiesRes = await companyRepo.getAllCompanies();
-    final branchesRes = await companyRepo.getBranchesByCompany(
+    // Run independent SQLite queries concurrently for instant POS opening
+    final companiesFuture = companyRepo.getAllCompanies();
+    final branchesFuture = companyRepo.getBranchesByCompany(
       companyId,
       accessContext: ctx,
     );
-    final warehousesRes = await companyRepo.getWarehousesByCompany(
+    final warehousesFuture = companyRepo.getWarehousesByCompany(
       companyId,
       accessContext: ctx,
     );
-    final categoriesRes = await catalogRepo.getCategories(
+    final categoriesFuture = catalogRepo.getCategories(
       accessContext: ctx,
       companyId: companyId,
     );
-    final productsRes = await catalogRepo.searchProducts(
+    final productsFuture = catalogRepo.searchProducts(
       accessContext: ctx,
       companyId: companyId,
       filter: const ProductFilterQuery(activeOnly: true),
     );
-    final unitsRes = await catalogRepo.getUnits(
+    final unitsFuture = catalogRepo.getUnits(
       accessContext: ctx,
       companyId: companyId,
     );
+    final customersFuture = customersRepo.listCustomers(
+      accessContext: ctx,
+      companyId: companyId,
+    );
+
+    final companiesRes = await companiesFuture;
+    final branchesRes = await branchesFuture;
+    final warehousesRes = await warehousesFuture;
+    final categoriesRes = await categoriesFuture;
+    final productsRes = await productsFuture;
+    final unitsRes = await unitsFuture;
+    final customersRes = await customersFuture;
 
     final companies = companiesRes.fold((_) => <CompanyEntity>[], (r) => r);
     final company = companies.where((c) => c.id == companyId).firstOrNull;
@@ -230,6 +249,7 @@ class PosController extends AsyncNotifier<PosState> {
         .toList();
     final products = productsRes.fold((_) => <ProductAggregate>[], (r) => r);
     final units = unitsRes.fold((_) => <UnitOfMeasureEntity>[], (r) => r);
+    final customers = customersRes.fold((_) => <CustomerEntity>[], (r) => r);
 
     final resolvedWhId = _selectedWarehouseId ??
         (warehouses.isNotEmpty ? warehouses.first.id : null);
@@ -241,23 +261,19 @@ class PosController extends AsyncNotifier<PosState> {
     _selectedWarehouseId = resolvedWhId;
     _selectedBranchId = resolvedBranchId;
 
-    final customersRepo = ref.read(customersRepositoryProvider);
-    final customersRes = await customersRepo.listCustomers(
+    final salesFuture = posRepo.getSalesHistory(
       accessContext: ctx,
       companyId: companyId,
+      branchId: resolvedBranchId,
     );
-    final customers = customersRes.fold((_) => <CustomerEntity>[], (r) => r);
+    final cashFuture = posRepo.getCashMovements(
+      accessContext: ctx,
+      companyId: companyId,
+      branchId: resolvedBranchId,
+    );
 
-    final salesRes = await posRepo.getSalesHistory(
-      accessContext: ctx,
-      companyId: companyId,
-      branchId: resolvedBranchId,
-    );
-    final cashRes = await posRepo.getCashMovements(
-      accessContext: ctx,
-      companyId: companyId,
-      branchId: resolvedBranchId,
-    );
+    final salesRes = await salesFuture;
+    final cashRes = await cashFuture;
 
     return PosState(
       companyId: companyId,
@@ -319,10 +335,10 @@ class PosController extends AsyncNotifier<PosState> {
           ?,
           ?
         FROM warehouses w
-        INNER JOIN products p ON p.company_id = w.company_id AND p.deleted_at IS NULL
-        INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id AND v.deleted_at IS NULL
+        INNER JOIN products p ON p.company_id = w.company_id
+        INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id
         LEFT JOIN stock_balances sb ON sb.company_id = w.company_id AND sb.warehouse_id = w.id AND sb.variant_id = v.id
-        WHERE w.company_id = ? AND w.deleted_at IS NULL AND sb.id IS NULL;
+        WHERE w.company_id = ? AND sb.id IS NULL;
         ''',
         [now, now, companyId],
       );

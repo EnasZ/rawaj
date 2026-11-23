@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizflow/core/database/database_provider.dart';
@@ -73,6 +74,8 @@ class CatalogController extends AsyncNotifier<CatalogState> {
     return const AccessContext.unauthenticated();
   }
 
+  final Set<String> _stockInitializedCompanies = <String>{};
+
   @override
   Future<CatalogState> build() async {
     final user = ref.watch(authControllerProvider).valueOrNull;
@@ -87,25 +90,33 @@ class CatalogController extends AsyncNotifier<CatalogState> {
     final repo = ref.read(catalogRepositoryProvider);
     final companyId = accessContext.actorCompanyId;
 
-    await _ensureAllProductsHaveInitialStockThirty(companyId);
+    if (!_stockInitializedCompanies.contains(companyId)) {
+      await _ensureAllProductsHaveInitialStockThirty(companyId);
+      _stockInitializedCompanies.add(companyId);
+    }
 
-    final categoriesRes = await repo.getCategories(
-      accessContext: accessContext,
-      companyId: companyId,
-    );
-    final unitsRes = await repo.getUnits(
-      accessContext: accessContext,
-      companyId: companyId,
-    );
-    final productsRes = await repo.searchProducts(
-      accessContext: accessContext,
-      companyId: companyId,
-      filter: filter,
-    );
+    final results = await Future.wait([
+      repo.getCategories(accessContext: accessContext, companyId: companyId),
+      repo.getUnits(accessContext: accessContext, companyId: companyId),
+      repo.searchProducts(
+        accessContext: accessContext,
+        companyId: companyId,
+        filter: filter,
+      ),
+    ]);
 
-    final categories = categoriesRes.fold((l) => <CategoryEntity>[], (r) => r);
-    final units = unitsRes.fold((l) => <UnitOfMeasureEntity>[], (r) => r);
-    final products = productsRes.fold((l) => <ProductAggregate>[], (r) => r);
+    final categories = (results[0] as dynamic).fold(
+      (l) => <CategoryEntity>[],
+      (r) => r as List<CategoryEntity>,
+    ) as List<CategoryEntity>;
+    final units = (results[1] as dynamic).fold(
+      (l) => <UnitOfMeasureEntity>[],
+      (r) => r as List<UnitOfMeasureEntity>,
+    ) as List<UnitOfMeasureEntity>;
+    final products = (results[2] as dynamic).fold(
+      (l) => <ProductAggregate>[],
+      (r) => r as List<ProductAggregate>,
+    ) as List<ProductAggregate>;
 
     return CatalogState(
       companyId: companyId,
@@ -144,10 +155,10 @@ class CatalogController extends AsyncNotifier<CatalogState> {
           ?,
           ?
         FROM warehouses w
-        INNER JOIN products p ON p.company_id = w.company_id AND p.deleted_at IS NULL
-        INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id AND v.deleted_at IS NULL
+        INNER JOIN products p ON p.company_id = w.company_id
+        INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id
         LEFT JOIN stock_balances sb ON sb.company_id = w.company_id AND sb.warehouse_id = w.id AND sb.variant_id = v.id
-        WHERE w.company_id = ? AND w.deleted_at IS NULL AND sb.id IS NULL;
+        WHERE w.company_id = ? AND sb.id IS NULL;
         ''',
         [now, now, companyId],
       );
@@ -347,6 +358,7 @@ class CatalogController extends AsyncNotifier<CatalogState> {
 
   /// Seeds a large 30-item Coffee Roastery & Beverages demo catalog into the active company,
   /// setting stock = 30 (300,000 scaled) for every single item across all active warehouses.
+  /// Runs inside a single fast SQLite transaction for instant execution.
   Future<int> seedLargeCoffeeAndRetailDemo({int stockPerItem = 30}) async {
     final ctx = _resolveAccessContext();
     final companyId = ctx.actorCompanyId;
@@ -358,23 +370,31 @@ class CatalogController extends AsyncNotifier<CatalogState> {
 
     await db.seedDefaultUnitsForCompany(companyId: companyId, timestamp: now);
 
-    String kgUnitId = '';
-    String pcsUnitId = '';
-    final uRows = db.rawDb.select(
-      'SELECT id, code FROM units_of_measure WHERE company_id = ? AND deleted_at IS NULL',
+    // Enable decimal quantities on all units in this company so gram fractions (e.g., 250g = 0.250 kg) always succeed
+    await db.customStatement(
+      'UPDATE units_of_measure SET allow_decimal_qty = 1 WHERE company_id = ?;',
       [companyId],
     );
+
+    String kgUnitId = '';
+    String pcsUnitId = '';
+    final uRows = await db.customSelect(
+      'SELECT id, code FROM units_of_measure WHERE company_id = ?;',
+      variables: [Variable.withString(companyId)],
+    ).get();
+
     for (final r in uRows) {
-      final code = (r['code'] as String?) ?? '';
-      final id = (r['id'] as String?) ?? '';
+      final code = r.readNullable<String>('code') ?? '';
+      final id = r.readNullable<String>('id') ?? '';
       if (code == 'KG') kgUnitId = id;
       if (code == 'PCS') pcsUnitId = id;
       if (kgUnitId.isEmpty && code == 'GRM') kgUnitId = id;
     }
     if (kgUnitId.isEmpty && uRows.isNotEmpty) {
-      kgUnitId = uRows.first['id'] as String;
+      kgUnitId = uRows.first.read<String>('id');
     }
     if (pcsUnitId.isEmpty) pcsUnitId = kgUnitId;
+    if (kgUnitId.isEmpty) return 0;
 
     // Ensure Demo Categories exist in the active company
     final demoCategories = [
@@ -384,31 +404,6 @@ class CatalogController extends AsyncNotifier<CatalogState> {
       (code: 'CAT-NUTS', nameAr: 'تمور ومكسرات فاخرة'),
     ];
     final catIds = <String, String>{};
-    for (final c in demoCategories) {
-      final existingCat = db.rawDb.select(
-        'SELECT id FROM categories WHERE company_id = ? AND (code = ? OR name_ar = ?) LIMIT 1',
-        [companyId, c.code, c.nameAr],
-      );
-      if (existingCat.isNotEmpty) {
-        catIds[c.code] = existingCat.first['id'] as String;
-      } else {
-        final newCatId = 'cat-${c.code.toLowerCase()}-${companyId.hashCode.abs()}';
-        db.rawDb.execute(
-          '''
-          INSERT OR IGNORE INTO categories (id, company_id, code, name_ar, is_active, created_at, updated_at)
-          VALUES (?, ?, ?, ?, 1, ?, ?)
-          ''',
-          [newCatId, companyId, c.code, c.nameAr, now, now],
-        );
-        final verifyCat = db.rawDb.select(
-          'SELECT id FROM categories WHERE company_id = ? AND code = ? LIMIT 1',
-          [companyId, c.code],
-        );
-        if (verifyCat.isNotEmpty) {
-          catIds[c.code] = verifyCat.first['id'] as String;
-        }
-      }
-    }
 
     // 30 Realistic Coffee Roastery, Spices, Beverages & Nuts items with Kilo/Unit prices
     final items = <({
@@ -452,148 +447,186 @@ class CatalogController extends AsyncNotifier<CatalogState> {
     ];
 
     int seededCount = 0;
-    for (final item in items) {
-      final saleMinor = item.salePriceMajor * 100;
-      final costMinor = (saleMinor * 70) ~/ 100;
-      final unitId = item.isWeighed ? kgUnitId : pcsUnitId;
-      final categoryId = catIds[item.catCode];
 
-      final existingProd = db.rawDb.select(
-        'SELECT id FROM products WHERE company_id = ? AND (sku = ? OR name_ar = ?) AND deleted_at IS NULL LIMIT 1',
-        [companyId, item.sku, item.nameAr],
-      );
-
-      late final String productId;
-      late final String variantId;
-
-      if (existingProd.isEmpty) {
-        productId = 'prd-${item.sku.toLowerCase()}-${companyId.hashCode.abs()}';
-        variantId = 'var-${item.sku.toLowerCase()}-${companyId.hashCode.abs()}';
-
-        db.rawDb.execute(
-          '''
-          INSERT OR IGNORE INTO products (
-            id, company_id, category_id, base_unit_id, sku, name_ar, name_en,
-            track_inventory, has_variants, track_expiry, tax_rate_bps,
-            is_tax_inclusive, reorder_level_scaled, is_active, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 1500, 1, 50000, 1, ?, ?)
-          ''',
-          [
-            productId,
-            companyId,
-            categoryId,
-            unitId,
-            item.sku,
-            item.nameAr,
-            item.sku,
-            now,
-            now,
+    await db.transaction(() async {
+      for (final c in demoCategories) {
+        final existingCat = await db.customSelect(
+          'SELECT id FROM categories WHERE company_id = ? AND (code = ? OR name_ar = ?) LIMIT 1;',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(c.code),
+            Variable.withString(c.nameAr),
           ],
-        );
-
-        db.rawDb.execute(
-          '''
-          INSERT OR IGNORE INTO product_variants (
-            id, company_id, product_id, variant_code, name_ar,
-            purchase_price_minor, sale_price_minor, min_sale_price_minor,
-            wholesale_price_minor, reorder_level_scaled, is_active, created_at, updated_at
-          ) VALUES (?, ?, ?, 'DEFAULT', ?, ?, ?, ?, ?, 50000, 1, ?, ?)
-          ''',
-          [
-            variantId,
-            companyId,
-            productId,
-            item.nameAr,
-            costMinor,
-            saleMinor,
-            costMinor,
-            costMinor,
-            now,
-            now,
-          ],
-        );
-
-        db.rawDb.execute(
-          '''
-          INSERT OR IGNORE INTO product_barcodes (
-            id, company_id, product_id, variant_id, unit_id, barcode,
-            conversion_factor_scaled, unit_purchase_price_minor, unit_sale_price_minor,
-            is_primary, is_active, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, 10000, ?, ?, 1, 1, ?, ?)
-          ''',
-          [
-            'bc-${item.sku.toLowerCase()}-${companyId.hashCode.abs()}',
-            companyId,
-            productId,
-            variantId,
-            unitId,
-            item.barcode,
-            costMinor,
-            saleMinor,
-            now,
-            now,
-          ],
-        );
-        seededCount++;
-      } else {
-        productId = existingProd.first['id'] as String;
-        final varRows = db.rawDb.select(
-          'SELECT id FROM product_variants WHERE company_id = ? AND product_id = ? LIMIT 1',
-          [companyId, productId],
-        );
-        if (varRows.isEmpty) continue;
-        variantId = varRows.first['id'] as String;
+        ).get();
+        if (existingCat.isNotEmpty) {
+          catIds[c.code] = existingCat.first.read<String>('id');
+        } else {
+          final newCatId =
+              'cat-${c.code.toLowerCase()}-${companyId.hashCode.abs()}';
+          await db.customStatement(
+            '''
+            INSERT OR IGNORE INTO categories (id, company_id, code, name_ar, is_active, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 1, ?, ?);
+            ''',
+            [newCatId, companyId, c.code, c.nameAr, now, now],
+          );
+          catIds[c.code] = newCatId;
+        }
       }
 
-      // Ensure stock balance is at least 30 (300,000 scaled) in every active warehouse
-      db.rawDb.execute(
-        '''
-        INSERT OR REPLACE INTO stock_balances (
-          id, company_id, branch_id, warehouse_id, product_id, variant_id,
-          quantity_on_hand_scaled, reserved_quantity_scaled, weighted_avg_cost_scaled,
-          last_movement_at, updated_at
-        )
-        SELECT
-          w.id || '_' || ?,
-          w.company_id,
-          w.branch_id,
-          w.id,
-          ?,
-          ?,
-          ?,
-          0,
-          ?,
-          ?,
-          ?
-        FROM warehouses w
-        WHERE w.company_id = ? AND w.deleted_at IS NULL;
-        ''',
-        [
-          variantId,
-          productId,
-          variantId,
-          stockScaled,
-          costMinor,
-          now,
-          now,
-          companyId,
-        ],
-      );
-    }
+      for (final item in items) {
+        final saleMinor = item.salePriceMajor * 100;
+        final costMinor = (saleMinor * 70) ~/ 100;
+        final unitId = item.isWeighed ? kgUnitId : pcsUnitId;
+        final categoryId = catIds[item.catCode];
 
-    // Also top up ALL existing products in the company to at least 30 stock (300,000 scaled)
-    db.rawDb.execute(
-      '''
-      UPDATE stock_balances
-      SET quantity_on_hand_scaled = CASE
-            WHEN quantity_on_hand_scaled < ? THEN ?
-            ELSE quantity_on_hand_scaled
-          END,
-          updated_at = ?
-      WHERE company_id = ?;
-      ''',
-      [stockScaled, stockScaled, now, companyId],
-    );
+        final existingProd = await db.customSelect(
+          'SELECT id FROM products WHERE company_id = ? AND (sku = ? OR name_ar = ?) LIMIT 1;',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(item.sku),
+            Variable.withString(item.nameAr),
+          ],
+        ).get();
+
+        late final String productId;
+        late final String variantId;
+
+        if (existingProd.isEmpty) {
+          productId =
+              'prd-${item.sku.toLowerCase()}-${companyId.hashCode.abs()}';
+          variantId =
+              'var-${item.sku.toLowerCase()}-${companyId.hashCode.abs()}';
+
+          await db.customStatement(
+            '''
+            INSERT OR IGNORE INTO products (
+              id, company_id, category_id, base_unit_id, sku, name_ar, name_en,
+              track_inventory, has_variants, track_expiry, tax_rate_bps,
+              is_tax_inclusive, reorder_level_scaled, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 1500, 1, 50000, 1, ?, ?);
+            ''',
+            [
+              productId,
+              companyId,
+              categoryId,
+              unitId,
+              item.sku,
+              item.nameAr,
+              item.sku,
+              now,
+              now,
+            ],
+          );
+
+          await db.customStatement(
+            '''
+            INSERT OR IGNORE INTO product_variants (
+              id, company_id, product_id, variant_code, name_ar,
+              purchase_price_minor, sale_price_minor, min_sale_price_minor,
+              wholesale_price_minor, reorder_level_scaled, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, 'DEFAULT', ?, ?, ?, ?, ?, 50000, 1, ?, ?);
+            ''',
+            [
+              variantId,
+              companyId,
+              productId,
+              item.nameAr,
+              costMinor,
+              saleMinor,
+              costMinor,
+              costMinor,
+              now,
+              now,
+            ],
+          );
+
+          await db.customStatement(
+            '''
+            INSERT OR IGNORE INTO product_barcodes (
+              id, company_id, product_id, variant_id, unit_id, barcode,
+              conversion_factor_scaled, unit_purchase_price_minor, unit_sale_price_minor,
+              is_primary, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 10000, ?, ?, 1, 1, ?, ?);
+            ''',
+            [
+              'bc-${item.sku.toLowerCase()}-${companyId.hashCode.abs()}',
+              companyId,
+              productId,
+              variantId,
+              unitId,
+              item.barcode,
+              costMinor,
+              saleMinor,
+              now,
+              now,
+            ],
+          );
+          seededCount++;
+        } else {
+          productId = existingProd.first.read<String>('id');
+          final varRows = await db.customSelect(
+            'SELECT id FROM product_variants WHERE company_id = ? AND product_id = ? LIMIT 1;',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(productId),
+            ],
+          ).get();
+          if (varRows.isEmpty) continue;
+          variantId = varRows.first.read<String>('id');
+        }
+
+        // Ensure stock balance is at least 30 (300,000 scaled) in every active warehouse
+        await db.customStatement(
+          '''
+          INSERT OR REPLACE INTO stock_balances (
+            id, company_id, branch_id, warehouse_id, product_id, variant_id,
+            quantity_on_hand_scaled, reserved_quantity_scaled, weighted_avg_cost_scaled,
+            last_movement_at, updated_at
+          )
+          SELECT
+            w.id || '_' || ?,
+            w.company_id,
+            w.branch_id,
+            w.id,
+            ?,
+            ?,
+            ?,
+            0,
+            ?,
+            ?,
+            ?
+          FROM warehouses w
+          WHERE w.company_id = ?;
+          ''',
+          [
+            variantId,
+            productId,
+            variantId,
+            stockScaled,
+            costMinor,
+            now,
+            now,
+            companyId,
+          ],
+        );
+      }
+
+      // Also top up ALL existing products in the company to at least 30 stock (300,000 scaled)
+      await db.customStatement(
+        '''
+        UPDATE stock_balances
+        SET quantity_on_hand_scaled = CASE
+              WHEN quantity_on_hand_scaled < ? THEN ?
+              ELSE quantity_on_hand_scaled
+            END,
+            updated_at = ?
+        WHERE company_id = ?;
+        ''',
+        [stockScaled, stockScaled, now, companyId],
+      );
+    });
+
     await _ensureAllProductsHaveInitialStockThirty(companyId);
 
     state = await AsyncValue.guard(() => _loadCatalog(ctx, _currentFilter));

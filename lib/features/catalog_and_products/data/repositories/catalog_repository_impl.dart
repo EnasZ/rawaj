@@ -269,6 +269,78 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           .customSelect(buffer.toString(), variables: variables)
           .get();
 
+      if (productRows.isEmpty) {
+        return const Right(<ProductAggregate>[]);
+      }
+
+      // Batch-load all variants and barcodes for the company in 2 fast queries (eliminating 2*N queries)
+      final allVariantRows = await _db.customSelect(
+        '''
+        SELECT id, company_id, product_id, variant_code, name_ar, name_en,
+               size_label, color_label, purchase_price_minor, sale_price_minor,
+               min_sale_price_minor, wholesale_price_minor, reorder_level_scaled, is_active
+        FROM product_variants
+        WHERE company_id = ? AND deleted_at IS NULL
+        ORDER BY created_at ASC;
+        ''',
+        variables: [Variable.withString(effectiveCompanyId)],
+      ).get();
+
+      final variantsByProduct = <String, List<ProductVariantEntity>>{};
+      for (final r in allVariantRows) {
+        final pid = r.read<String>('product_id');
+        (variantsByProduct[pid] ??= <ProductVariantEntity>[]).add(
+          ProductVariantEntity(
+            id: r.read<String>('id'),
+            companyId: r.read<String>('company_id'),
+            productId: pid,
+            variantCode: r.read<String>('variant_code'),
+            nameAr: r.read<String>('name_ar'),
+            nameEn: r.readNullable<String>('name_en'),
+            sizeLabel: r.readNullable<String>('size_label'),
+            colorLabel: r.readNullable<String>('color_label'),
+            purchasePriceMinor: r.read<int>('purchase_price_minor'),
+            salePriceMinor: r.read<int>('sale_price_minor'),
+            minSalePriceMinor: r.read<int>('min_sale_price_minor'),
+            wholesalePriceMinor: r.read<int>('wholesale_price_minor'),
+            reorderLevelScaled: r.read<int>('reorder_level_scaled'),
+            isActive: r.read<int>('is_active') == 1,
+          ),
+        );
+      }
+
+      final allBarcodeRows = await _db.customSelect(
+        '''
+        SELECT id, company_id, product_id, variant_id, unit_id, barcode,
+               conversion_factor_scaled, unit_purchase_price_minor,
+               unit_sale_price_minor, is_primary, is_active
+        FROM product_barcodes
+        WHERE company_id = ? AND deleted_at IS NULL
+        ORDER BY is_primary DESC, created_at ASC;
+        ''',
+        variables: [Variable.withString(effectiveCompanyId)],
+      ).get();
+
+      final barcodesByProduct = <String, List<ProductBarcodeEntity>>{};
+      for (final r in allBarcodeRows) {
+        final pid = r.read<String>('product_id');
+        (barcodesByProduct[pid] ??= <ProductBarcodeEntity>[]).add(
+          ProductBarcodeEntity(
+            id: r.read<String>('id'),
+            companyId: r.read<String>('company_id'),
+            productId: pid,
+            variantId: r.read<String>('variant_id'),
+            unitId: r.read<String>('unit_id'),
+            barcode: r.read<String>('barcode'),
+            conversionFactorScaled: r.read<int>('conversion_factor_scaled'),
+            unitPurchasePriceMinor: r.read<int>('unit_purchase_price_minor'),
+            unitSalePriceMinor: r.read<int>('unit_sale_price_minor'),
+            isPrimary: r.read<int>('is_primary') == 1,
+            isActive: r.read<int>('is_active') == 1,
+          ),
+        );
+      }
+
       final aggregates = <ProductAggregate>[];
       for (final r in productRows) {
         final product = ProductEntity(
@@ -290,14 +362,11 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           createdAt: r.read<int>('created_at'),
         );
 
-        final variants = await _loadVariants(effectiveCompanyId, product.id);
-        final barcodes = await _loadBarcodes(effectiveCompanyId, product.id);
-
         aggregates.add(
           ProductAggregate(
             product: product,
-            variants: variants,
-            barcodes: barcodes,
+            variants: variantsByProduct[product.id] ?? const [],
+            barcodes: barcodesByProduct[product.id] ?? const [],
           ),
         );
       }
@@ -979,85 +1048,6 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         return Right(const JsonEncoder.withIndent('  ').convert(payload));
       },
     );
-  }
-
-  Future<List<ProductVariantEntity>> _loadVariants(
-    String companyId,
-    String productId,
-  ) async {
-    final rows = await _db.customSelect(
-      '''
-      SELECT id, company_id, product_id, variant_code, name_ar, name_en,
-             size_label, color_label, purchase_price_minor, sale_price_minor,
-             min_sale_price_minor, wholesale_price_minor, reorder_level_scaled, is_active
-      FROM product_variants
-      WHERE company_id = ? AND product_id = ? AND deleted_at IS NULL
-      ORDER BY created_at ASC;
-      ''',
-      variables: [
-        Variable.withString(companyId),
-        Variable.withString(productId),
-      ],
-    ).get();
-
-    return rows
-        .map(
-          (r) => ProductVariantEntity(
-            id: r.read<String>('id'),
-            companyId: r.read<String>('company_id'),
-            productId: r.read<String>('product_id'),
-            variantCode: r.read<String>('variant_code'),
-            nameAr: r.read<String>('name_ar'),
-            nameEn: r.readNullable<String>('name_en'),
-            sizeLabel: r.readNullable<String>('size_label'),
-            colorLabel: r.readNullable<String>('color_label'),
-            purchasePriceMinor: r.read<int>('purchase_price_minor'),
-            salePriceMinor: r.read<int>('sale_price_minor'),
-            minSalePriceMinor: r.read<int>('min_sale_price_minor'),
-            wholesalePriceMinor: r.read<int>('wholesale_price_minor'),
-            reorderLevelScaled: r.read<int>('reorder_level_scaled'),
-            isActive: r.read<int>('is_active') == 1,
-          ),
-        )
-        .toList();
-  }
-
-  Future<List<ProductBarcodeEntity>> _loadBarcodes(
-    String companyId,
-    String productId,
-  ) async {
-    final rows = await _db.customSelect(
-      '''
-      SELECT id, company_id, product_id, variant_id, unit_id, barcode,
-             conversion_factor_scaled, unit_purchase_price_minor,
-             unit_sale_price_minor, is_primary, is_active
-      FROM product_barcodes
-      WHERE company_id = ? AND product_id = ? AND deleted_at IS NULL
-      ORDER BY is_primary DESC, created_at ASC;
-      ''',
-      variables: [
-        Variable.withString(companyId),
-        Variable.withString(productId),
-      ],
-    ).get();
-
-    return rows
-        .map(
-          (r) => ProductBarcodeEntity(
-            id: r.read<String>('id'),
-            companyId: r.read<String>('company_id'),
-            productId: r.read<String>('product_id'),
-            variantId: r.read<String>('variant_id'),
-            unitId: r.read<String>('unit_id'),
-            barcode: r.read<String>('barcode'),
-            conversionFactorScaled: r.read<int>('conversion_factor_scaled'),
-            unitPurchasePriceMinor: r.read<int>('unit_purchase_price_minor'),
-            unitSalePriceMinor: r.read<int>('unit_sale_price_minor'),
-            isPrimary: r.read<int>('is_primary') == 1,
-            isActive: r.read<int>('is_active') == 1,
-          ),
-        )
-        .toList();
   }
 
   Future<void> _insertAuditLog({

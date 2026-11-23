@@ -176,12 +176,16 @@ class AppDatabase extends GeneratedDatabase {
       CREATE TABLE IF NOT EXISTS categories (
         id TEXT PRIMARY KEY NOT NULL,
         company_id TEXT NOT NULL,
+        parent_id TEXT,
         code TEXT NOT NULL,
         name_ar TEXT NOT NULL,
         name_en TEXT,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
       );
       CREATE TABLE IF NOT EXISTS units_of_measure (
         id TEXT PRIMARY KEY NOT NULL,
@@ -193,7 +197,10 @@ class AppDatabase extends GeneratedDatabase {
         is_decimal_allowed INTEGER NOT NULL DEFAULT 0,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
       );
       CREATE TABLE IF NOT EXISTS products (
         id TEXT PRIMARY KEY NOT NULL,
@@ -203,25 +210,42 @@ class AppDatabase extends GeneratedDatabase {
         sku TEXT NOT NULL,
         name_ar TEXT NOT NULL,
         name_en TEXT,
+        description TEXT,
         product_type TEXT NOT NULL DEFAULT 'STANDARD',
         track_inventory INTEGER NOT NULL DEFAULT 1,
+        has_variants INTEGER NOT NULL DEFAULT 0,
+        track_expiry INTEGER NOT NULL DEFAULT 0,
         sale_price_minor INTEGER NOT NULL DEFAULT 0,
         cost_price_minor INTEGER NOT NULL DEFAULT 0,
         average_cost_minor INTEGER NOT NULL DEFAULT 0,
         tax_rate_bps INTEGER NOT NULL DEFAULT 1500,
+        is_tax_inclusive INTEGER NOT NULL DEFAULT 1,
+        reorder_level_scaled INTEGER NOT NULL DEFAULT 0,
         min_stock_level_scaled INTEGER NOT NULL DEFAULT 0,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
       );
       CREATE TABLE IF NOT EXISTS product_barcodes (
         id TEXT PRIMARY KEY NOT NULL,
         company_id TEXT NOT NULL,
         product_id TEXT NOT NULL,
+        variant_id TEXT,
         unit_id TEXT,
         barcode TEXT NOT NULL,
+        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
+        unit_purchase_price_minor INTEGER NOT NULL DEFAULT 0,
+        unit_sale_price_minor INTEGER NOT NULL DEFAULT 0,
         is_primary INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
       );
       CREATE TABLE IF NOT EXISTS product_units (
         id TEXT PRIMARY KEY NOT NULL,
@@ -241,7 +265,23 @@ class AppDatabase extends GeneratedDatabase {
         id TEXT PRIMARY KEY NOT NULL,
         company_id TEXT NOT NULL,
         product_id TEXT NOT NULL,
-        name_ar TEXT
+        variant_code TEXT NOT NULL DEFAULT 'DEFAULT',
+        name_ar TEXT,
+        name_en TEXT,
+        size_label TEXT,
+        color_label TEXT,
+        attributes_json TEXT NOT NULL DEFAULT '{}',
+        purchase_price_minor INTEGER NOT NULL DEFAULT 0,
+        sale_price_minor INTEGER NOT NULL DEFAULT 0,
+        min_sale_price_minor INTEGER NOT NULL DEFAULT 0,
+        wholesale_price_minor INTEGER NOT NULL DEFAULT 0,
+        reorder_level_scaled INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER,
+        updated_at INTEGER,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
       );
       CREATE TABLE IF NOT EXISTS stock_balances (
         id TEXT PRIMARY KEY NOT NULL,
@@ -249,10 +289,15 @@ class AppDatabase extends GeneratedDatabase {
         branch_id TEXT NOT NULL,
         warehouse_id TEXT NOT NULL,
         product_id TEXT NOT NULL,
+        variant_id TEXT,
         quantity_on_hand_scaled INTEGER NOT NULL DEFAULT 0,
         reserved_quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        weighted_avg_cost_scaled INTEGER NOT NULL DEFAULT 0,
         average_cost_minor INTEGER NOT NULL DEFAULT 0,
-        updated_at INTEGER NOT NULL
+        last_movement_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
       );
       CREATE TABLE IF NOT EXISTS stock_movements (id TEXT PRIMARY KEY, company_id TEXT);
       CREATE TABLE IF NOT EXISTS stock_adjustments (id TEXT PRIMARY KEY, company_id TEXT);
@@ -476,6 +521,8 @@ class AppDatabase extends GeneratedDatabase {
         setup: (rawDb) {
           rawDb.execute('PRAGMA journal_mode = WAL;');
           rawDb.execute('PRAGMA synchronous = NORMAL;');
+          rawDb.execute('PRAGMA temp_store = MEMORY;');
+          rawDb.execute('PRAGMA cache_size = -16000;');
           rawDb.execute('PRAGMA foreign_keys = ON;');
         },
       );
@@ -528,8 +575,37 @@ class AppDatabase extends GeneratedDatabase {
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON;');
           await _createAllTables();
+          await _ensureCoreSoftDeleteColumns();
         },
       );
+
+  Future<void> _ensureCoreSoftDeleteColumns() async {
+    const tablesNeedingDeletedAt = [
+      'companies',
+      'branches',
+      'warehouses',
+      'roles',
+      'users',
+      'categories',
+      'units_of_measure',
+      'products',
+      'product_variants',
+      'product_barcodes',
+    ];
+    for (final table in tablesNeedingDeletedAt) {
+      try {
+        final cols = await customSelect('PRAGMA table_info($table);').get();
+        final colNames = cols.map((r) => r.read<String>('name')).toSet();
+        if (!colNames.contains('deleted_at')) {
+          await customStatement(
+            'ALTER TABLE $table ADD COLUMN deleted_at INTEGER;',
+          );
+        }
+      } catch (_) {
+        // Ignore if table not present
+      }
+    }
+  }
 
   Future<void> _createAllTables() async {
     await customStatement('''
