@@ -414,7 +414,7 @@ class _BranchesOverviewScreenState
                     Container(
                       padding: const EdgeInsets.all(RawajSpacing.sm),
                       decoration: BoxDecoration(
-                        color: RawajColors.blueSoft,
+                        color: RawajColors.infoSoft,
                         borderRadius: RawajRadius.circularSm,
                         border: Border.all(
                           color: RawajColors.blue.withValues(alpha: 0.35),
@@ -1008,7 +1008,7 @@ class _BranchesOverviewScreenState
                         Container(
                           padding: const EdgeInsets.all(RawajSpacing.md),
                           decoration: BoxDecoration(
-                            color: RawajColors.blueSoft.withValues(alpha: 0.65),
+                            color: RawajColors.infoSoft.withValues(alpha: 0.65),
                             borderRadius: RawajRadius.circularSm,
                             border: Border.all(
                               color: RawajColors.blue.withValues(alpha: 0.25),
@@ -1106,7 +1106,7 @@ class _BranchesOverviewScreenState
                                           decoration: BoxDecoration(
                                             color: b.isMainBranch
                                                 ? RawajColors.warningSoft
-                                                : RawajColors.blueSoft,
+                                                : RawajColors.infoSoft,
                                             borderRadius:
                                                 RawajRadius.circularSm,
                                           ),
