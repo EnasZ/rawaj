@@ -1,13 +1,16 @@
 #include "win32_window.h"
 
-#include <dwmapi.h>
 #include <flutter_windows.h>
 
 #include "resource.h"
 
 namespace {
 
-/// Window attribute that enables dark mode window decorations.
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+
+/// Window attribute that enables dark mode window decorations on Windows 10+.
 ///
 /// Redefined in case the developer's machine has a Windows SDK older than
 /// version 10.0.22000.0.
@@ -15,6 +18,8 @@ namespace {
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
+
+using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
@@ -133,12 +138,41 @@ bool Win32Window::Create(const std::wstring& title,
                               static_cast<LONG>(origin.y)};
   HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  if (dpi == 0) {
+    dpi = 96;
+  }
   double scale_factor = dpi / 96.0;
+
+  int window_x = Scale(origin.x, scale_factor);
+  int window_y = Scale(origin.y, scale_factor);
+  int window_w = Scale(size.width, scale_factor);
+  int window_h = Scale(size.height, scale_factor);
+
+  // Clamp window dimensions to the target monitor's work area so smaller
+  // Windows 7 / POS screens (e.g., 1024x768, 1366x768) never clip off-screen.
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  if (monitor != nullptr && GetMonitorInfoW(monitor, &monitor_info)) {
+    const RECT& work = monitor_info.rcWork;
+    const int max_w = static_cast<int>(work.right - work.left);
+    const int max_h = static_cast<int>(work.bottom - work.top);
+    if (window_w > max_w && max_w > 0) {
+      window_w = max_w;
+    }
+    if (window_h > max_h && max_h > 0) {
+      window_h = max_h;
+    }
+    if (window_x < work.left || window_x + window_w > work.right) {
+      window_x = work.left;
+    }
+    if (window_y < work.top || window_y + window_h > work.bottom) {
+      window_y = work.top;
+    }
+  }
 
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      window_x, window_y, window_w, window_h,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
@@ -282,8 +316,16 @@ void Win32Window::UpdateTheme(HWND const window) {
                                &light_mode_size);
 
   if (result == ERROR_SUCCESS) {
-    BOOL enable_dark_mode = light_mode == 0;
-    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &enable_dark_mode, sizeof(enable_dark_mode));
+    HMODULE dwmapi_module = LoadLibraryW(L"dwmapi.dll");
+    if (dwmapi_module != nullptr) {
+      auto set_window_attr = reinterpret_cast<DwmSetWindowAttributeFn>(
+          GetProcAddress(dwmapi_module, "DwmSetWindowAttribute"));
+      if (set_window_attr != nullptr) {
+        BOOL enable_dark_mode = light_mode == 0;
+        set_window_attr(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &enable_dark_mode, sizeof(enable_dark_mode));
+      }
+      FreeLibrary(dwmapi_module);
+    }
   }
 }

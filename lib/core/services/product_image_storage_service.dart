@@ -31,7 +31,16 @@ class ProductImageStorageService {
   bool get isMobilePlatform => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   Future<Directory> _ensureProductImagesDirectory() async {
-    final docDir = await _documentsDirectoryProvider();
+    Directory docDir;
+    try {
+      docDir = await _documentsDirectoryProvider();
+    } catch (_) {
+      final fallbackBase = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['APPDATA'] ??
+          Platform.environment['USERPROFILE'] ??
+          Directory.current.path;
+      docDir = Directory(p.join(fallbackBase, 'RAWAJ'));
+    }
     final targetDir = Directory(p.join(docDir.path, 'product_images'));
     if (!await targetDir.exists()) {
       await targetDir.create(recursive: true);

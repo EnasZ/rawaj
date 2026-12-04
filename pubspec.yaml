@@ -33,22 +33,16 @@ dependencies:
   fpdart: ^1.1.1
 
   # Financial Precision, Identifiers & Localization
-  decimal: ^3.0.2
   uuid: ^4.5.1
   intl: any
 
   # Security, Password Hashing (PBKDF2/Argon2id) & AES-256-GCM Backup Encryption
   crypto: ^3.0.6
   cryptography: ^2.7.0
-  flutter_secure_storage: ^9.2.2
 
   # Optional Encrypted Google Drive Backup Client
   googleapis: ^13.2.0
   googleapis_auth: ^1.6.0
-
-  # Thermal Receipt & A4 PDF Reporting
-  pdf: ^3.11.1
-  printing: ^5.13.4
 
   # Cross-Platform Product Image Picking & Local Compression (Android Gallery + Windows File Picker)
   image_picker: ^1.1.2

@@ -175,7 +175,16 @@ class BackupRepositoryImpl implements IBackupRepository {
       }
       return dir;
     }
-    final supportDir = await getApplicationSupportDirectory();
+    Directory supportDir;
+    try {
+      supportDir = await getApplicationSupportDirectory();
+    } catch (_) {
+      final fallbackBase = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['APPDATA'] ??
+          Platform.environment['USERPROFILE'] ??
+          Directory.current.path;
+      supportDir = Directory(p.join(fallbackBase, 'RAWAJ'));
+    }
     final dir = Directory(p.join(supportDir.path, 'BizFlow', 'backups'));
     if (!await dir.exists()) {
       await dir.create(recursive: true);

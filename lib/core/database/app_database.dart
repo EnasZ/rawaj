@@ -510,7 +510,16 @@ class AppDatabase extends GeneratedDatabase {
 
   static QueryExecutor _openDefault() {
     return LazyDatabase(() async {
-      final appDir = await getApplicationSupportDirectory();
+      Directory appDir;
+      try {
+        appDir = await getApplicationSupportDirectory();
+      } catch (_) {
+        final fallbackBase = Platform.environment['LOCALAPPDATA'] ??
+            Platform.environment['APPDATA'] ??
+            Platform.environment['USERPROFILE'] ??
+            Directory.current.path;
+        appDir = Directory(p.join(fallbackBase, 'RAWAJ'));
+      }
       final dbDir = Directory(p.join(appDir.path, 'BizFlow', 'databases'));
       if (!await dbDir.exists()) {
         await dbDir.create(recursive: true);
@@ -519,7 +528,12 @@ class AppDatabase extends GeneratedDatabase {
       return NativeDatabase.createInBackground(
         file,
         setup: (rawDb) {
-          rawDb.execute('PRAGMA journal_mode = WAL;');
+          rawDb.execute('PRAGMA busy_timeout = 5000;');
+          try {
+            rawDb.execute('PRAGMA journal_mode = WAL;');
+          } catch (_) {
+            // Fallback gracefully on filesystems (e.g., FAT32/network shares) without WAL support.
+          }
           rawDb.execute('PRAGMA synchronous = NORMAL;');
           rawDb.execute('PRAGMA temp_store = MEMORY;');
           rawDb.execute('PRAGMA cache_size = -16000;');
