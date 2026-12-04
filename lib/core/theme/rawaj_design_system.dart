@@ -120,6 +120,108 @@ abstract final class RawajModulePalette {
   }
 }
 
+/// Deterministic semantic color & icon palette per product category
+/// (Coffee/بن = brown, Drinks/مشروبات = sky/teal, Sweets/حلويات = berry/rose, Spices/عطارة = saffron, etc.).
+abstract final class RawajCategoryPalette {
+  static const List<(Color light, Color dark)> _fallbackSwatches = [
+    (Color(0xFF0F766E), Color(0xFF2DD4BF)), // Teal
+    (Color(0xFF6D28D9), Color(0xFFA78BFA)), // Purple
+    (Color(0xFF15803D), Color(0xFF4ADE80)), // Forest
+    (Color(0xFFBE123C), Color(0xFFFB7185)), // Crimson Rose
+    (Color(0xFF1D4ED8), Color(0xFF60A5FA)), // Cobalt
+    (Color(0xFFB45309), Color(0xFFFBBF24)), // Ochre
+    (Color(0xFF0891B2), Color(0xFF22D3EE)), // Cyan
+    (Color(0xFF7C3AED), Color(0xFFC084FC)), // Violet
+  ];
+
+  static ({Color accent, Color border, Color tint, IconData icon}) forCategory({
+    String? categoryId,
+    String? categoryName,
+    bool isDark = false,
+  }) {
+    final name = (categoryName ?? '').trim().toLowerCase();
+    final Color light;
+    final Color dark;
+    final IconData icon;
+
+    if (name.contains('بن') ||
+        name.contains('قهوة') ||
+        name.contains('محمص') ||
+        name.contains('تحميص') ||
+        name.contains('إسبريسو') ||
+        name.contains('coffee')) {
+      light = const Color(0xFF8B4513);
+      dark = const Color(0xFFE09F67);
+      icon = Icons.coffee_rounded;
+    } else if (name.contains('مشروب') ||
+        name.contains('كافيه') ||
+        name.contains('عصير') ||
+        name.contains('عصائر') ||
+        name.contains('شاي') ||
+        name.contains('drink') ||
+        name.contains('beverage')) {
+      light = const Color(0xFF0284C7);
+      dark = const Color(0xFF38BDF8);
+      icon = Icons.local_cafe_rounded;
+    } else if (name.contains('حلو') ||
+        name.contains('مخبوز') ||
+        name.contains('كيك') ||
+        name.contains('دونات') ||
+        name.contains('شوكولات') ||
+        name.contains('sweet') ||
+        name.contains('dessert')) {
+      light = const Color(0xFFDB2777);
+      dark = const Color(0xFFF472B6);
+      icon = Icons.cake_rounded;
+    } else if (name.contains('تمور') ||
+        name.contains('تمر') ||
+        name.contains('مكسرات') ||
+        name.contains('nut') ||
+        name.contains('date')) {
+      light = const Color(0xFFB45309);
+      dark = const Color(0xFFFBBF24);
+      icon = Icons.spa_rounded;
+    } else if (name.contains('عطار') ||
+        name.contains('توابل') ||
+        name.contains('بهار') ||
+        name.contains('spice')) {
+      light = const Color(0xFFEA580C);
+      dark = const Color(0xFFFB923C);
+      icon = Icons.grass_rounded;
+    } else if (name.contains('طعام') ||
+        name.contains('أطعم') ||
+        name.contains('وجب') ||
+        name.contains('مأكول') ||
+        name.contains('food')) {
+      light = const Color(0xFF15803D);
+      dark = const Color(0xFF4ADE80);
+      icon = Icons.restaurant_rounded;
+    } else if (name.isEmpty && (categoryId == null || categoryId.isEmpty)) {
+      light = const Color(0xFF475569);
+      dark = const Color(0xFF94A3B8);
+      icon = Icons.inventory_2_outlined;
+    } else {
+      final seed = '${categoryId ?? ''}:$name';
+      int hash = 0;
+      for (int i = 0; i < seed.length; i++) {
+        hash = ((hash * 31) + seed.codeUnitAt(i)) & 0x7FFFFFFF;
+      }
+      final pair = _fallbackSwatches[hash % _fallbackSwatches.length];
+      light = pair.$1;
+      dark = pair.$2;
+      icon = Icons.category_rounded;
+    }
+
+    final accent = isDark ? dark : light;
+    return (
+      accent: accent,
+      border: accent.withValues(alpha: isDark ? 0.80 : 0.72),
+      tint: accent.withValues(alpha: isDark ? 0.16 : 0.08),
+      icon: icon,
+    );
+  }
+}
+
 /// Consistent 4px-grid Spacing Scale for RAWAJ ERP.
 abstract final class RawajSpacing {
   static const double xxs = 4.0;
@@ -587,8 +689,14 @@ class RawajLogo extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           badge,
-          const SizedBox(width: 10),
-          wordmarkColumn,
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: wordmarkColumn,
+            ),
+          ),
         ],
       );
     }
@@ -608,7 +716,8 @@ typedef RawajBrandMark = RawajLogo;
 
 /// Selective Glassmorphic Surface Card.
 /// Uses real [BackdropFilter] only when [useBlur] is true (headers, docks, hero panels).
-/// Defaults to high-contrast translucent gradient + specular border for 60fps scrolling lists.
+/// Wraps inner content in a transparent [Material] so child [ListTile] & [InkWell] splashes
+/// always render properly without framework warnings.
 class RawajGlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -618,6 +727,7 @@ class RawajGlassCard extends StatelessWidget {
   final Color? tintColor;
   final Color? backgroundColor;
   final Color? borderColor;
+  final double? borderWidth;
   final RawajModule? module;
   final Color? accentColor;
   final VoidCallback? onTap;
@@ -633,6 +743,7 @@ class RawajGlassCard extends StatelessWidget {
     this.tintColor,
     this.backgroundColor,
     this.borderColor,
+    this.borderWidth,
     this.module,
     this.accentColor,
     this.onTap,
@@ -652,11 +763,18 @@ class RawajGlassCard extends StatelessWidget {
         (isDark ? RawajColors.darkSurfaceGlass : RawajColors.lightSurfaceGlass);
 
     final resolvedBorderColor = borderColor ??
-        (effectiveAccent != null
-            ? effectiveAccent.withValues(alpha: isDark ? 0.55 : 0.42)
-            : (isDark
-                ? RawajColors.darkSpecularBorder
-                : RawajColors.lightSpecularBorder));
+        (accentColor != null
+            ? accentColor!.withValues(alpha: isDark ? 0.78 : 0.68)
+            : (moduleColors != null
+                ? moduleColors.border
+                : (isDark
+                    ? RawajColors.darkSpecularBorder
+                    : RawajColors.lightSpecularBorder)));
+
+    final resolvedBorderWidth = borderWidth ??
+        (accentColor != null || borderColor != null
+            ? 1.8
+            : (moduleColors != null ? 1.5 : 1.2));
 
     final decoration = BoxDecoration(
       color: baseFill,
@@ -679,22 +797,40 @@ class RawajGlassCard extends StatelessWidget {
       border: customBorder ??
           Border.all(
             color: resolvedBorderColor,
-            width: effectiveAccent != null ? 1.5 : 1.2,
+            width: resolvedBorderWidth,
           ),
       boxShadow: [
         BoxShadow(
           color: (effectiveAccent ?? RawajColors.navy)
-              .withValues(alpha: isDark ? 0.22 : 0.07),
+              .withValues(alpha: isDark ? 0.22 : 0.08),
           blurRadius: 14,
           offset: const Offset(0, 4),
         ),
       ],
     );
 
+    final innerBody = Material(
+      type: MaterialType.transparency,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: onTap != null
+          ? InkWell(
+              borderRadius: radius,
+              onTap: onTap,
+              child: Padding(
+                padding: padding,
+                child: child,
+              ),
+            )
+          : Padding(
+              padding: padding,
+              child: child,
+            ),
+    );
+
     Widget content = Container(
-      padding: padding,
       decoration: decoration,
-      child: child,
+      child: innerBody,
     );
 
     if (useBlur) {
@@ -702,17 +838,6 @@ class RawajGlassCard extends StatelessWidget {
         borderRadius: radius,
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: content,
-        ),
-      );
-    }
-
-    if (onTap != null) {
-      content = Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
           child: content,
         ),
       );
@@ -852,7 +977,9 @@ class RawajGlassHeader extends StatelessWidget {
                 Flexible(
                   flex: 0,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxW * 0.42),
+                    constraints: BoxConstraints(
+                      maxWidth: maxW * (maxW >= 640 ? 0.38 : 0.34),
+                    ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: trailingAction!,
@@ -875,7 +1002,7 @@ class RawajGlassHeader extends StatelessWidget {
                   borderRadius: RawajRadius.circularSm,
                   child: RawajLogo(
                     size: isCompact ? 30 : 38,
-                    showWordmark: !isCompact,
+                    showWordmark: maxW >= 640,
                   ),
                 ),
             ],
@@ -1087,12 +1214,13 @@ class RawajSearchField extends StatelessWidget {
   }
 }
 
-/// Interactive Filter Pill / Segmented Category Button (e.g., مشروبات، أطعمة، حلويات، وجبات).
+/// Interactive Filter Pill / Segmented Category Button (e.g., مشروبات، بن، حلويات).
 class RawajCategoryPill extends StatelessWidget {
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
   final IconData? icon;
+  final Color? accentColor;
 
   const RawajCategoryPill({
     super.key,
@@ -1101,11 +1229,17 @@ class RawajCategoryPill extends StatelessWidget {
     bool? selected,
     required this.onTap,
     this.icon,
+    this.accentColor,
   }) : isSelected = isSelected ?? selected ?? false;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeBg = accentColor ?? RawajColors.navy;
+    final idleBorder = accentColor != null
+        ? accentColor!.withValues(alpha: isDark ? 0.65 : 0.55)
+        : (isDark ? RawajColors.darkBorder : RawajColors.lightBorder);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1113,45 +1247,60 @@ class RawajCategoryPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(RawajRadius.pill),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected
-                ? RawajColors.navy
+                ? activeBg
                 : (isDark
-                    ? RawajColors.darkSurface.withValues(alpha: 0.75)
-                    : Colors.white.withValues(alpha: 0.85)),
+                    ? RawajColors.darkSurface.withValues(alpha: 0.78)
+                    : Colors.white.withValues(alpha: 0.90)),
             borderRadius: BorderRadius.circular(RawajRadius.pill),
             border: Border.all(
-              color: isSelected
-                  ? RawajColors.navy
-                  : (isDark ? RawajColors.darkBorder : RawajColors.lightBorder),
+              color: isSelected ? activeBg : idleBorder,
+              width: accentColor != null ? 1.5 : 1.0,
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (accentColor != null && !isSelected) ...[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               if (icon != null) ...[
                 Icon(
                   icon,
                   size: 16,
                   color: isSelected
                       ? Colors.white
-                      : (isDark
-                          ? RawajColors.darkPrimaryText
-                          : RawajColors.navy),
+                      : (accentColor ??
+                          (isDark
+                              ? RawajColors.darkPrimaryText
+                              : RawajColors.navy)),
                 ),
                 const SizedBox(width: 6),
               ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark
-                          ? RawajColors.darkPrimaryText
-                          : RawajColors.lightPrimaryText),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark
+                            ? RawajColors.darkPrimaryText
+                            : RawajColors.lightPrimaryText),
+                  ),
                 ),
               ),
             ],
@@ -1482,6 +1631,7 @@ class RawajDropdown<T> extends StatelessWidget {
         DropdownButtonFormField<T>(
           key: ValueKey<T?>(value),
           initialValue: value,
+          isExpanded: true,
           items: items,
           onChanged: onChanged,
           decoration: InputDecoration(
@@ -1537,24 +1687,30 @@ class RawajDatePicker extends StatelessWidget {
               color: isDark ? RawajColors.cyan : RawajColors.navy,
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (label.isNotEmpty)
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (label.isNotEmpty)
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                          ),
+                    ),
                   Text(
-                    label,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
+                    formattedValue,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
-                Text(
-                  formattedValue,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

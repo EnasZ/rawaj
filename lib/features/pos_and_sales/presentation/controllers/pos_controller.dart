@@ -662,6 +662,35 @@ class PosController extends AsyncNotifier<PosState> {
     }
   }
 
+  /// Updates a product's compressed local image path from POS and refreshes grid immediately.
+  Future<void> updateProductImageInPos({
+    required ProductEntity product,
+    String? imagePath,
+    bool clearImage = false,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+
+    await ref.read(catalogControllerProvider.notifier).updateProductMetadata(
+          product.copyWith(
+            imagePath: imagePath,
+            clearImagePath: clearImage,
+          ),
+        );
+
+    final ctx = _resolveAccessContext();
+    final refreshed = await _loadWorkspace(
+      ctx,
+      cashierName: current.cashierName,
+    );
+    _lastSuccessMessage = clearImage
+        ? 'تمت إزالة صورة الصنف (${product.nameAr}).'
+        : 'تم حفظ صورة الصنف (${product.nameAr}) من الجهاز بنجاح.';
+    state = AsyncData(
+      refreshed.copyWith(successMessage: _lastSuccessMessage),
+    );
+  }
+
   /// Seeds the 30-item Coffee & Roastery demo with 30 stock per item directly from POS.
   Future<int> seedLargeCoffeeDemoInPos() async {
     final current = state.valueOrNull;

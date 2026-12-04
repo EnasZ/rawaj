@@ -2778,6 +2778,21 @@ class AppDatabase extends GeneratedDatabase {
     } catch (_) {
       // Ignore if products table is not yet created
     }
+    try {
+      await _upgradeSalesInvoicesToV11IfNeeded();
+    } catch (_) {}
+    try {
+      final bcsCols =
+          await customSelect('PRAGMA table_info(branch_credit_settings);').get();
+      if (bcsCols.isNotEmpty) {
+        final bcsNames = bcsCols.map((c) => c.read<String>('name')).toSet();
+        if (!bcsNames.contains('require_manager_approval_over_limit')) {
+          await customStatement(
+            'ALTER TABLE branch_credit_settings ADD COLUMN require_manager_approval_over_limit INTEGER NOT NULL DEFAULT 0;',
+          );
+        }
+      }
+    } catch (_) {}
   }
 
   /// Non-destructive Schema v12 migration:

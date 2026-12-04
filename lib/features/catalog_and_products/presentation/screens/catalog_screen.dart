@@ -84,9 +84,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           builder: (context, constraints) {
             final isDesktop =
                 constraints.maxWidth >= AppConstants.desktopBreakpoint;
+            final isNarrow = constraints.maxWidth < 600;
 
             return Padding(
-              padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+              padding: EdgeInsets.all(
+                isNarrow ? BizDesignTokens.spaceSm : BizDesignTokens.spaceLg,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -241,8 +244,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           runSpacing: BizDesignTokens.spaceMd,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            SizedBox(
-              width: 280,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 160, maxWidth: 270),
               child: BizTextField(
                 controller: _searchController,
                 label: strings.searchProductsHint,
@@ -258,9 +261,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 },
               ),
             ),
-            SizedBox(
-              width: 220,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 150, maxWidth: 230),
               child: DropdownButtonFormField<String?>(
+                isExpanded: true,
                 initialValue: state.filterQuery.categoryId,
                 decoration: InputDecoration(
                   labelText: strings.categoryFilterLabel,
@@ -268,12 +272,18 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 items: [
                   DropdownMenuItem<String?>(
                     value: null,
-                    child: Text(strings.allCategoriesLabel),
+                    child: Text(
+                      strings.allCategoriesLabel,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   ...state.categories.map(
                     (c) => DropdownMenuItem<String?>(
                       value: c.id,
-                      child: Text(c.nameAr),
+                      child: Text(
+                        c.nameAr,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ],
@@ -301,8 +311,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     );
               },
             ),
-            SizedBox(
-              width: 260,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 160, maxWidth: 260),
               child: Row(
                 children: [
                   Expanded(
@@ -379,42 +389,71 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   Widget _buildProductThumbnail(
+    BuildContext context,
     ProductEntity p, {
-    double size = 44,
+    double size = 60,
+    String? categoryName,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final catVisual = RawajCategoryPalette.forCategory(
+      categoryName ?? p.nameAr,
+      categoryId: p.categoryId,
+      isDark: isDark,
+    );
     final hasFile = ProductImageStorageService.fileExistsSync(p.imagePath);
-    if (hasFile) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Image.file(
-          File(p.imagePath!),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _buildPlaceholderAvatar(p, size: size),
-        ),
-      );
-    }
-    return _buildPlaceholderAvatar(p, size: size);
-  }
-
-  Widget _buildPlaceholderAvatar(ProductEntity p, {double size = 44}) {
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: p.isActive
-            ? BizDesignTokens.primaryBlue.withValues(alpha: 0.12)
-            : BizDesignTokens.slate400.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: catVisual.border,
+          width: 2,
+        ),
+        color: catVisual.tint,
+      ),
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
+        child: hasFile
+            ? Image.file(
+                File(p.imagePath!),
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    _buildPlaceholderAvatar(p, size: size, catVisual: catVisual),
+              )
+            : _buildPlaceholderAvatar(p, size: size, catVisual: catVisual),
+      ),
+    );
+  }
+
+  Widget _buildPlaceholderAvatar(
+    ProductEntity p, {
+    double size = 60,
+    ({Color accent, Color border, Color tint, IconData icon})? catVisual,
+  }) {
+    final accent = catVisual?.accent ??
+        (p.isActive ? BizDesignTokens.primaryBlue : BizDesignTokens.slate500);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.14),
+            accent.withValues(alpha: 0.26),
+          ],
+        ),
       ),
       alignment: Alignment.center,
       child: Icon(
-        p.hasVariants ? Icons.style : Icons.inventory_2_outlined,
-        size: size * 0.52,
-        color: p.isActive
-            ? BizDesignTokens.primaryBlue
-            : BizDesignTokens.slate500,
+        catVisual?.icon ??
+            (p.hasVariants ? Icons.style : Icons.inventory_2_outlined),
+        size: size * 0.54,
+        color: p.isActive ? accent : BizDesignTokens.slate500,
       ),
     );
   }
@@ -426,13 +465,14 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     String? selectedProductId, {
     bool showInlineDetails = false,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return RawajGlassCard(
       module: RawajModule.inventory,
       padding: EdgeInsets.zero,
       child: ListView.separated(
         padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
         itemCount: state.products.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final item = state.products[index];
           final p = item.product;
@@ -444,65 +484,97 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               .where((c) => c.id == p.categoryId)
               .firstOrNull;
           final isSelected = p.id == selectedProductId;
+          final catVisual = RawajCategoryPalette.forCategory(
+            category?.nameAr ?? p.nameAr,
+            categoryId: p.categoryId,
+            isDark: isDark,
+          );
 
           return Column(
             children: [
-              ListTile(
-                selected: isSelected,
-                leading: _buildProductThumbnail(p, size: 46),
-                title: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        p.nameAr,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
+              Container(
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? catVisual.tint
+                      : Theme.of(context).colorScheme.surface.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isSelected ? catVisual.accent : catVisual.border,
+                    width: isSelected ? 2.2 : 1.5,
+                  ),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    selected: isSelected,
+                    leading: _buildProductThumbnail(
+                      context,
+                      p,
+                      size: 58,
+                      categoryName: category?.nameAr,
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.isActive
-                            ? BizDesignTokens.emeraldGreen.withValues(alpha: 0.15)
-                            : BizDesignTokens.crimsonRed.withValues(alpha: 0.15),
-                        borderRadius:
-                            BorderRadius.circular(BizDesignTokens.radiusSm),
-                      ),
-                      child: Text(
-                        p.isActive
-                            ? strings.activeStatusLabel
-                            : strings.disabledStatusLabel,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: p.isActive
-                              ? BizDesignTokens.emeraldGreen
-                              : BizDesignTokens.crimsonRed,
+                    title: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            p.nameAr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.isActive
+                                ? BizDesignTokens.emeraldGreen
+                                    .withValues(alpha: 0.15)
+                                : BizDesignTokens.crimsonRed
+                                    .withValues(alpha: 0.15),
+                            borderRadius:
+                                BorderRadius.circular(BizDesignTokens.radiusSm),
+                          ),
+                          child: Text(
+                            p.isActive
+                                ? strings.activeStatusLabel
+                                : strings.disabledStatusLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: p.isActive
+                                  ? BizDesignTokens.emeraldGreen
+                                  : BizDesignTokens.crimsonRed,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    subtitle: Text(
+                      'SKU: ${p.sku} • ${category?.nameAr ?? strings.uncategorizedLabel} • '
+                      'البيع: ${_formatMinorMoney(defaultVariant?.salePriceMinor ?? 0)} (${baseUnit?.nameAr ?? ""}) • '
+                      'الباركودات: ${item.barcodes.length} • المتغيرات: ${item.variants.length}',
+                    ),
+                    onTap: () {
+                      setState(() {
+                        _selectedProductId = p.id;
+                      });
+                    },
+                    trailing: IconButton(
+                      tooltip: strings.editProductButton,
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _showProductEditorDialog(
+                        context,
+                        strings,
+                        state,
+                        existing: item,
                       ),
                     ),
-                  ],
-                ),
-                subtitle: Text(
-                  'SKU: ${p.sku} • ${category?.nameAr ?? strings.uncategorizedLabel} • '
-                  'البيع: ${_formatMinorMoney(defaultVariant?.salePriceMinor ?? 0)} (${baseUnit?.nameAr ?? ""}) • '
-                  'الباركودات: ${item.barcodes.length} • المتغيرات: ${item.variants.length}',
-                ),
-                onTap: () {
-                  setState(() {
-                    _selectedProductId = p.id;
-                  });
-                },
-                trailing: IconButton(
-                  tooltip: strings.editProductButton,
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => _showProductEditorDialog(
-                    context,
-                    strings,
-                    state,
-                    existing: item,
                   ),
                 ),
               ),
@@ -532,9 +604,19 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final p = aggregate.product;
     final defaultVariant = aggregate.variants.firstOrNull;
     final baseUnit = state.units.where((u) => u.id == p.baseUnitId).firstOrNull;
+    final category = state.categories
+        .where((c) => c.id == p.categoryId)
+        .firstOrNull;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final catVisual = RawajCategoryPalette.forCategory(
+      category?.nameAr ?? p.nameAr,
+      categoryId: p.categoryId,
+      isDark: isDark,
+    );
 
     return RawajGlassCard(
       module: RawajModule.inventory,
+      accentColor: catVisual.accent,
       padding: EdgeInsets.zero,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
@@ -544,7 +626,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _buildProductThumbnail(p, size: 60),
+                _buildProductThumbnail(
+                  context,
+                  p,
+                  size: 76,
+                  categoryName: category?.nameAr,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -602,8 +689,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               ],
             ),
             const SizedBox(height: BizDesignTokens.spaceLg),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 Text(
                   '${strings.barcodesSectionTitle} (${aggregate.barcodes.length})',
@@ -652,8 +742,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 );
               }),
             const Divider(height: BizDesignTokens.spaceLg),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 Text(
                   '${strings.variantsSectionTitle} (${aggregate.variants.length})',
@@ -870,9 +963,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     ? '${strings.addProductButton} (مع السعر والرصيد والصورة)'
                     : '${strings.editProductButton} والسعر والصورة',
               ),
-              content: SizedBox(
-                width: 520,
-                child: SingleChildScrollView(
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -921,22 +1016,22 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         child: Row(
                           children: [
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                               child: Container(
-                                width: 64,
-                                height: 64,
+                                width: 86,
+                                height: 86,
                                 color: RawajColors.infoSoft,
                                 alignment: Alignment.center,
                                 child: hasLocalFile
                                     ? Image.file(
                                         File(selectedImagePath!),
-                                        width: 64,
-                                        height: 64,
+                                        width: 86,
+                                        height: 86,
                                         fit: BoxFit.cover,
                                       )
                                     : const Icon(
                                         Icons.image_outlined,
-                                        size: 30,
+                                        size: 36,
                                         color: RawajColors.navy,
                                       ),
                               ),
@@ -987,6 +1082,20 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                                           picked;
                                                       clearImage = false;
                                                     });
+                                                  }
+                                                } catch (e) {
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(context)
+                                                        .showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'تعذر اختيار الصورة من الجهاز: $e',
+                                                        ),
+                                                        backgroundColor:
+                                                            RawajColors
+                                                                .errorCrimson,
+                                                      ),
+                                                    );
                                                   }
                                                 } finally {
                                                   if (ctx.mounted) {
@@ -1075,6 +1184,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String?>(
+                              isExpanded: true,
                               initialValue: selectedCategoryId,
                               decoration: InputDecoration(
                                 labelText: strings.categoryFilterLabel,
@@ -1082,12 +1192,18 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                               items: [
                                 DropdownMenuItem<String?>(
                                   value: null,
-                                  child: Text(strings.uncategorizedLabel),
+                                  child: Text(
+                                    strings.uncategorizedLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                                 ...state.categories.map(
                                   (c) => DropdownMenuItem<String?>(
                                     value: c.id,
-                                    child: Text(c.nameAr),
+                                    child: Text(
+                                      c.nameAr,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1099,6 +1215,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                             const SizedBox(width: BizDesignTokens.spaceSm),
                             Expanded(
                               child: DropdownButtonFormField<String>(
+                                isExpanded: true,
                                 initialValue: selectedUnitId,
                                 decoration: const InputDecoration(
                                   labelText: 'طريقة البيع / الوحدة',
@@ -1111,6 +1228,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                           u.code == 'KG' || u.code == 'GRM'
                                               ? '${u.nameAr} — يباع بالجرام والكيلو'
                                               : '${u.nameAr} (${u.code})',
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     )
@@ -1198,6 +1316,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         ),
                     ],
                   ),
+                ),
                 ),
               ),
               actions: [
@@ -1318,62 +1437,73 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           builder: (ctx, setDialogState) {
             return AlertDialog(
               title: Text(strings.addBarcodeButton),
-              content: SizedBox(
-                width: 440,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    BizTextField(
-                      controller: barcodeCtrl,
-                      label: 'رقم الباركود (EAN / UPC / كود داخلي)',
-                    ),
-                    const SizedBox(height: BizDesignTokens.spaceSm),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedUnitId,
-                      decoration: const InputDecoration(
-                        labelText: 'الوحدة المرتبطة بهذا الباركود',
-                      ),
-                      items: state.units
-                          .map(
-                            (u) => DropdownMenuItem<String>(
-                              value: u.id,
-                              child: Text('${u.nameAr} (${u.code})'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() => selectedUnitId = val);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: BizDesignTokens.spaceSm),
-                    BizTextField(
-                      controller: factorCtrl,
-                      label:
-                          'معامل التحويل إلى الوحدة الأساسية (مثال: 12 للكرتون)',
-                      keyboardType: TextInputType.number,
-                    ),
-                    const SizedBox(height: BizDesignTokens.spaceSm),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedVariantId,
-                      decoration: const InputDecoration(
-                        labelText: 'المتغير المرتبط',
-                      ),
-                      items: aggregate.variants
-                          .map(
-                            (v) => DropdownMenuItem<String>(
-                              value: v.id,
-                              child: Text('${v.nameAr} (${v.variantCode})'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() => selectedVariantId = val);
-                        }
-                      },
-                    ),
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        BizTextField(
+                          controller: barcodeCtrl,
+                          label: 'رقم الباركود (EAN / UPC / كود داخلي)',
+                        ),
+                        const SizedBox(height: BizDesignTokens.spaceSm),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: selectedUnitId,
+                          decoration: const InputDecoration(
+                            labelText: 'الوحدة المرتبطة بهذا الباركود',
+                          ),
+                          items: state.units
+                              .map(
+                                (u) => DropdownMenuItem<String>(
+                                  value: u.id,
+                                  child: Text(
+                                    '${u.nameAr} (${u.code})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setDialogState(() => selectedUnitId = val);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: BizDesignTokens.spaceSm),
+                        BizTextField(
+                          controller: factorCtrl,
+                          label:
+                              'معامل التحويل إلى الوحدة الأساسية (مثال: 12 للكرتون)',
+                          keyboardType: TextInputType.number,
+                        ),
+                        const SizedBox(height: BizDesignTokens.spaceSm),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: selectedVariantId,
+                          decoration: const InputDecoration(
+                            labelText: 'المتغير المرتبط',
+                          ),
+                          items: aggregate.variants
+                              .map(
+                                (v) => DropdownMenuItem<String>(
+                                  value: v.id,
+                                  child: Text(
+                                    '${v.nameAr} (${v.variantCode})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setDialogState(() => selectedVariantId = val);
+                            }
+                          },
+                        ),
                     const SizedBox(height: BizDesignTokens.spaceSm),
                     Row(
                       children: [
@@ -1399,7 +1529,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       value: isPrimary,
                       onChanged: (v) => setDialogState(() => isPrimary = v),
                     ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
               actions: [

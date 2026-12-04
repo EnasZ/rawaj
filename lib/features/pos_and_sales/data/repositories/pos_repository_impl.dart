@@ -201,7 +201,7 @@ class PosRepositoryImpl implements IPosRepository {
         // 2a. Check per-branch credit settings
         final branchCreditRow = await _db.customSelect(
           '''
-          SELECT credit_enabled, default_due_days, require_manager_approval
+          SELECT credit_enabled, default_due_days, require_manager_approval_over_limit
           FROM branch_credit_settings
           WHERE company_id = ? AND branch_id = ?
           LIMIT 1;
@@ -593,10 +593,11 @@ class PosRepositoryImpl implements IPosRepository {
     } on _PosTxException catch (e) {
       return Left(e.failure);
     } catch (e) {
+      final firstLine = e.toString().split('\n').first.trim();
       return Left(
         DatabaseFailure(
           code: 'ERR_POS_SALE_TX',
-          messageAr: 'تعذر حفظ فاتورة المبيعات في قاعدة البيانات.',
+          messageAr: 'تعذر حفظ فاتورة المبيعات في قاعدة البيانات ($firstLine).',
           messageEn: 'Failed to persist POS cash sale: $e',
         ),
       );
@@ -1623,25 +1624,43 @@ class PosRepositoryImpl implements IPosRepository {
       ],
     ).get();
 
-    late final int nextNum;
+    final typeTag = docType == 'RETURN' ? 'RET' : 'INV';
+    int nextNum = seqRows.isEmpty ? 1 : (seqRows.first.read<int>('last_number') + 1);
+    String candidate = '$invoicePrefix-$typeTag-${nextNum.toString().padLeft(6, '0')}';
+
+    // Ensure candidate invoice number does not collide with any imported/seeded row.
+    for (int guard = 0; guard < 500; guard++) {
+      final existingInv = await _db.customSelect(
+        'SELECT 1 FROM sales_invoices WHERE company_id = ? AND invoice_number = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(candidate),
+        ],
+      ).get();
+      if (existingInv.isEmpty) {
+        break;
+      }
+      nextNum += 1;
+      candidate = '$invoicePrefix-$typeTag-${nextNum.toString().padLeft(6, '0')}';
+    }
+
     if (seqRows.isEmpty) {
-      nextNum = 1;
       await _db.customStatement(
         '''
         INSERT INTO branch_invoice_sequences (
           id, company_id, branch_id, doc_type, last_number, updated_at
-        ) VALUES (?, ?, ?, ?, 1, ?);
+        ) VALUES (?, ?, ?, ?, ?, ?);
         ''',
         [
           IdGenerator.newUuidV7(),
           companyId,
           branchId,
           docType,
+          nextNum,
           timestamp,
         ],
       );
     } else {
-      nextNum = seqRows.first.read<int>('last_number') + 1;
       await _db.customStatement(
         '''
         UPDATE branch_invoice_sequences
@@ -1652,9 +1671,7 @@ class PosRepositoryImpl implements IPosRepository {
       );
     }
 
-    final typeTag = docType == 'RETURN' ? 'RET' : 'INV';
-    final padded = nextNum.toString().padLeft(6, '0');
-    return '$invoicePrefix-$typeTag-$padded';
+    return candidate;
   }
 
   Future<List<SalesInvoiceLineEntity>> _loadInvoiceLines(

@@ -1544,8 +1544,8 @@ class CustomersRepositoryImpl implements ICustomersRepository {
           INSERT INTO customer_branch_credit_limits (
             id, company_id, branch_id, customer_id,
             is_credit_allowed, credit_limit_minor, payment_terms_days,
-            created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
           ''',
           [
             rowId,
@@ -1555,7 +1555,6 @@ class CustomersRepositoryImpl implements ICustomersRepository {
             isCreditAllowed ? 1 : 0,
             creditLimitMinor,
             paymentTermsDays,
-            now,
             now,
           ],
         );

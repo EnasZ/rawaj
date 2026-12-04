@@ -272,6 +272,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isCompact = constraints.maxWidth < 860;
+          final isVeryCompact = constraints.maxWidth < 460;
           return Row(
             children: [
               InkWell(
@@ -279,7 +280,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 borderRadius: RawajRadius.circularSm,
                 child: const RawajLogo(size: 30, showWordmark: false),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,6 +292,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
+                            fontSize: isVeryCompact ? 13.5 : null,
                           ),
                     ),
                     Text(
@@ -362,7 +364,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ],
                 ),
               SizedBox(
-                width: isCompact ? 150 : 200,
+                width: isVeryCompact ? 115 : (isCompact ? 145 : 195),
                 child: DropdownButtonFormField<String>(
                   initialValue: state.selectedWarehouseId,
                   isExpanded: true,
@@ -391,7 +393,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   },
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               RawajRefreshButton(
                 compact: true,
                 accentColor: palette.accent,
@@ -433,25 +435,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= AppConstants.tabletBreakpoint;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         final catalogPane = RawajGlassCard(
           module: RawajModule.sales,
           padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+          child: LayoutBuilder(
+            builder: (paneCtx, paneConstraints) {
+              final narrowPane = paneConstraints.maxWidth < 430;
+              final searchField = RawajSearchField(
+                controller: _searchController,
+                hintText: 'بحث بالاسم أو SKU...',
+                onChanged: (v) => setState(() => _searchQuery = v),
+              );
+              final barcodeControls = Row(
                 children: [
                   Expanded(
-                    flex: 3,
-                    child: RawajSearchField(
-                      controller: _searchController,
-                      hintText: 'بحث بالاسم أو SKU...',
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    flex: 2,
                     child: BizTextField(
                       controller: _barcodeController,
                       label: 'باركود',
@@ -533,8 +531,24 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     },
                   ),
                 ],
-              ),
-              const SizedBox(height: 6),
+              );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (narrowPane) ...[
+                    searchField,
+                    const SizedBox(height: 6),
+                    barcodeControls,
+                  ] else
+                    Row(
+                      children: [
+                        Expanded(flex: 3, child: searchField),
+                        const SizedBox(width: 6),
+                        Expanded(flex: 3, child: barcodeControls),
+                      ],
+                    ),
+                  const SizedBox(height: 6),
               // Compact Single-Line Quick Gram Selector Bar
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -603,7 +617,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 ),
               ),
               const SizedBox(height: 6),
-              // Compact Category Filter Pills
+              // Compact Category Filter Pills with distinct category accent colors
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -616,17 +630,24 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         onTap: () => setState(() => _selectedCategoryId = null),
                       ),
                     ),
-                    ...state.categories.map(
-                      (cat) => Padding(
+                    ...state.categories.map((cat) {
+                      final catVisual = RawajCategoryPalette.forCategory(
+                        categoryId: cat.id,
+                        categoryName: cat.nameAr,
+                        isDark: isDark,
+                      );
+                      return Padding(
                         padding: const EdgeInsetsDirectional.only(end: 6),
                         child: RawajCategoryPill(
                           label: cat.nameAr,
+                          icon: catVisual.icon,
+                          accentColor: catVisual.accent,
                           selected: _selectedCategoryId == cat.id,
                           onTap: () =>
                               setState(() => _selectedCategoryId = cat.id),
                         ),
-                      ),
-                    ),
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -659,10 +680,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     : GridView.builder(
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 195,
+                          maxCrossAxisExtent: 196,
                           mainAxisSpacing: 8,
                           crossAxisSpacing: 8,
-                          mainAxisExtent: 146,
+                          mainAxisExtent: 192,
                         ),
                         itemCount: filteredProducts.length,
                         itemBuilder: (context, idx) => _buildProductTile(
@@ -673,6 +694,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       ),
               ),
             ],
+          );
+            },
           ),
         );
 
@@ -703,20 +726,61 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
+  Future<void> _pickAndSaveProductPhotoFromCard(
+    BuildContext context,
+    ProductAggregate agg,
+  ) async {
+    try {
+      final saved = await ref
+          .read(productImageStorageServiceProvider)
+          .pickAndSaveProductImage(
+            productHintId: agg.product.sku.isEmpty ? agg.product.id : agg.product.sku,
+            previousImagePath: agg.product.imagePath,
+          );
+      if (saved == null) return;
+      await ref.read(posControllerProvider.notifier).updateProductImageInPos(
+            product: agg.product,
+            imagePath: saved,
+          );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: RawajColors.danger,
+            content: Text('تعذر اختيار الصورة من الجهاز: $e'),
+          ),
+        );
+    }
+  }
+
   Widget _buildProductTile(
     BuildContext context,
     ProductAggregate agg,
     PosState state,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final variant = agg.variants.isNotEmpty ? agg.variants.first : null;
     final priceMinor = variant?.salePriceMinor ?? 0;
     final isCoffee = _isCoffeeOrGramProduct(agg, state.categories);
     final imagePath = agg.product.imagePath;
     final hasValidImage = ProductImageStorageService.fileExistsSync(imagePath);
 
+    final category = state.categories
+        .where((c) => c.id == agg.product.categoryId)
+        .firstOrNull;
+    final catVisual = RawajCategoryPalette.forCategory(
+      categoryId: category?.id ?? agg.product.categoryId,
+      categoryName: category?.nameAr ?? agg.product.nameAr,
+      isDark: isDark,
+    );
+
     return RawajGlassCard(
-      module: RawajModule.sales,
-      padding: const EdgeInsets.all(8),
+      accentColor: catVisual.accent,
+      borderColor: catVisual.border,
+      borderWidth: 2.0,
+      padding: const EdgeInsets.all(7),
       borderRadius: RawajRadius.md,
       onTap: () {
         if (isCoffee && _askGramsOnCoffeeTap) {
@@ -733,65 +797,116 @@ class _PosScreenState extends ConsumerState<PosScreen>
             );
       },
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: hasValidImage
-                    ? Image.file(
-                        File(imagePath!),
-                        width: 42,
-                        height: 42,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _buildFallbackProductIcon(isCoffee),
-                      )
-                    : _buildFallbackProductIcon(isCoffee),
-              ),
-              if (isCoffee)
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => _showAddCoffeeWithGramsDialog(
-                    context,
-                    agg,
-                    variant,
-                    state.currencyCode,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: RawajColors.royalBlue.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.scale, size: 11, color: RawajColors.royalBlue),
-                        SizedBox(width: 2),
-                        Text(
-                          'بالجرام',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: RawajColors.royalBlue,
+          // Large product visual banner occupying ~42% of card height (~1/3+ of square)
+          Expanded(
+            flex: 5,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hasValidImage)
+                    Image.file(
+                      File(imagePath!),
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          _buildLargeProductFallbackBanner(catVisual, isCoffee),
+                    )
+                  else
+                    _buildLargeProductFallbackBanner(catVisual, isCoffee),
+                  if (isCoffee)
+                    PositionedDirectional(
+                      top: 4,
+                      start: 4,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showAddCoffeeWithGramsDialog(
+                          context,
+                          agg,
+                          variant,
+                          state.currencyCode,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (isDark ? Colors.black : Colors.white)
+                                .withValues(alpha: 0.88),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: catVisual.accent.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.scale, size: 11, color: catVisual.accent),
+                              const SizedBox(width: 2),
+                              Text(
+                                'بالجرام',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: catVisual.accent,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  PositionedDirectional(
+                    top: 4,
+                    end: 4,
+                    child: Tooltip(
+                      message: 'اختيار / تغيير صورة الصنف من الجهاز',
+                      child: Material(
+                        color: (isDark ? Colors.black : Colors.white)
+                            .withValues(alpha: 0.84),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () =>
+                              _pickAndSaveProductPhotoFromCard(context, agg),
+                          child: Padding(
+                            padding: const EdgeInsets.all(5),
+                            child: Icon(
+                              hasValidImage
+                                  ? Icons.photo_camera_outlined
+                                  : Icons.add_a_photo_outlined,
+                              size: 14,
+                              color: catVisual.accent,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
-          Flexible(
-            child: Text(
-              agg.product.nameAr,
-              maxLines: 2,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, height: 1.2),
+          const SizedBox(height: 6),
+          Expanded(
+            flex: 3,
+            child: Center(
+              child: Text(
+                agg.product.nameAr,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12.5,
+                  height: 1.2,
+                ),
+              ),
             ),
           ),
           FittedBox(
@@ -801,10 +916,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
               children: [
                 Text(
                   '${_formatMoney(priceMinor)} ${state.currencyCode}${isCoffee ? ' / كجم' : ''}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                    color: RawajColors.royalBlue,
+                    fontSize: 12.5,
+                    color: catVisual.accent,
                   ),
                 ),
                 if (isCoffee)
@@ -812,7 +927,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     '250 جم: ${_formatMoney((priceMinor * 250) ~/ 1000)} ${state.currencyCode}',
                     style: TextStyle(
                       fontSize: 10,
-                      color: RawajColors.deepNavy.withValues(alpha: 0.7),
+                      color: (isDark
+                              ? RawajColors.darkSecondaryText
+                              : RawajColors.deepNavy)
+                          .withValues(alpha: 0.8),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -824,23 +942,26 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
-  Widget _buildFallbackProductIcon(bool isCoffee) {
+  Widget _buildLargeProductFallbackBanner(
+    ({Color accent, Color border, Color tint, IconData icon}) catVisual,
+    bool isCoffee,
+  ) {
     return Container(
-      width: 42,
-      height: 42,
       decoration: BoxDecoration(
         gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: [
-            RawajColors.royalBlue.withValues(alpha: 0.15),
-            RawajColors.cyanGlow.withValues(alpha: 0.22),
+            catVisual.accent.withValues(alpha: 0.14),
+            catVisual.accent.withValues(alpha: 0.28),
           ],
         ),
-        borderRadius: BorderRadius.circular(10),
       ),
+      alignment: Alignment.center,
       child: Icon(
-        isCoffee ? Icons.coffee_outlined : Icons.inventory_2_outlined,
-        color: RawajColors.deepNavy,
-        size: 20,
+        isCoffee ? Icons.coffee_rounded : catVisual.icon,
+        color: catVisual.accent,
+        size: 36,
       ),
     );
   }
@@ -899,39 +1020,42 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.product.nameAr,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13.5,
-                                      ),
+                          LayoutBuilder(
+                            builder: (context, lineConstraints) {
+                              final infoColumn = Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.product.nameAr,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      isGramItem
-                                          ? 'الوزن: $grams جرام (${_formatQty(item.quantityScaled)} كجم) × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)} ${state.currencyCode}'
-                                          : '${_formatQty(item.quantityScaled)} × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)} ${state.currencyCode}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: RawajColors.deepNavy.withValues(alpha: 0.8),
-                                      ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isGramItem
+                                        ? 'الوزن: $grams جرام (${_formatQty(item.quantityScaled)} كجم) × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)} ${state.currencyCode}'
+                                        : '${_formatQty(item.quantityScaled)} × ${_formatMoney(item.unitPriceMinor)} = ${_formatMoney(calc.lineNetMinor)} ${state.currencyCode}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: RawajColors.deepNavy.withValues(alpha: 0.8),
                                     ),
-                                  ],
-                                ),
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
+                                  ),
+                                ],
+                              );
+
+                              final controls = Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 2,
                                 children: [
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    padding: EdgeInsets.zero,
                                     icon: const Icon(Icons.scale_outlined, size: 18, color: RawajColors.royalBlue),
                                     tooltip: 'كتابة عدد الجرامات أو المبلغ أو تعديل السعر',
                                     onPressed: () => _showGramAndPriceEditorDialog(
@@ -942,6 +1066,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                   ),
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    padding: EdgeInsets.zero,
                                     icon: const Icon(Icons.discount_outlined, size: 17),
                                     tooltip: 'خصم السطر',
                                     onPressed: () =>
@@ -949,6 +1075,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                   ),
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    padding: EdgeInsets.zero,
                                     icon: const Icon(
                                       Icons.remove_circle_outline,
                                       size: 20,
@@ -991,6 +1119,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                   ),
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    padding: EdgeInsets.zero,
                                     icon: const Icon(
                                       Icons.add_circle_outline,
                                       size: 20,
@@ -1003,8 +1133,31 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                         ),
                                   ),
                                 ],
-                              ),
-                            ],
+                              );
+
+                              if (lineConstraints.maxWidth < 340) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    infoColumn,
+                                    const SizedBox(height: 4),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: controls,
+                                    ),
+                                  ],
+                                );
+                              }
+
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: infoColumn),
+                                  const SizedBox(width: 4),
+                                  controls,
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 4),
                           // Quick Gram Action Chips right inside the cart line
@@ -1085,7 +1238,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('الإجمالي قبل الخصم:', style: TextStyle(fontSize: 12.5)),
+                      const Flexible(
+                        child: Text(
+                          'الإجمالي قبل الخصم:',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
                       Text(
                         '${_formatMoney(totals.subtotalMinor)} ${state.currencyCode}',
                         style: const TextStyle(fontSize: 12.5),
@@ -1096,7 +1255,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('إجمالي الخصومات:', style: TextStyle(fontSize: 12.5)),
+                        const Flexible(
+                          child: Text(
+                            'إجمالي الخصومات:',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5),
+                          ),
+                        ),
                         Text(
                           '- ${_formatMoney(totals.totalDiscountsMinor)} ${state.currencyCode}',
                           style: const TextStyle(
@@ -1109,7 +1274,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('الضريبة المحتسبة:', style: TextStyle(fontSize: 12.5)),
+                      const Flexible(
+                        child: Text(
+                          'الضريبة المحتسبة:',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
                       Text(
                         '${_formatMoney(totals.taxTotalMinor)} ${state.currencyCode}',
                         style: const TextStyle(fontSize: 12.5),
@@ -1120,11 +1291,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'المجموع النهائي:',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                      Flexible(
+                        child: Text(
+                          'المجموع النهائي:',
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
                       ),
                       Text(
                         '${_formatMoney(totals.netTotalMinor)} ${state.currencyCode}',
@@ -1447,213 +1621,236 @@ class _PosScreenState extends ConsumerState<PosScreen>
     ).millisecondsSinceEpoch;
     final todayEnd = todayStart + const Duration(days: 1).inMilliseconds - 1;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 7,
-          child: RawajGlassCard(
-            module: RawajModule.sales,
-            padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'سجل فواتير المبيعات والمرتجعات (${state.salesHistory.length})',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: state.salesHistory.isEmpty
-                      ? const Center(
-                          child: Text('لا توجد فواتير مسجلة حتى الآن.'),
-                        )
-                      : ListView.separated(
-                          itemCount: state.salesHistory.length,
-                          separatorBuilder: (_, __) =>
-                              const Divider(height: 1),
-                          itemBuilder: (context, idx) {
-                            final inv = state.salesHistory[idx];
-                            final isReturn = inv.invoiceType ==
-                                SalesInvoiceType.salesReturn;
-                            final isVoided =
-                                inv.status == SalesInvoiceStatus.voided;
-                            final isOverdue = inv.dueDate != null &&
-                                inv.remainingAmountMinor > 0 &&
-                                inv.dueDate! < todayStart;
-                            final isDueToday = inv.dueDate != null &&
-                                inv.remainingAmountMinor > 0 &&
-                                inv.dueDate! >= todayStart &&
-                                inv.dueDate! <= todayEnd;
+    return LayoutBuilder(
+      builder: (context, historyConstraints) {
+        final isWideHistory = historyConstraints.maxWidth >= 820;
+        final historyListCard = RawajGlassCard(
+          module: RawajModule.sales,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'سجل فواتير المبيعات والمرتجعات (${state.salesHistory.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const Divider(),
+              Expanded(
+                child: state.salesHistory.isEmpty
+                    ? const Center(
+                        child: Text('لا توجد فواتير مسجلة حتى الآن.'),
+                      )
+                    : ListView.separated(
+                        itemCount: state.salesHistory.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
+                          final inv = state.salesHistory[idx];
+                          final isReturn =
+                              inv.invoiceType == SalesInvoiceType.salesReturn;
+                          final isVoided =
+                              inv.status == SalesInvoiceStatus.voided;
+                          final isOverdue = inv.dueDate != null &&
+                              inv.remainingAmountMinor > 0 &&
+                              inv.dueDate! < todayStart;
+                          final isDueToday = inv.dueDate != null &&
+                              inv.remainingAmountMinor > 0 &&
+                              inv.dueDate! >= todayStart &&
+                              inv.dueDate! <= todayEnd;
 
-                            final paymentLabel = switch (inv.paymentStatus) {
-                              'UNPAID' => 'آجلة (غير مدفوعة)',
-                              'PARTIALLY_PAID' => 'دفع جزئي',
-                              _ => 'مدفوعة',
-                            };
+                          final paymentLabel = switch (inv.paymentStatus) {
+                            'UNPAID' => 'آجلة (غير مدفوعة)',
+                            'PARTIALLY_PAID' => 'دفع جزئي',
+                            _ => 'مدفوعة',
+                          };
 
-                            return ListTile(
-                              onTap: () => _showInvoiceDetailsDialog(context, inv),
-                              leading: Icon(
-                                isReturn
-                                    ? Icons.assignment_return_outlined
-                                    : Icons.receipt_outlined,
-                                color: isVoided
-                                    ? Colors.grey
-                                    : (isOverdue
-                                        ? RawajColors.danger
-                                        : (isReturn || inv.remainingAmountMinor > 0
-                                            ? RawajColors.warningAmber
-                                            : RawajColors.successEmerald)),
-                              ),
-                              title: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      '${inv.invoiceNumber} — ${_formatMoney(inv.netTotalMinor)} ${inv.currencyCode}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        decoration: isVoided
-                                            ? TextDecoration.lineThrough
-                                            : null,
-                                      ),
-                                    ),
+                          return ListTile(
+                            onTap: () => _showInvoiceDetailsDialog(context, inv),
+                            leading: Icon(
+                              isReturn
+                                  ? Icons.assignment_return_outlined
+                                  : Icons.receipt_outlined,
+                              color: isVoided
+                                  ? Colors.grey
+                                  : (isOverdue
+                                      ? RawajColors.danger
+                                      : (isReturn || inv.remainingAmountMinor > 0
+                                          ? RawajColors.warningAmber
+                                          : RawajColors.successEmerald)),
+                            ),
+                            title: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${inv.invoiceNumber} — ${_formatMoney(inv.netTotalMinor)} ${inv.currencyCode}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    decoration: isVoided
+                                        ? TextDecoration.lineThrough
+                                        : null,
                                   ),
-                                  if (isOverdue) ...[
-                                    const SizedBox(width: 6),
-                                    const RawajStatusBadge(
-                                      label: 'متأخرة',
-                                      color: RawajColors.danger,
-                                      icon: Icons.warning_amber_rounded,
-                                    ),
-                                  ] else if (isDueToday) ...[
-                                    const SizedBox(width: 6),
-                                    const RawajStatusBadge(
-                                      label: 'تستحق اليوم',
-                                      color: RawajColors.warning,
-                                      icon: Icons.schedule_rounded,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                                ),
+                                if (isOverdue)
+                                  const RawajStatusBadge(
+                                    label: 'متأخرة',
+                                    color: RawajColors.danger,
+                                    icon: Icons.warning_amber_rounded,
+                                  )
+                                else if (isDueToday)
+                                  const RawajStatusBadge(
+                                    label: 'تستحق اليوم',
+                                    color: RawajColors.warning,
+                                    icon: Icons.schedule_rounded,
+                                  ),
+                              ],
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${inv.customerNameSnapshot ?? 'عميل نقدي'} | $paymentLabel | ${inv.status.labelAr()} | الأصناف: ${inv.lines.length}',
+                                ),
+                                if (inv.dueDate != null ||
+                                    inv.remainingAmountMinor > 0)
                                   Text(
-                                    '${inv.customerNameSnapshot ?? 'عميل نقدي'} | $paymentLabel | ${inv.status.labelAr()} | الأصناف: ${inv.lines.length}',
-                                  ),
-                                  if (inv.dueDate != null || inv.remainingAmountMinor > 0)
-                                    Text(
-                                      [
-                                        if (inv.dueDate != null)
-                                          'تاريخ الاستحقاق: ${_formatDate(inv.dueDate!)}',
-                                        if (inv.remainingAmountMinor > 0)
-                                          'المتبقي: ${_formatMoney(inv.remainingAmountMinor)} ${inv.currencyCode}',
-                                        if (nowMs > 0 && inv.paidAmountMinor > 0 && inv.remainingAmountMinor > 0)
-                                          'المدفوع: ${_formatMoney(inv.paidAmountMinor)}',
-                                      ].join(' · '),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: isOverdue
-                                            ? RawajColors.danger
-                                            : RawajColors.navy,
-                                      ),
+                                    [
+                                      if (inv.dueDate != null)
+                                        'تاريخ الاستحقاق: ${_formatDate(inv.dueDate!)}',
+                                      if (inv.remainingAmountMinor > 0)
+                                        'المتبقي: ${_formatMoney(inv.remainingAmountMinor)} ${inv.currencyCode}',
+                                      if (nowMs > 0 &&
+                                          inv.paidAmountMinor > 0 &&
+                                          inv.remainingAmountMinor > 0)
+                                        'المدفوع: ${_formatMoney(inv.paidAmountMinor)}',
+                                    ].join(' · '),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: isOverdue
+                                          ? RawajColors.danger
+                                          : RawajColors.navy,
                                     ),
-                                ],
-                              ),
-                              trailing: Wrap(
-                                spacing: 4,
-                                children: [
+                                  ),
+                              ],
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.visibility_outlined),
+                                  tooltip: 'تفاصيل الفاتورة وتاريخ الاستحقاق',
+                                  onPressed: () =>
+                                      _showInvoiceDetailsDialog(context, inv),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.print_outlined),
+                                  tooltip: 'إعادة طباعة الإيصال',
+                                  onPressed: () => ref
+                                      .read(posControllerProvider.notifier)
+                                      .reprintReceipt(inv),
+                                ),
+                                if (canCancelOrReturn && inv.canReturn)
                                   IconButton(
-                                    icon: const Icon(Icons.visibility_outlined),
-                                    tooltip: 'تفاصيل الفاتورة وتاريخ الاستحقاق',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(
+                                      Icons.assignment_return_outlined,
+                                    ),
+                                    tooltip: 'مرتجع',
                                     onPressed: () =>
-                                        _showInvoiceDetailsDialog(context, inv),
+                                        _showSalesReturnDialog(context, inv),
                                   ),
+                                if (canCancelOrReturn && inv.canVoid)
                                   IconButton(
-                                    icon: const Icon(Icons.print_outlined),
-                                    tooltip: 'إعادة طباعة الإيصال',
-                                    onPressed: () => ref
-                                        .read(posControllerProvider.notifier)
-                                        .reprintReceipt(inv),
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(
+                                      Icons.cancel_outlined,
+                                      color: RawajColors.danger,
+                                    ),
+                                    tooltip: 'إلغاء الفاتورة',
+                                    onPressed: () =>
+                                        _showVoidInvoiceDialog(context, inv),
                                   ),
-                                  if (canCancelOrReturn && inv.canReturn)
-                                    OutlinedButton.icon(
-                                      icon: const Icon(
-                                        Icons.assignment_return_outlined,
-                                        size: 16,
-                                      ),
-                                      onPressed: () =>
-                                          _showSalesReturnDialog(
-                                              context, inv),
-                                      label: const Text('مرتجع'),
-                                    ),
-                                  if (canCancelOrReturn && inv.canVoid)
-                                    OutlinedButton(
-                                      onPressed: () =>
-                                          _showVoidInvoiceDialog(
-                                              context, inv),
-                                      child: const Text('إلغاء'),
-                                    ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: BizDesignTokens.spaceMd),
-        Expanded(
-          flex: 4,
-          child: RawajGlassCard(
-            padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'معاينة الإيصال الحراري (Thermal Receipt)',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                              ],
+                            ),
+                          );
+                        },
                       ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: state.lastPrintedReceipt == null
-                      ? const Center(
-                          child: Text(
-                            'اختر أي فاتورة أو أتمم عملية بيع لعرض الإيصال.',
+              ),
+            ],
+          ),
+        );
+
+        final receiptCard = RawajGlassCard(
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'معاينة الإيصال الحراري (Thermal Receipt)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const Divider(),
+              Expanded(
+                child: state.lastPrintedReceipt == null
+                    ? const Center(
+                        child: Text(
+                          'اختر أي فاتورة أو أتمم عملية بيع لعرض الإيصال.',
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        child: Container(
+                          padding:
+                              const EdgeInsets.all(BizDesignTokens.spaceMd),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        )
-                      : SingleChildScrollView(
-                          child: Container(
-                            padding:
-                                const EdgeInsets.all(BizDesignTokens.spaceMd),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              state.lastPrintedReceipt!.formattedText,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 13,
-                                color: Colors.black87,
-                              ),
+                          child: Text(
+                            state.lastPrintedReceipt!.formattedText,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 13,
+                              color: Colors.black87,
                             ),
                           ),
                         ),
-                ),
-              ],
-            ),
+                      ),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+
+        if (isWideHistory) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 7, child: historyListCard),
+              const SizedBox(width: BizDesignTokens.spaceMd),
+              Expanded(flex: 4, child: receiptCard),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 6, child: historyListCard),
+            const SizedBox(height: BizDesignTokens.spaceSm),
+            Expanded(flex: 4, child: receiptCard),
+          ],
+        );
+      },
     );
   }
 
@@ -2371,8 +2568,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     Row(
                       children: [
                         Container(
-                          width: 64,
-                          height: 64,
+                          width: 86,
+                          height: 86,
                           decoration: BoxDecoration(
                             color: RawajColors.iceWhite,
                             borderRadius: BorderRadius.circular(12),
@@ -2391,7 +2588,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                               : const Icon(
                                   Icons.add_photo_alternate_outlined,
                                   color: RawajColors.navy,
-                                  size: 28,
+                                  size: 36,
                                 ),
                         ),
                         const SizedBox(width: 12),
@@ -2410,27 +2607,41 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                     : const Icon(Icons.photo_library_outlined, size: 17),
                                 label: Text(
                                   pickedImagePath == null
-                                      ? 'اختيار صورة الصنف'
+                                      ? 'اختيار صورة من الجهاز'
                                       : 'تغيير الصورة',
                                 ),
                                 onPressed: isPickingImage
                                     ? null
                                     : () async {
                                         setDialogState(() => isPickingImage = true);
-                                        final saved = await ref
-                                            .read(productImageStorageServiceProvider)
-                                            .pickAndSaveProductImage(
-                                              productHintId:
-                                                  'pos_${DateTime.now().millisecondsSinceEpoch}',
-                                              previousImagePath: pickedImagePath,
+                                        try {
+                                          final saved = await ref
+                                              .read(productImageStorageServiceProvider)
+                                              .pickAndSaveProductImage(
+                                                productHintId:
+                                                    'pos_${DateTime.now().millisecondsSinceEpoch}',
+                                                previousImagePath: pickedImagePath,
+                                              );
+                                          if (ctx.mounted) {
+                                            setDialogState(() {
+                                              if (saved != null) {
+                                                pickedImagePath = saved;
+                                              }
+                                            });
+                                          }
+                                        } catch (e) {
+                                          if (ctx.mounted) {
+                                            ScaffoldMessenger.of(ctx).showSnackBar(
+                                              SnackBar(
+                                                backgroundColor: RawajColors.danger,
+                                                content: Text('تعذر اختيار الصورة: $e'),
+                                              ),
                                             );
-                                        if (ctx.mounted) {
-                                          setDialogState(() {
-                                            isPickingImage = false;
-                                            if (saved != null) {
-                                              pickedImagePath = saved;
-                                            }
-                                          });
+                                          }
+                                        } finally {
+                                          if (ctx.mounted) {
+                                            setDialogState(() => isPickingImage = false);
+                                          }
                                         }
                                       },
                               ),

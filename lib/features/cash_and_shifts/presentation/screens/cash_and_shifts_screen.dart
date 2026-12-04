@@ -236,9 +236,10 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
         runSpacing: DesignTokens.spacingSm,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(
-            width: 260,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 180, maxWidth: 260),
             child: DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: state.selectedBranchId,
               decoration: const InputDecoration(
                 labelText: 'الفرع الحالي',
@@ -249,7 +250,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                   .map(
                     (b) => DropdownMenuItem(
                       value: b.id,
-                      child: Text(b.nameAr),
+                      child: Text(b.nameAr, overflow: TextOverflow.ellipsis),
                     ),
                   )
                   .toList(),
@@ -1340,6 +1341,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: selectedCategoryId,
                     decoration: const InputDecoration(
                       labelText: 'تصنيف المصروف',
@@ -1348,7 +1350,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                         .map(
                           (c) => DropdownMenuItem(
                             value: c.id,
-                            child: Text(c.nameAr),
+                            child: Text(c.nameAr, overflow: TextOverflow.ellipsis),
                           ),
                         )
                         .toList(),
@@ -1480,6 +1482,7 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<TreasuryMovementDirection>(
+                  isExpanded: true,
                   initialValue: direction,
                   decoration: const InputDecoration(
                     labelText: 'نوع الحركة النقدية',
@@ -1488,7 +1491,10 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                       .map(
                         (d) => DropdownMenuItem(
                           value: d,
-                          child: Text(d.labelAr()),
+                          child: Text(
+                            d.labelAr(),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),

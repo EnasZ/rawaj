@@ -197,7 +197,7 @@ class BackupRepositoryImpl implements IBackupRepository {
     await _db.customStatement(
       '''
       INSERT INTO audit_logs (
-        id, company_id, branch_id, actor_user_id, action, entity_type, entity_id, details_json, created_at
+        id, company_id, branch_id, actor_user_id, action_key, entity_type, entity_id, details_json, created_at
       ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?);
       ''',
       [

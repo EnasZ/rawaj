@@ -1371,6 +1371,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
       builder: (ctx) => AlertDialog(
         title: Text('دمج الطلب ${sourceOrder.orderNumber} في طلب آخر'),
         content: DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: targetId,
           decoration: const InputDecoration(labelText: 'الطلب الهدف للدمج'),
           items: candidates
@@ -1379,6 +1380,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                   value: c.id,
                   child: Text(
                     '${c.orderNumber} (${c.tableNameAr ?? c.orderType.labelAr()})',
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               )
@@ -1541,13 +1543,17 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: selectedProd.product.id,
               decoration: const InputDecoration(labelText: 'الصنف أو المكون'),
               items: ws.menuProducts
                   .map(
                     (p) => DropdownMenuItem(
                       value: p.product.id,
-                      child: Text(p.product.nameAr),
+                      child: Text(
+                        p.product.nameAr,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   )
                   .toList(),
@@ -1620,6 +1626,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
       builder: (ctx) => AlertDialog(
         title: Text('نقل الطلب ${order.orderNumber} إلى طاولة أخرى'),
         content: DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: targetTableId,
           decoration: const InputDecoration(
             labelText: 'الطاولة الجديدة المتاحة',
@@ -1629,7 +1636,10 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
               .map(
                 (t) => DropdownMenuItem(
                   value: t.id,
-                  child: Text('${t.nameAr} (${t.code} - ${t.sectionNameAr})'),
+                  child: Text(
+                    '${t.nameAr} (${t.code} - ${t.sectionNameAr})',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               )
               .toList(),
@@ -1687,6 +1697,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: selectedMenuProd.product.id,
                       decoration: const InputDecoration(
                         labelText: 'الصنف الرئيسي في قائمة الطعام',
@@ -1695,7 +1706,10 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                           .map(
                             (p) => DropdownMenuItem(
                               value: p.product.id,
-                              child: Text(p.product.nameAr),
+                              child: Text(
+                                p.product.nameAr,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),
@@ -1728,6 +1742,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                     ),
                     const Divider(height: 24),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: selectedIngProd.product.id,
                       decoration: const InputDecoration(
                         labelText: 'المكون الخام الأساسي (المخصوم من المستودع)',
@@ -1736,7 +1751,10 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                           .map(
                             (p) => DropdownMenuItem(
                               value: p.product.id,
-                              child: Text(p.product.nameAr),
+                              child: Text(
+                                p.product.nameAr,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),

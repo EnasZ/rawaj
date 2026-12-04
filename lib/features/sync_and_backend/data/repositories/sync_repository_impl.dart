@@ -720,7 +720,7 @@ class SyncRepositoryImpl implements ISyncRepository {
           '''
           SELECT id, warehouse_id, product_id, variant_id, unit_id,
                  movement_type, reference_type, reference_id,
-                 base_quantity_delta_scaled, unit_cost_minor,
+                 quantity_delta_scaled, unit_cost_minor,
                  idempotency_key, created_at
           FROM stock_movements
           WHERE company_id = ? AND branch_id = ?
@@ -780,7 +780,7 @@ class SyncRepositoryImpl implements ISyncRepository {
                   'reference_type': m.read<String>('reference_type'),
                   'reference_id': m.readNullable<String>('reference_id') ?? movId,
                   'quantity_delta_scaled':
-                      m.read<int>('base_quantity_delta_scaled'),
+                      m.read<int>('quantity_delta_scaled'),
                   'unit_cost_minor': m.read<int>('unit_cost_minor'),
                 }),
                 m.read<int>('created_at'),

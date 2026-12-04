@@ -376,6 +376,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen>
                     SizedBox(
                       width: isNarrow ? constraints.maxWidth - 28 : 260,
                       child: DropdownButtonFormField<String?>(
+                        isExpanded: true,
                         initialValue: currentBranchValue,
                         decoration: const InputDecoration(
                           labelText: 'تصفية حسب الفرع',
@@ -387,12 +388,18 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen>
                           if (isOwner)
                             const DropdownMenuItem<String?>(
                               value: null,
-                              child: Text('جميع الفروع (تقرير مجمع للمالك)'),
+                              child: Text(
+                                'جميع الفروع (تقرير مجمع للمالك)',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ...permittedBranches.map(
                             (b) => DropdownMenuItem<String?>(
                               value: b.id,
-                              child: Text(b.nameAr),
+                              child: Text(
+                                b.nameAr,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ),
                         ],
@@ -1245,6 +1252,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen>
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: paymentMethod,
                   decoration: const InputDecoration(
                     labelText: 'طريقة السداد',
@@ -1350,13 +1358,14 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: selectedBranchId,
                   decoration: const InputDecoration(labelText: 'الفرع'),
                   items: branches
                       .map(
                         (b) => DropdownMenuItem(
                           value: b.id,
-                          child: Text(b.nameAr),
+                          child: Text(b.nameAr, overflow: TextOverflow.ellipsis),
                         ),
                       )
                       .toList(),

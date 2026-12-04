@@ -429,15 +429,13 @@ class DemoDataManagerService {
         raw.execute(
           '''
           INSERT OR IGNORE INTO branch_credit_settings (
-            id, company_id, branch_id, credit_enabled, default_due_days,
-            require_manager_approval, created_at, updated_at
-          ) VALUES (?, ?, ?, 1, 30, 0, ?, ?)
+            branch_id, company_id, credit_enabled, default_due_days,
+            require_manager_approval_over_limit, updated_at
+          ) VALUES (?, ?, 1, 30, 0, ?)
           ''',
           [
-            'bcs-${br['id']}',
-            demoCompanyId,
             br['id'],
-            now - 180 * dayMs,
+            demoCompanyId,
             now,
           ],
         );

@@ -360,6 +360,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<ScaleConnectionType>(
+                              isExpanded: true,
                               initialValue: settings.connectionType,
                               decoration: const InputDecoration(
                                 labelText: 'نوع توصيل الميزان (Connection Type)',
@@ -368,7 +369,10 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                                   .map(
                                     (t) => DropdownMenuItem(
                                       value: t,
-                                      child: Text(t.labelAr),
+                                      child: Text(
+                                        t.labelAr,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   )
                                   .toList(),
@@ -384,6 +388,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           const SizedBox(width: BizDesignTokens.spaceMd),
                           Expanded(
                             child: DropdownButtonFormField<ScaleProtocolType>(
+                              isExpanded: true,
                               initialValue: settings.protocol,
                               decoration: const InputDecoration(
                                 labelText: 'بروتوكول الميزان (Scale Protocol)',
@@ -392,7 +397,10 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                                   .map(
                                     (p) => DropdownMenuItem(
                                       value: p,
-                                      child: Text(p.labelAr),
+                                      child: Text(
+                                        p.labelAr,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   )
                                   .toList(),
@@ -422,6 +430,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           const SizedBox(width: BizDesignTokens.spaceMd),
                           Expanded(
                             child: DropdownButtonFormField<int>(
+                              isExpanded: true,
                               initialValue: settings.baudRate,
                               decoration: const InputDecoration(
                                 labelText: 'سرعة النقل (Baud Rate)',
@@ -430,7 +439,10 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                                   .map(
                                     (b) => DropdownMenuItem(
                                       value: b,
-                                      child: Text('$b bps'),
+                                      child: Text(
+                                        '$b bps',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   )
                                   .toList(),
@@ -446,6 +458,7 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           const SizedBox(width: BizDesignTokens.spaceMd),
                           Expanded(
                             child: DropdownButtonFormField<ScaleMeasurementUnit>(
+                              isExpanded: true,
                               initialValue: settings.defaultUnit,
                               decoration: const InputDecoration(
                                 labelText: 'وحدة الوزن الافتراضية',
@@ -454,7 +467,10 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                                   .map(
                                     (u) => DropdownMenuItem(
                                       value: u,
-                                      child: Text(u.labelAr),
+                                      child: Text(
+                                        u.labelAr,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   )
                                   .toList(),

@@ -210,9 +210,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
             runSpacing: BizDesignTokens.spaceSm,
             children: [
               if (state.branches.isNotEmpty)
-                SizedBox(
-                  width: 240,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 160, maxWidth: 250),
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: state.selectedBranchId,
                     decoration: const InputDecoration(
                       labelText: 'الفرع النشط للمشتريات والموردين',
@@ -223,7 +224,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                         .map(
                           (b) => DropdownMenuItem(
                             value: b.id,
-                            child: Text(b.nameAr),
+                            child: Text(
+                              b.nameAr,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(),
@@ -492,6 +496,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: state.selectedSupplierId,
                           decoration: const InputDecoration(
                             labelText: 'المورد',
@@ -503,7 +508,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                               .map(
                                 (s) => DropdownMenuItem(
                                   value: s.id,
-                                  child: Text('${s.nameAr} (${s.code})'),
+                                  child: Text(
+                                    '${s.nameAr} (${s.code})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               )
                               .toList(),
@@ -519,6 +527,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                       const SizedBox(width: BizDesignTokens.spaceSm),
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: state.selectedWarehouseId,
                           decoration: const InputDecoration(
                             labelText: 'مستودع الاستلام',
@@ -529,7 +538,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                               .map(
                                 (w) => DropdownMenuItem(
                                   value: w.id,
-                                  child: Text('${w.nameAr} (${w.code})'),
+                                  child: Text(
+                                    '${w.nameAr} (${w.code})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               )
                               .toList(),
@@ -824,9 +836,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   ),
                 ),
               ),
-              SizedBox(
-                width: 210,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 150, maxWidth: 215),
                 child: DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   initialValue: state.historyFilter.branchId,
                   decoration: const InputDecoration(
                     labelText: 'تصفية حسب الفرع',
@@ -836,12 +849,18 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   items: [
                     const DropdownMenuItem(
                       value: null,
-                      child: Text('جميع الفروع'),
+                      child: Text(
+                        'جميع الفروع',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ...state.branches.map(
                       (b) => DropdownMenuItem(
                         value: b.id,
-                        child: Text(b.nameAr),
+                        child: Text(
+                          b.nameAr,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -856,9 +875,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   ),
                 ),
               ),
-              SizedBox(
-                width: 210,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 150, maxWidth: 215),
                 child: DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   initialValue: state.historyFilter.supplierId,
                   decoration: const InputDecoration(
                     labelText: 'تصفية حسب المورد',
@@ -868,12 +888,18 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   items: [
                     const DropdownMenuItem(
                       value: null,
-                      child: Text('جميع الموردين'),
+                      child: Text(
+                        'جميع الموردين',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ...state.allAccessibleSuppliers.map(
                       (s) => DropdownMenuItem(
                         value: s.id,
-                        child: Text('${s.nameAr} (${s.code})'),
+                        child: Text(
+                          '${s.nameAr} (${s.code})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -888,9 +914,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   ),
                 ),
               ),
-              SizedBox(
-                width: 200,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 150, maxWidth: 210),
                 child: DropdownButtonFormField<PurchaseInvoiceStatus?>(
+                  isExpanded: true,
                   initialValue: state.historyFilter.status,
                   decoration: const InputDecoration(
                     labelText: 'تصفية حسب الحالة',
@@ -900,12 +927,18 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   items: [
                     const DropdownMenuItem(
                       value: null,
-                      child: Text('جميع الحالات'),
+                      child: Text(
+                        'جميع الحالات',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ...PurchaseInvoiceStatus.values.map(
                       (s) => DropdownMenuItem(
                         value: s,
-                        child: Text(s.labelAr()),
+                        child: Text(
+                          s.labelAr(),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],

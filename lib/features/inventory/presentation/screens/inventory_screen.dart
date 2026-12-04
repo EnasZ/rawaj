@@ -80,54 +80,61 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
         onRetry: () => ref.invalidate(inventoryControllerProvider),
       ),
       data: (invState) {
-        return Padding(
-          padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildTopOverviewHeader(context, strings, invState),
-              const SizedBox(height: BizDesignTokens.spaceMd),
-              _buildKpiSummaryBar(context, invState),
-              const SizedBox(height: BizDesignTokens.spaceMd),
-              TabBar(
-                controller: _tabController,
-                isScrollable: true,
-                tabs: [
-                  Tab(
-                    icon: const Icon(Icons.warehouse_outlined),
-                    text:
-                        'أرصدة المستودعات والنواقص (${invState.balances.length})',
+        return LayoutBuilder(
+          builder: (context, screenConstraints) {
+            final isNarrow = screenConstraints.maxWidth < 600;
+            return Padding(
+              padding: EdgeInsets.all(
+                isNarrow ? BizDesignTokens.spaceSm : BizDesignTokens.spaceLg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTopOverviewHeader(context, strings, invState),
+                  const SizedBox(height: BizDesignTokens.spaceMd),
+                  _buildKpiSummaryBar(context, invState),
+                  const SizedBox(height: BizDesignTokens.spaceMd),
+                  TabBar(
+                    controller: _tabController,
+                    isScrollable: true,
+                    tabs: [
+                      Tab(
+                        icon: const Icon(Icons.warehouse_outlined),
+                        text:
+                            'أرصدة المستودعات والنواقص (${invState.balances.length})',
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.history_edu_outlined),
+                        text: 'حركات المخزون (${invState.movements.length})',
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.fact_check_outlined),
+                        text:
+                            'الجرد الفعلي والفروقات (${invState.stocktakingSessions.length})',
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.local_shipping_outlined),
+                        text:
+                            'التحويلات المخزنية (${invState.transfers.length})',
+                      ),
+                    ],
                   ),
-                  Tab(
-                    icon: const Icon(Icons.history_edu_outlined),
-                    text: 'حركات المخزون (${invState.movements.length})',
-                  ),
-                  Tab(
-                    icon: const Icon(Icons.fact_check_outlined),
-                    text:
-                        'الجرد الفعلي والفروقات (${invState.stocktakingSessions.length})',
-                  ),
-                  Tab(
-                    icon: const Icon(Icons.local_shipping_outlined),
-                    text:
-                        'التحويلات المخزنية (${invState.transfers.length})',
+                  const SizedBox(height: BizDesignTokens.spaceMd),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildBalancesAndAlertsTab(context, strings, invState),
+                        _buildMovementsHistoryTab(context, invState),
+                        _buildStocktakingTab(context, invState),
+                        _buildTransfersTab(context, invState),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: BizDesignTokens.spaceMd),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildBalancesAndAlertsTab(context, strings, invState),
-                    _buildMovementsHistoryTab(context, invState),
-                    _buildStocktakingTab(context, invState),
-                    _buildTransfersTab(context, invState),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -227,25 +234,34 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
     required IconData icon,
     required Color color,
   }) {
-    return SizedBox(
-      width: 230,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 160, maxWidth: 235),
       child: RawajGlassCard(
         module: RawajModule.warehouses,
         padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             CircleAvatar(
               backgroundColor: color.withValues(alpha: 0.14),
               child: Icon(icon, color: color, size: 20),
             ),
             const SizedBox(width: BizDesignTokens.spaceMd),
-            Expanded(
+            Flexible(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   Text(
                     value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
@@ -294,18 +310,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
             runSpacing: BizDesignTokens.spaceSm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              SizedBox(
-                width: 280,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 180, maxWidth: 280),
                 child: RawajSearchField(
                   controller: _searchController,
                   hintText: 'البحث في المخزون بالاسم أو الكود...',
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
               ),
-              SizedBox(
-                width: 240,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 180, maxWidth: 260),
                 child: DropdownButtonFormField<String?>(
                   initialValue: state.selectedWarehouseId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'تصفية حسب المستودع',
                     isDense: true,
@@ -313,12 +330,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                   items: [
                     const DropdownMenuItem<String?>(
                       value: null,
-                      child: Text('جميع المستودعات المصرح بها'),
+                      child: Text(
+                        'جميع المستودعات المصرح بها',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ...state.warehouses.map(
                       (w) => DropdownMenuItem<String?>(
                         value: w.id,
-                        child: Text('${w.nameAr} (${w.code})'),
+                        child: Text(
+                          '${w.nameAr} (${w.code})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -383,124 +406,182 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                         itemBuilder: (context, idx) {
                             final b = filteredBalances[idx];
                             final isLow = b.isBelowReorderThreshold;
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: isLow
-                                      ? RawajColors.warningAmber
-                                          .withValues(alpha: 0.5)
-                                      : RawajColors.glassBorderLight,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.chevron_left_rounded,
-                                    color: RawajColors.royalBlue,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                '${b.productNameAr} (${b.variantCode}) — ${b.warehouseNameAr}',
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 15,
-                                                ),
-                                              ),
-                                            ),
-                                            if (isLow)
-                                              RawajStatusBadge(
-                                                label:
-                                                    'نقص مخزون (${_formatQty(b.reorderShortageScaled)} ${b.baseUnitNameAr})',
-                                                color: RawajColors.warningAmber,
-                                                icon: Icons
-                                                    .warning_amber_rounded,
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'SKU: ${b.productSku} • الفرع: ${b.branchNameAr} • متوسط التكلفة: ${_formatMoney(b.weightedAvgCostScaled)}',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Container(
+                            final isDark =
+                                Theme.of(context).brightness == Brightness.dark;
+                            final prodCatId = categoryByProductId[b.productId];
+                            final prodCatName = state.categories
+                                .where((c) => c.id == prodCatId)
+                                .map((c) => c.nameAr)
+                                .firstOrNull;
+                            final catVisual = RawajCategoryPalette.forCategory(
+                              categoryId: prodCatId,
+                              categoryName: prodCatName ?? b.productNameAr,
+                              isDark: isDark,
+                            );
+
+                            final qtyAndActions = Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
+                                      horizontal: 10,
+                                      vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: RawajColors.royalBlue
+                                      color: catVisual.accent
                                           .withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
                                       '${_formatQty(b.quantityOnHandScaled)} ${b.baseUnitNameAr}',
-                                      style: const TextStyle(
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
                                         fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                        color: RawajColors.deepNavy,
+                                        fontSize: 13,
+                                        color: catVisual.accent,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  IconButton(
-                                    tooltip: 'توريد سريع',
-                                    icon: const Icon(
-                                      Icons.add_circle_outline,
-                                      color: BizDesignTokens.emeraldGreen,
-                                    ),
-                                    onPressed: () => _showReceiptOrIssueDialog(
-                                      context,
-                                      state,
-                                      preselectedBalance: b,
-                                      initialIsReceipt: true,
-                                    ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: 'توريد سريع',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.add_circle_outline,
+                                    color: BizDesignTokens.emeraldGreen,
                                   ),
-                                  IconButton(
-                                    tooltip: 'صرف سريع',
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                      color: BizDesignTokens.crimsonRed,
-                                    ),
-                                    onPressed: () => _showReceiptOrIssueDialog(
-                                      context,
-                                      state,
-                                      preselectedBalance: b,
-                                      initialIsReceipt: false,
-                                    ),
+                                  onPressed: () => _showReceiptOrIssueDialog(
+                                    context,
+                                    state,
+                                    preselectedBalance: b,
+                                    initialIsReceipt: true,
                                   ),
-                                ],
+                                ),
+                                IconButton(
+                                  tooltip: 'صرف سريع',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(
+                                    Icons.remove_circle_outline,
+                                    color: BizDesignTokens.crimsonRed,
+                                  ),
+                                  onPressed: () => _showReceiptOrIssueDialog(
+                                    context,
+                                    state,
+                                    preselectedBalance: b,
+                                    initialIsReceipt: false,
+                                  ),
+                                ),
+                              ],
+                            );
+
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? RawajColors.darkSurface
+                                        .withValues(alpha: 0.72)
+                                    : Colors.white.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  width: 1.6,
+                                  color: isLow
+                                      ? RawajColors.warningAmber
+                                          .withValues(alpha: 0.75)
+                                      : catVisual.border,
+                                ),
+                              ),
+                              child: LayoutBuilder(
+                                builder: (rowCtx, rowConstraints) {
+                                  final compactRow =
+                                      rowConstraints.maxWidth < 460;
+                                  final infoCol = Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            '${b.productNameAr} (${b.variantCode}) — ${b.warehouseNameAr}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14.5,
+                                            ),
+                                          ),
+                                          if (isLow)
+                                            RawajStatusBadge(
+                                              label:
+                                                  'نقص (${_formatQty(b.reorderShortageScaled)} ${b.baseUnitNameAr})',
+                                              color: RawajColors.warningAmber,
+                                              icon: Icons.warning_amber_rounded,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'SKU: ${b.productSku} • الفرع: ${b.branchNameAr} • متوسط التكلفة: ${_formatMoney(b.weightedAvgCostScaled)}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  );
+
+                                  if (compactRow) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        infoCol,
+                                        const SizedBox(height: 6),
+                                        Align(
+                                          alignment:
+                                              AlignmentDirectional.centerEnd,
+                                          child: qtyAndActions,
+                                        ),
+                                      ],
+                                    );
+                                  }
+
+                                  return Row(
+                                    children: [
+                                      Icon(
+                                        catVisual.icon,
+                                        color: catVisual.accent,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: infoCol),
+                                      const SizedBox(width: 8),
+                                      qtyAndActions,
+                                    ],
+                                  );
+                                },
                               ),
                             );
                           },
                         ),
                       );
 
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+
               if (isWide) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      width: 190,
+                      width: 205,
                       child: RawajGlassCard(
                         module: RawajModule.warehouses,
                         padding: const EdgeInsets.all(10),
@@ -515,18 +596,25 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                     setState(() => _selectedCategoryId = null),
                               ),
                             ),
-                            ...state.categories.map(
-                              (cat) => Padding(
+                            ...state.categories.map((cat) {
+                              final catPalette =
+                                  RawajCategoryPalette.forCategory(
+                                categoryId: cat.id,
+                                categoryName: cat.nameAr,
+                                isDark: isDark,
+                              );
+                              return Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: RawajCategoryPill(
                                   label: cat.nameAr,
+                                  accentColor: catPalette.accent,
                                   selected: _selectedCategoryId == cat.id,
                                   onTap: () => setState(
                                     () => _selectedCategoryId = cat.id,
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            }),
                           ],
                         ),
                       ),
@@ -552,17 +640,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                               setState(() => _selectedCategoryId = null),
                         ),
                         const SizedBox(width: 8),
-                        ...state.categories.map(
-                          (cat) => Padding(
+                        ...state.categories.map((cat) {
+                          final catPalette = RawajCategoryPalette.forCategory(
+                            categoryId: cat.id,
+                            categoryName: cat.nameAr,
+                            isDark: isDark,
+                          );
+                          return Padding(
                             padding: const EdgeInsets.only(left: 8),
                             child: RawajCategoryPill(
                               label: cat.nameAr,
+                              accentColor: catPalette.accent,
                               selected: _selectedCategoryId == cat.id,
                               onTap: () =>
                                   setState(() => _selectedCategoryId = cat.id),
                             ),
-                          ),
-                        ),
+                          );
+                        }),
                       ],
                     ),
                   ),
@@ -668,8 +762,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: BizDesignTokens.spaceSm,
+          runSpacing: BizDesignTokens.spaceSm,
           children: [
             Text(
               'جلسات الجرد الفعلي ومؤشرات الفروقات (العجز / الفائض)',
@@ -707,37 +804,38 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: BizDesignTokens.spaceSm,
+                              runSpacing: BizDesignTokens.spaceSm,
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'جلسة جرد رقم: ${session.sessionNumber} — ${session.warehouseNameAr}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      Text(
-                                        'الحالة: ${session.status.labelAr()} • '
-                                        'إجمالي الأصناف: ${session.lines.length} • '
-                                        'الأصناف ذات الفروقات: ${session.discrepancyLineCount}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                    ],
-                                  ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'جلسة جرد رقم: ${session.sessionNumber} — ${session.warehouseNameAr}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    Text(
+                                      'الحالة: ${session.status.labelAr()} • '
+                                      'إجمالي الأصناف: ${session.lines.length} • '
+                                      'الأصناف ذات الفروقات: ${session.discrepancyLineCount}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
                                 ),
                                 if (isDraft)
                                   Wrap(
                                     spacing: BizDesignTokens.spaceSm,
+                                    runSpacing: 6,
                                     children: [
                                       BizButton(
                                         label: 'اعتماد الجرد وترحيل الفروقات',
@@ -1081,6 +1179,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceMd),
                       DropdownButtonFormField<String>(
                         initialValue: selectedWarehouseId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'المستودع',
                         ),
@@ -1088,7 +1187,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             .map(
                               (w) => DropdownMenuItem<String>(
                                 value: w.id,
-                                child: Text('${w.nameAr} (${w.code})'),
+                                child: Text(
+                                  '${w.nameAr} (${w.code})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
@@ -1101,6 +1203,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
                         initialValue: selectedProductId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'الصنف',
                         ),
@@ -1110,6 +1213,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                 value: p.product.id,
                                 child: Text(
                                   '${p.product.nameAr} (${p.product.sku})',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             )
@@ -1248,6 +1352,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
                         initialValue: selectedWarehouseId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'المستودع',
                         ),
@@ -1255,7 +1360,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             .map(
                               (w) => DropdownMenuItem<String>(
                                 value: w.id,
-                                child: Text('${w.nameAr} (${w.code})'),
+                                child: Text(
+                                  '${w.nameAr} (${w.code})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
@@ -1268,6 +1376,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
                         initialValue: selectedProductId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'الصنف',
                         ),
@@ -1277,6 +1386,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                 value: p.product.id,
                                 child: Text(
                                   '${p.product.nameAr} (${p.product.sku})',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             )
@@ -1373,6 +1483,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                   children: [
                     DropdownButtonFormField<String>(
                       initialValue: selectedWarehouseId,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'المستودع المراد جرده',
                       ),
@@ -1380,7 +1491,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                           .map(
                             (w) => DropdownMenuItem<String>(
                               value: w.id,
-                              child: Text('${w.nameAr} (${w.code})'),
+                              child: Text(
+                                '${w.nameAr} (${w.code})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),
@@ -1554,6 +1668,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
                         initialValue: sourceWarehouseId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'المستودع المصدر (المرسل)',
                         ),
@@ -1561,7 +1676,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             .map(
                               (w) => DropdownMenuItem<String>(
                                 value: w.id,
-                                child: Text('${w.nameAr} (${w.code})'),
+                                child: Text(
+                                  '${w.nameAr} (${w.code})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
@@ -1574,6 +1692,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
                         initialValue: destinationWarehouseId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'المستودع الوجهة (المستلم)',
                         ),
@@ -1581,7 +1700,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             .map(
                               (w) => DropdownMenuItem<String>(
                                 value: w.id,
-                                child: Text('${w.nameAr} (${w.code})'),
+                                child: Text(
+                                  '${w.nameAr} (${w.code})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
@@ -1594,6 +1716,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       const SizedBox(height: BizDesignTokens.spaceSm),
                       DropdownButtonFormField<String>(
                         initialValue: selectedProductId,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'الصنف المراد تحويله',
                         ),
@@ -1603,6 +1726,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                 value: p.product.id,
                                 child: Text(
                                   '${p.product.nameAr} (${p.product.sku})',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             )
