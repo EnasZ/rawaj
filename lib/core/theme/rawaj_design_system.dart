@@ -142,6 +142,7 @@ abstract final class RawajRadius {
   static const double pill = 999.0;
   static const double radiusLg = lg;
 
+  static BorderRadius get circularXs => BorderRadius.circular(xs);
   static BorderRadius get circularSm => BorderRadius.circular(sm);
   static BorderRadius get circularMd => BorderRadius.circular(md);
   static BorderRadius get circularLg => BorderRadius.circular(lg);

@@ -1713,8 +1713,9 @@ class CashRepositoryImpl implements ICashRepository {
         companyId: companyId,
         shiftId: shiftId,
       );
-      if (shiftCheck.isLeft()) {
-        return shiftCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final shiftFailure = shiftCheck.getLeft().toNullable();
+      if (shiftFailure != null) {
+        return Left(shiftFailure);
       }
 
       final filter = includeDeleted ? '' : 'AND is_deleted = 0';
@@ -1769,8 +1770,9 @@ class CashRepositoryImpl implements ICashRepository {
         companyId: companyId,
         shiftId: shiftId,
       );
-      if (shiftCheck.isLeft()) {
-        return shiftCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      final shiftFailure = shiftCheck.getLeft().toNullable();
+      if (shiftFailure != null) {
+        return Left(shiftFailure);
       }
 
       final rows = await _db.customSelect(

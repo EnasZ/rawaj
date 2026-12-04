@@ -56,7 +56,7 @@ void main() {
     isActorActive: true,
     grantedPermissions: const {
       PermissionKeys.posOperate,
-      PermissionKeys.cashShiftOpenClose,
+      PermissionKeys.cashOperate,
     },
     permittedBranchIds: const {branchMainId},
   );
@@ -69,7 +69,7 @@ void main() {
     grantedPermissions: const {
       PermissionKeys.posOperate,
       PermissionKeys.posCreditSale,
-      PermissionKeys.cashShiftOpenClose,
+      PermissionKeys.cashOperate,
     },
     permittedBranchIds: const {branchMainId},
   );
