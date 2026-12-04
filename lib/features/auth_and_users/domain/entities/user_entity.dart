@@ -63,6 +63,27 @@ class UserEntity {
 
   bool hasPermission(String permissionKey) =>
       toAccessContext().hasPermission(permissionKey);
+
+  UserEntity copyWith({
+    String? defaultBranchId,
+    bool clearDefaultBranchId = false,
+    Set<String>? permittedBranchIds,
+    Set<String>? grantedPermissions,
+    bool? isActive,
+  }) {
+    return UserEntity(
+      id: id,
+      companyId: companyId,
+      defaultBranchId:
+          clearDefaultBranchId ? null : (defaultBranchId ?? this.defaultBranchId),
+      roleCode: roleCode,
+      username: username,
+      fullName: fullName,
+      isActive: isActive ?? this.isActive,
+      permittedBranchIds: permittedBranchIds ?? this.permittedBranchIds,
+      grantedPermissions: grantedPermissions ?? this.grantedPermissions,
+    );
+  }
 }
 
 /// Internal record used strictly inside the Data/UseCase boundary for hash verification.

@@ -318,6 +318,11 @@ class DashboardScreen extends ConsumerWidget {
                             if (branchId == '__MANAGE_COMPANIES__') {
                               context.go(RouteNames.branches);
                             } else {
+                              if (branchId != null) {
+                                ref
+                                    .read(authControllerProvider.notifier)
+                                    .switchActiveBranch(branchId);
+                              }
                               ref
                                   .read(reportsDashboardControllerProvider.notifier)
                                   .setBranchFilter(branchId);

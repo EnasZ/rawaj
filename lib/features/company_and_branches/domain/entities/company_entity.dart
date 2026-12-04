@@ -187,3 +187,21 @@ class BranchCreditSettingsEntity {
     );
   }
 }
+
+/// Summary returned after linking company branches with the Main Branch
+/// (warehouses, credit policy, suppliers, and cross-branch user visibility).
+class BranchLinkSummary {
+  final int linkedBranchesCount;
+  final int createdWarehousesCount;
+  final int linkedSuppliersCount;
+  final int assignedStaffCount;
+  final String mainBranchNameAr;
+
+  const BranchLinkSummary({
+    required this.linkedBranchesCount,
+    required this.createdWarehousesCount,
+    required this.linkedSuppliersCount,
+    required this.assignedStaffCount,
+    required this.mainBranchNameAr,
+  });
+}

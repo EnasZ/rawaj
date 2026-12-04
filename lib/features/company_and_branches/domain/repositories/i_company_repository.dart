@@ -60,6 +60,19 @@ abstract interface class ICompanyRepository {
     bool isMainBranch = false,
     bool createDefaultWarehouse = false,
     String? defaultWarehouseNameAr,
+    bool linkWithMainBranch = false,
+    bool shareBranchVisibilityWithStaff = false,
+  });
+
+  /// Links all active branches in the company with the Main Branch so every
+  /// branch has a default POS warehouse, synced credit/supplier policies,
+  /// and mutual cross-branch visibility across active users.
+  Future<Either<Failure, BranchLinkSummary>> linkAllBranchesWithMain({
+    required AccessContext accessContext,
+    required String companyId,
+    bool createMissingWarehouses = true,
+    bool includeAllActiveStaff = true,
+    bool shareSuppliersFromMain = true,
   });
 
   Future<Either<Failure, BranchEntity>> updateBranch({

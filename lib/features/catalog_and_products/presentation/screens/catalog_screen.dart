@@ -396,7 +396,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final catVisual = RawajCategoryPalette.forCategory(
-      categoryName ?? p.nameAr,
+      categoryName: categoryName ?? p.nameAr,
       categoryId: p.categoryId,
       isDark: isDark,
     );
@@ -485,7 +485,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               .firstOrNull;
           final isSelected = p.id == selectedProductId;
           final catVisual = RawajCategoryPalette.forCategory(
-            category?.nameAr ?? p.nameAr,
+            categoryName: category?.nameAr ?? p.nameAr,
             categoryId: p.categoryId,
             isDark: isDark,
           );
@@ -609,7 +609,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         .firstOrNull;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final catVisual = RawajCategoryPalette.forCategory(
-      category?.nameAr ?? p.nameAr,
+      categoryName: category?.nameAr ?? p.nameAr,
       categoryId: p.categoryId,
       isDark: isDark,
     );

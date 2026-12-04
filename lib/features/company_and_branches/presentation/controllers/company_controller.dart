@@ -171,6 +171,11 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
     String? phone,
     String? address,
     required String invoicePrefix,
+    bool createDefaultWarehouse = true,
+    String? defaultWarehouseNameAr,
+    bool linkWithMainBranch = true,
+    bool shareBranchVisibilityWithStaff = true,
+    bool switchToCreatedBranch = false,
   }) async {
     final currentUser = ref.read(authControllerProvider).valueOrNull;
     if (currentUser == null) {
@@ -186,12 +191,52 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
       phone: phone,
       address: address,
       invoicePrefix: invoicePrefix,
+      createDefaultWarehouse: createDefaultWarehouse,
+      defaultWarehouseNameAr: defaultWarehouseNameAr,
+      linkWithMainBranch: linkWithMainBranch,
+      shareBranchVisibilityWithStaff: shareBranchVisibilityWithStaff,
     );
     return result.fold(
       (failure) => failure.messageAr,
-      (_) {
+      (createdBranch) async {
+        await ref.read(authControllerProvider.notifier).refreshSessionAccess();
+        if (switchToCreatedBranch) {
+          await ref
+              .read(authControllerProvider.notifier)
+              .switchActiveBranch(createdBranch.id);
+        }
         ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
         return null;
+      },
+    );
+  }
+
+  Future<({BranchLinkSummary? summary, String? error})> linkAllBranchesWithMain({
+    required String companyId,
+    bool createMissingWarehouses = true,
+    bool includeAllActiveStaff = true,
+    bool shareSuppliersFromMain = true,
+  }) async {
+    final currentUser = ref.read(authControllerProvider).valueOrNull;
+    if (currentUser == null) {
+      return (summary: null, error: 'Unauthenticated');
+    }
+    final useCases = ref.read(manageBusinessStructureUseCasesProvider);
+    final res = await useCases.linkAllBranchesWithMain(
+      accessContext: currentUser.toAccessContext(),
+      companyId: companyId,
+      createMissingWarehouses: createMissingWarehouses,
+      includeAllActiveStaff: includeAllActiveStaff,
+      shareSuppliersFromMain: shareSuppliersFromMain,
+    );
+    return res.fold(
+      (failure) => (summary: null, error: failure.messageAr),
+      (summary) async {
+        await ref.read(authControllerProvider.notifier).refreshSessionAccess();
+        ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
+        return (summary: summary, error: null);
       },
     );
   }
@@ -210,6 +255,7 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
       (failure) => failure.messageAr,
       (_) {
         ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
         return null;
       },
     );
@@ -234,6 +280,7 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
       (f) => f.messageAr,
       (_) {
         ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
         return null;
       },
     );
@@ -264,6 +311,7 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
       (f) => f.messageAr,
       (_) {
         ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
         return null;
       },
     );
@@ -290,6 +338,7 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
       (f) => f.messageAr,
       (_) {
         ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
         return null;
       },
     );

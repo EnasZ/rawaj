@@ -11,6 +11,11 @@ abstract interface class IAuthRepository {
     required String username,
   });
 
+  Future<Either<Failure, UserEntity?>> getUserById({
+    required String companyId,
+    required String userId,
+  });
+
   Future<Either<Failure, List<UserEntity>>> getUsersByCompany({
     required AccessContext accessContext,
     required String companyId,

@@ -6,6 +6,7 @@ import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart
 import 'package:bizflow/features/auth_and_users/domain/repositories/i_auth_repository.dart';
 import 'package:bizflow/features/auth_and_users/domain/usecases/login_user_usecase.dart';
 import 'package:bizflow/features/auth_and_users/domain/usecases/manage_users_and_roles_usecases.dart';
+import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
 
 final authRepositoryProvider = Provider<IAuthRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -59,6 +60,47 @@ class AuthController extends AsyncNotifier<UserEntity?> {
         return true;
       },
     );
+  }
+
+  Future<void> refreshSessionAccess() async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final res = await ref.read(authRepositoryProvider).getUserById(
+          companyId: current.companyId,
+          userId: current.id,
+        );
+    res.fold(
+      (_) {},
+      (fresh) {
+        if (fresh != null) {
+          state = AsyncData(
+            fresh.copyWith(
+              defaultBranchId: current.defaultBranchId ?? fresh.defaultBranchId,
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> switchActiveBranch(String branchId) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    if (!current.toAccessContext().canAccessBranch(branchId) &&
+        !current.permittedBranchIds.contains(branchId)) {
+      await refreshSessionAccess();
+    }
+    final latest = state.valueOrNull ?? current;
+    state = AsyncData(
+      latest.copyWith(
+        defaultBranchId: branchId,
+        permittedBranchIds: {...latest.permittedBranchIds, branchId},
+      ),
+    );
+    await ref.read(settingsControllerProvider.notifier).setActiveTenant(
+          companyId: latest.companyId,
+          branchId: branchId,
+        );
   }
 
   void logout() {

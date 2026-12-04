@@ -84,6 +84,65 @@ class AuthRepositoryImpl implements IAuthRepository {
   }
 
   @override
+  Future<Either<Failure, UserEntity?>> getUserById({
+    required String companyId,
+    required String userId,
+  }) async {
+    try {
+      final rows = await _db.customSelect(
+        '''
+        SELECT id, company_id, default_branch_id, role_code, username,
+               full_name, is_active
+        FROM users
+        WHERE company_id = ? AND id = ? AND deleted_at IS NULL
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(userId),
+        ],
+      ).get();
+
+      if (rows.isEmpty) {
+        return const Right(null);
+      }
+
+      final r = rows.first;
+      final roleCode = r.read<String>('role_code');
+      final branchIds = await _loadUserPermittedBranchIds(
+        companyId: companyId,
+        userId: userId,
+      );
+      final permissions = await _loadRolePermissions(
+        companyId: companyId,
+        roleCode: roleCode,
+      );
+
+      return Right(
+        UserEntity(
+          id: userId,
+          companyId: r.read<String>('company_id'),
+          defaultBranchId: r.readNullable<String>('default_branch_id'),
+          roleCode: roleCode,
+          username: r.read<String>('username'),
+          fullName: r.read<String>('full_name'),
+          isActive: r.read<int>('is_active') == 1,
+          permittedBranchIds: branchIds,
+          grantedPermissions: permissions,
+        ),
+      );
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_USER_RELOAD',
+          messageAr: 'تعذر تحديث صلاحيات وفروع المستخدم.',
+          messageEn: 'Failed to reload user access context: $e',
+        ),
+      );
+    }
+  }
+
+  @override
   Future<Either<Failure, List<UserEntity>>> getUsersByCompany({
     required AccessContext accessContext,
     required String companyId,

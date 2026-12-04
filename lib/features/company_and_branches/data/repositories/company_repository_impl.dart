@@ -494,6 +494,8 @@ class CompanyRepositoryImpl implements ICompanyRepository {
     bool isMainBranch = false,
     bool createDefaultWarehouse = false,
     String? defaultWarehouseNameAr,
+    bool linkWithMainBranch = false,
+    bool shareBranchVisibilityWithStaff = false,
   }) async {
     final effectiveBranch = branch ??
         BranchEntity(
@@ -544,18 +546,79 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           ],
         );
 
+        String? mainBranchId;
+        int creditEnabled = 1;
+        int defaultDueDays = 30;
+        int requireApprovalOverLimit = 0;
+
+        if (linkWithMainBranch) {
+          final mainRows = await _db.customSelect(
+            '''
+            SELECT id
+            FROM branches
+            WHERE company_id = ? AND deleted_at IS NULL AND id != ?
+            ORDER BY is_main_branch DESC, created_at ASC
+            LIMIT 1;
+            ''',
+            variables: [
+              Variable.withString(effectiveBranch.companyId),
+              Variable.withString(effectiveBranch.id),
+            ],
+          ).get();
+          if (mainRows.isNotEmpty) {
+            mainBranchId = mainRows.first.read<String>('id');
+            final mainCreditRows = await _db.customSelect(
+              '''
+              SELECT credit_enabled, default_due_days,
+                     require_manager_approval_over_limit
+              FROM branch_credit_settings
+              WHERE company_id = ? AND branch_id = ?
+              LIMIT 1;
+              ''',
+              variables: [
+                Variable.withString(effectiveBranch.companyId),
+                Variable.withString(mainBranchId),
+              ],
+            ).get();
+            if (mainCreditRows.isNotEmpty) {
+              creditEnabled =
+                  mainCreditRows.first.read<int>('credit_enabled');
+              defaultDueDays =
+                  mainCreditRows.first.read<int>('default_due_days');
+              requireApprovalOverLimit = mainCreditRows.first
+                  .read<int>('require_manager_approval_over_limit');
+            }
+          }
+        }
+
         await _db.customStatement(
           '''
           INSERT INTO branch_credit_settings (
             branch_id, company_id, credit_enabled, default_due_days,
             require_manager_approval_over_limit, updated_at
-          ) VALUES (?, ?, 1, 30, 0, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT(branch_id) DO NOTHING;
           ''',
-          [effectiveBranch.id, effectiveBranch.companyId, now],
+          [
+            effectiveBranch.id,
+            effectiveBranch.companyId,
+            creditEnabled,
+            defaultDueDays,
+            requireApprovalOverLimit,
+            now,
+          ],
         );
 
-        // Automatically grant the creator access to the newly created branch
+        if (linkWithMainBranch && mainBranchId != null) {
+          await _copySuppliersBetweenBranches(
+            companyId: effectiveBranch.companyId,
+            sourceBranchId: mainBranchId,
+            targetBranchId: effectiveBranch.id,
+            timestamp: now,
+          );
+        }
+
+        // Automatically grant the creator access to the newly created branch.
         await _db.customStatement(
           '''
           INSERT INTO user_branch_assignments (
@@ -572,8 +635,80 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           ],
         );
 
+        if (shareBranchVisibilityWithStaff || linkWithMainBranch) {
+          final usersRows = await _db.customSelect(
+            '''
+            SELECT id, role_code
+            FROM users
+            WHERE company_id = ? AND is_active = 1 AND deleted_at IS NULL;
+            ''',
+            variables: [Variable.withString(effectiveBranch.companyId)],
+          ).get();
+
+          final activeBranchRows = shareBranchVisibilityWithStaff
+              ? await _db.customSelect(
+                  '''
+                  SELECT id
+                  FROM branches
+                  WHERE company_id = ? AND is_active = 1 AND deleted_at IS NULL;
+                  ''',
+                  variables: [Variable.withString(effectiveBranch.companyId)],
+                ).get()
+              : const [];
+
+          for (final u in usersRows) {
+            final userId = u.read<String>('id');
+            final roleCode = u.read<String>('role_code');
+            final isPrivileged =
+                roleCode == RoleCodes.owner || roleCode == RoleCodes.manager;
+            if (!shareBranchVisibilityWithStaff && !isPrivileged) {
+              continue;
+            }
+            if (shareBranchVisibilityWithStaff) {
+              for (final b in activeBranchRows) {
+                final bId = b.read<String>('id');
+                await _db.customStatement(
+                  '''
+                  INSERT INTO user_branch_assignments (
+                    id, company_id, user_id, branch_id, created_at
+                  ) VALUES (?, ?, ?, ?, ?)
+                  ON CONFLICT(company_id, user_id, branch_id) DO NOTHING;
+                  ''',
+                  [
+                    IdGenerator.newUuidV7(),
+                    effectiveBranch.companyId,
+                    userId,
+                    bId,
+                    now,
+                  ],
+                );
+              }
+            } else {
+              await _db.customStatement(
+                '''
+                INSERT INTO user_branch_assignments (
+                  id, company_id, user_id, branch_id, created_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(company_id, user_id, branch_id) DO NOTHING;
+                ''',
+                [
+                  IdGenerator.newUuidV7(),
+                  effectiveBranch.companyId,
+                  userId,
+                  effectiveBranch.id,
+                  now,
+                ],
+              );
+            }
+          }
+        }
+
         if (createDefaultWarehouse) {
           final whId = IdGenerator.newUuidV7();
+          final customWhName = defaultWarehouseNameAr?.trim();
+          final whName = (customWhName != null && customWhName.isNotEmpty)
+              ? customWhName
+              : 'مستودع ${effectiveBranch.nameAr}'.trim();
           await _db.customStatement(
             '''
             INSERT INTO warehouses (
@@ -586,7 +721,7 @@ class CompanyRepositoryImpl implements ICompanyRepository {
               effectiveBranch.companyId,
               effectiveBranch.id,
               'WH-${effectiveBranch.code}',
-              (defaultWarehouseNameAr ?? 'مستودع ${effectiveBranch.nameAr}').trim(),
+              whName,
               now,
               now,
             ],
@@ -604,6 +739,8 @@ class CompanyRepositoryImpl implements ICompanyRepository {
             'code': effectiveBranch.code,
             'nameAr': effectiveBranch.nameAr,
             'invoicePrefix': effectiveBranch.invoicePrefix,
+            'linkedToMainBranchId': mainBranchId,
+            'sharedVisibilityWithStaff': shareBranchVisibilityWithStaff,
           },
           timestamp: now,
         );
@@ -617,6 +754,339 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           messageAr:
               'تعذر إنشاء الفرع. تأكد من عدم تكرار رمز الفرع أو بادئة الفواتير داخل نفس الشركة.',
           messageEn: 'Failed to create branch (check unique code/prefix): $e',
+        ),
+      );
+    }
+  }
+
+  Future<int> _copySuppliersBetweenBranches({
+    required String companyId,
+    required String sourceBranchId,
+    required String targetBranchId,
+    required int timestamp,
+  }) async {
+    final supplierRows = await _db.customSelect(
+      '''
+      SELECT DISTINCT supplier_id
+      FROM branch_suppliers
+      WHERE company_id = ? AND branch_id = ? AND is_active = 1;
+      ''',
+      variables: [
+        Variable.withString(companyId),
+        Variable.withString(sourceBranchId),
+      ],
+    ).get();
+
+    int linked = 0;
+    for (final r in supplierRows) {
+      final supplierId = r.read<String>('supplier_id');
+      await _db.customStatement(
+        '''
+        INSERT INTO branch_suppliers (
+          id, company_id, branch_id, supplier_id, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 1, ?, ?)
+        ON CONFLICT(company_id, branch_id, supplier_id) DO NOTHING;
+        ''',
+        [
+          IdGenerator.newUuidV7(),
+          companyId,
+          targetBranchId,
+          supplierId,
+          timestamp,
+          timestamp,
+        ],
+      );
+      linked++;
+    }
+    return linked;
+  }
+
+  @override
+  Future<Either<Failure, BranchLinkSummary>> linkAllBranchesWithMain({
+    required AccessContext accessContext,
+    required String companyId,
+    bool createMissingWarehouses = true,
+    bool includeAllActiveStaff = true,
+    bool shareSuppliersFromMain = true,
+  }) async {
+    final check = AuthorizationGuard.checkCompanyPermission(
+      context: accessContext,
+      targetCompanyId: companyId,
+      requiredPermission: PermissionKeys.branchManage,
+    );
+    if (check.isLeft()) {
+      return check.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      late BranchLinkSummary summary;
+
+      await _db.transaction(() async {
+        final branchRows = await _db.customSelect(
+          '''
+          SELECT id, code, name_ar, is_main_branch
+          FROM branches
+          WHERE company_id = ? AND is_active = 1 AND deleted_at IS NULL
+          ORDER BY is_main_branch DESC, created_at ASC;
+          ''',
+          variables: [Variable.withString(companyId)],
+        ).get();
+
+        if (branchRows.isEmpty) {
+          summary = const BranchLinkSummary(
+            linkedBranchesCount: 0,
+            createdWarehousesCount: 0,
+            linkedSuppliersCount: 0,
+            assignedStaffCount: 0,
+            mainBranchNameAr: 'الفرع الرئيسي',
+          );
+          return;
+        }
+
+        final mainRow = branchRows.first;
+        final mainBranchId = mainRow.read<String>('id');
+        final mainBranchNameAr = mainRow.read<String>('name_ar');
+        if (mainRow.read<int>('is_main_branch') == 0) {
+          await _db.customStatement(
+            '''
+            UPDATE branches
+            SET is_main_branch = 1, updated_at = ?
+            WHERE company_id = ? AND id = ?;
+            ''',
+            [now, companyId, mainBranchId],
+          );
+        }
+
+        // Read main branch credit policy to propagate defaults to branches missing config
+        final mainCreditRows = await _db.customSelect(
+          '''
+          SELECT credit_enabled, default_due_days, require_manager_approval_over_limit
+          FROM branch_credit_settings
+          WHERE company_id = ? AND branch_id = ?
+          LIMIT 1;
+          ''',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(mainBranchId),
+          ],
+        ).get();
+        final mainCreditEnabled = mainCreditRows.isNotEmpty
+            ? mainCreditRows.first.read<int>('credit_enabled')
+            : 1;
+        final mainDefaultDueDays = mainCreditRows.isNotEmpty
+            ? mainCreditRows.first.read<int>('default_due_days')
+            : 30;
+        final mainRequireApproval = mainCreditRows.isNotEmpty
+            ? mainCreditRows.first
+                .read<int>('require_manager_approval_over_limit')
+            : 0;
+
+        int createdWarehouses = 0;
+        int linkedSuppliers = 0;
+
+        for (final b in branchRows) {
+          final bId = b.read<String>('id');
+          final bCode = b.read<String>('code');
+          final bNameAr = b.read<String>('name_ar');
+
+          await _db.customStatement(
+            '''
+            INSERT INTO branch_credit_settings (
+              branch_id, company_id, credit_enabled, default_due_days,
+              require_manager_approval_over_limit, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(branch_id) DO NOTHING;
+            ''',
+            [
+              bId,
+              companyId,
+              mainCreditEnabled,
+              mainDefaultDueDays,
+              mainRequireApproval,
+              now,
+            ],
+          );
+
+          if (createMissingWarehouses) {
+            final whCountRows = await _db.customSelect(
+              '''
+              SELECT COUNT(*) AS cnt
+              FROM warehouses
+              WHERE company_id = ? AND branch_id = ? AND deleted_at IS NULL AND is_active = 1;
+              ''',
+              variables: [
+                Variable.withString(companyId),
+                Variable.withString(bId),
+              ],
+            ).get();
+            final whCount = whCountRows.first.read<int>('cnt');
+            if (whCount == 0) {
+              var whCode = 'WH-$bCode';
+              final dupCodeRows = await _db.customSelect(
+                '''
+                SELECT COUNT(*) AS cnt
+                FROM warehouses
+                WHERE company_id = ? AND code = ?;
+                ''',
+                variables: [
+                  Variable.withString(companyId),
+                  Variable.withString(whCode),
+                ],
+              ).get();
+              if (dupCodeRows.first.read<int>('cnt') > 0) {
+                whCode = 'WH-$bCode-${now % 1000}';
+              }
+              await _db.customStatement(
+                '''
+                INSERT INTO warehouses (
+                  id, company_id, branch_id, code, name_ar,
+                  is_default_pos_warehouse, is_active, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?);
+                ''',
+                [
+                  IdGenerator.newUuidV7(),
+                  companyId,
+                  bId,
+                  whCode,
+                  'مستودع $bNameAr',
+                  now,
+                  now,
+                ],
+              );
+              createdWarehouses++;
+            }
+          }
+
+          if (shareSuppliersFromMain && bId != mainBranchId) {
+            linkedSuppliers += await _copySuppliersBetweenBranches(
+              companyId: companyId,
+              sourceBranchId: mainBranchId,
+              targetBranchId: bId,
+              timestamp: now,
+            );
+          }
+        }
+
+        // Also seed all company suppliers into mainBranchId if mainBranchId had none
+        if (shareSuppliersFromMain) {
+          final existingMainSupRows = await _db.customSelect(
+            '''
+            SELECT COUNT(*) AS cnt
+            FROM branch_suppliers
+            WHERE company_id = ? AND branch_id = ?;
+            ''',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(mainBranchId),
+            ],
+          ).get();
+          if (existingMainSupRows.first.read<int>('cnt') == 0) {
+            final allSuppliers = await _db.customSelect(
+              '''
+              SELECT id
+              FROM suppliers
+              WHERE company_id = ? AND deleted_at IS NULL AND is_active = 1;
+              ''',
+              variables: [Variable.withString(companyId)],
+            ).get();
+            for (final s in allSuppliers) {
+              final supId = s.read<String>('id');
+              for (final b in branchRows) {
+                final bId = b.read<String>('id');
+                await _db.customStatement(
+                  '''
+                  INSERT INTO branch_suppliers (
+                    id, company_id, branch_id, supplier_id, is_active, created_at, updated_at
+                  ) VALUES (?, ?, ?, ?, 1, ?, ?)
+                  ON CONFLICT(company_id, branch_id, supplier_id) DO NOTHING;
+                  ''',
+                  [
+                    IdGenerator.newUuidV7(),
+                    companyId,
+                    bId,
+                    supId,
+                    now,
+                    now,
+                  ],
+                );
+                linkedSuppliers++;
+              }
+            }
+          }
+        }
+
+        final userRows = await _db.customSelect(
+          '''
+          SELECT id, role_code
+          FROM users
+          WHERE company_id = ? AND is_active = 1 AND deleted_at IS NULL;
+          ''',
+          variables: [Variable.withString(companyId)],
+        ).get();
+
+        int assignedStaff = 0;
+        for (final u in userRows) {
+          final userId = u.read<String>('id');
+          final roleCode = u.read<String>('role_code');
+          if (!includeAllActiveStaff &&
+              roleCode != RoleCodes.owner &&
+              roleCode != RoleCodes.manager) {
+            continue;
+          }
+          assignedStaff++;
+          for (final b in branchRows) {
+            final bId = b.read<String>('id');
+            await _db.customStatement(
+              '''
+              INSERT INTO user_branch_assignments (
+                id, company_id, user_id, branch_id, created_at
+              ) VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT(company_id, user_id, branch_id) DO NOTHING;
+              ''',
+              [
+                IdGenerator.newUuidV7(),
+                companyId,
+                userId,
+                bId,
+                now,
+              ],
+            );
+          }
+        }
+
+        await _insertAuditLog(
+          companyId: companyId,
+          branchId: mainBranchId,
+          actorUserId: accessContext.actorUserId,
+          actionKey: 'BRANCHES_NETWORK_LINKED',
+          entityType: 'BRANCH',
+          entityId: mainBranchId,
+          details: {
+            'linkedBranchesCount': branchRows.length,
+            'createdWarehousesCount': createdWarehouses,
+            'linkedSuppliersCount': linkedSuppliers,
+            'assignedStaffCount': assignedStaff,
+          },
+          timestamp: now,
+        );
+
+        summary = BranchLinkSummary(
+          linkedBranchesCount: branchRows.length,
+          createdWarehousesCount: createdWarehouses,
+          linkedSuppliersCount: linkedSuppliers,
+          assignedStaffCount: assignedStaff,
+          mainBranchNameAr: mainBranchNameAr,
+        );
+      });
+
+      return Right(summary);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_BRANCHES_NETWORK_LINK',
+          messageAr: 'تعذر ربط الفروع ببعضها وبالفرع الرئيسي.',
+          messageEn: 'Failed to link branches with main branch: $e',
         ),
       );
     }

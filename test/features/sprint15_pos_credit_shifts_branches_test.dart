@@ -8,12 +8,15 @@ import 'package:bizflow/core/database/app_database.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/services/product_image_storage_service.dart';
+import 'package:bizflow/features/auth_and_users/data/repositories/auth_repository_impl.dart';
 import 'package:bizflow/features/cash_and_shifts/data/repositories/cash_repository_impl.dart';
 import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
 import 'package:bizflow/features/company_and_branches/data/repositories/company_repository_impl.dart';
 import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:bizflow/features/company_and_branches/domain/usecases/manage_business_structure_usecases.dart';
 import 'package:bizflow/features/customers/data/repositories/customers_repository_impl.dart';
 import 'package:bizflow/features/inventory/data/repositories/inventory_repository_impl.dart';
+import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
 import 'package:bizflow/features/pos_and_sales/data/repositories/pos_repository_impl.dart';
 import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
 import 'package:bizflow/features/purchases_and_suppliers/data/repositories/purchases_repository_impl.dart';
@@ -49,29 +52,29 @@ void main() {
     permittedBranchIds: const {branchMainId, branchNorthId},
   );
 
-  final restrictedCashierCtx = AccessContext(
+  const restrictedCashierCtx = AccessContext(
     actorUserId: cashierId,
     actorCompanyId: companyId,
     roleCode: RoleCodes.cashier,
     isActorActive: true,
-    grantedPermissions: const {
+    grantedPermissions: {
       PermissionKeys.posOperate,
       PermissionKeys.cashOperate,
     },
-    permittedBranchIds: const {branchMainId},
+    permittedBranchIds: {branchMainId},
   );
 
-  final creditCashierCtx = AccessContext(
+  const creditCashierCtx = AccessContext(
     actorUserId: cashierId,
     actorCompanyId: companyId,
     roleCode: RoleCodes.cashier,
     isActorActive: true,
-    grantedPermissions: const {
+    grantedPermissions: {
       PermissionKeys.posOperate,
       PermissionKeys.posCreditSale,
       PermissionKeys.cashOperate,
     },
-    permittedBranchIds: const {branchMainId},
+    permittedBranchIds: {branchMainId},
   );
 
   late ProductEntity coffeeProduct;
@@ -733,6 +736,154 @@ void main() {
           tempRoot.deleteSync(recursive: true);
         }
       }
+    },
+  );
+
+  test(
+    'Branch creation linked to Main Branch + mutual cross-branch visibility + linkAllBranchesWithMain',
+    () async {
+      final authRepo = AuthRepositoryImpl(db);
+      final structureUseCases = ManageBusinessStructureUseCases(companyRepo);
+
+      // Seed Main Branch custom credit settings (14 days) and Main Branch supplier
+      await companyRepo.updateBranchCreditSettings(
+        accessContext: ownerCtx,
+        settings: const BranchCreditSettingsEntity(
+          branchId: branchMainId,
+          companyId: companyId,
+          creditEnabled: true,
+          defaultDueDays: 14,
+          requireManagerApprovalOverLimit: true,
+        ),
+      );
+      final mainSupplier = (await purchasesRepo.createSupplier(
+        accessContext: ownerCtx,
+        companyId: companyId,
+        code: 'SUP-LINK-HQ',
+        nameAr: 'مورد البن المركزي المشترك',
+        branchIds: const [branchMainId],
+      ))
+          .getRight()
+          .toNullable()!;
+
+      // Create new branch linked with Main Branch + default warehouse + mutual staff visibility
+      final newBranchRes = await structureUseCases.createBranch(
+        accessContext: ownerCtx,
+        companyId: companyId,
+        code: 'BR-MAADI',
+        nameAr: 'فرع المعادي',
+        invoicePrefix: 'MD-',
+        createDefaultWarehouse: true,
+        linkWithMainBranch: true,
+        shareBranchVisibilityWithStaff: true,
+      );
+      expect(newBranchRes.isRight(), isTrue);
+      final newBranch = newBranchRes.getRight().toNullable()!;
+
+      // 1. Default POS warehouse was created automatically for the new branch
+      final newBranchWarehouses = (await companyRepo.getWarehousesByCompany(
+        companyId,
+        branchId: newBranch.id,
+        accessContext: ownerCtx,
+      ))
+          .getRight()
+          .toNullable()!;
+      expect(newBranchWarehouses.length, equals(1));
+      expect(newBranchWarehouses.first.isDefaultPosWarehouse, isTrue);
+
+      // 2. Credit policy inherited from Main Branch
+      final inheritedCredit = (await companyRepo.getBranchCreditSettings(
+        accessContext: ownerCtx,
+        companyId: companyId,
+        branchId: newBranch.id,
+      ))
+          .getRight()
+          .toNullable()!;
+      expect(inheritedCredit.defaultDueDays, equals(14));
+      expect(inheritedCredit.requireManagerApprovalOverLimit, isTrue);
+
+      // 3. Supplier linked automatically from Main Branch
+      final newBranchSuppliers = (await purchasesRepo.getSuppliers(
+        accessContext: ownerCtx,
+        companyId: companyId,
+        branchId: newBranch.id,
+      ))
+          .getRight()
+          .toNullable()!;
+      expect(
+        newBranchSuppliers.any((s) => s.id == mainSupplier.id),
+        isTrue,
+      );
+
+      // 4. Cashier user immediately gains mutual visibility to all branches
+      final freshCashier = (await authRepo.getUserById(
+        companyId: companyId,
+        userId: cashierId,
+      ))
+          .getRight()
+          .toNullable()!;
+      expect(freshCashier.permittedBranchIds, contains(branchMainId));
+      expect(freshCashier.permittedBranchIds, contains(branchNorthId));
+      expect(freshCashier.permittedBranchIds, contains(newBranch.id));
+
+      // 5. Stock transfer from Main Branch to newly linked branch succeeds immediately
+      final transferCtx = AccessContext(
+        actorUserId: freshCashier.id,
+        actorCompanyId: companyId,
+        roleCode: RoleCodes.manager,
+        isActorActive: true,
+        grantedPermissions: ownerCtx.grantedPermissions,
+        permittedBranchIds: freshCashier.permittedBranchIds,
+      );
+      final transferRes = await inventoryRepo.createStockTransferDraft(
+        accessContext: transferCtx,
+        companyId: companyId,
+        transferNumber: 'TRF-HQ-MD-01',
+        sourceBranchId: branchMainId,
+        sourceWarehouseId: whMainId,
+        destinationBranchId: newBranch.id,
+        destinationWarehouseId: newBranchWarehouses.first.id,
+        items: const [
+          StockTransferDraftItemInput(
+            productId: productId,
+            variantId: variantId,
+            unitId: unitKgId,
+            unitQuantityScaled: 10000,
+          ),
+        ],
+        idempotencyKey: 'trf-link-test-1',
+      );
+      expect(transferRes.isRight(), isTrue);
+
+      // 6. Create an isolated branch without a warehouse and verify linkAllBranchesWithMain backfills it
+      final unlinkedBranch = (await structureUseCases.createBranch(
+        accessContext: ownerCtx,
+        companyId: companyId,
+        code: 'BR-GIZA',
+        nameAr: 'فرع الجيزة',
+        invoicePrefix: 'GZ-',
+      ))
+          .getRight()
+          .toNullable()!;
+
+      final networkRes = await structureUseCases.linkAllBranchesWithMain(
+        accessContext: ownerCtx,
+        companyId: companyId,
+      );
+      expect(networkRes.isRight(), isTrue);
+      final summary = networkRes.getRight().toNullable()!;
+      expect(summary.linkedBranchesCount, equals(4));
+      expect(summary.createdWarehousesCount, equals(1));
+      expect(summary.assignedStaffCount, equals(2));
+
+      final gizaWarehouses = (await companyRepo.getWarehousesByCompany(
+        companyId,
+        branchId: unlinkedBranch.id,
+        accessContext: ownerCtx,
+      ))
+          .getRight()
+          .toNullable()!;
+      expect(gizaWarehouses.length, equals(1));
     },
   );
 }

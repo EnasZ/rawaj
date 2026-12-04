@@ -53,6 +53,10 @@ class ManageBusinessStructureUseCases {
     String? phone,
     String? address,
     required String invoicePrefix,
+    bool createDefaultWarehouse = false,
+    String? defaultWarehouseNameAr,
+    bool linkWithMainBranch = false,
+    bool shareBranchVisibilityWithStaff = false,
   }) async {
     final authCheck = AuthorizationGuard.checkCompanyPermission(
       context: accessContext,
@@ -91,6 +95,35 @@ class ManageBusinessStructureUseCases {
     return _repository.createBranch(
       accessContext: accessContext,
       branch: branch,
+      createDefaultWarehouse: createDefaultWarehouse,
+      defaultWarehouseNameAr: defaultWarehouseNameAr,
+      linkWithMainBranch: linkWithMainBranch,
+      shareBranchVisibilityWithStaff: shareBranchVisibilityWithStaff,
+    );
+  }
+
+  Future<Either<Failure, BranchLinkSummary>> linkAllBranchesWithMain({
+    required AccessContext accessContext,
+    required String companyId,
+    bool createMissingWarehouses = true,
+    bool includeAllActiveStaff = true,
+    bool shareSuppliersFromMain = true,
+  }) async {
+    final authCheck = AuthorizationGuard.checkCompanyPermission(
+      context: accessContext,
+      targetCompanyId: companyId,
+      requiredPermission: PermissionKeys.branchManage,
+    );
+    if (authCheck.isLeft()) {
+      return authCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    return _repository.linkAllBranchesWithMain(
+      accessContext: accessContext,
+      companyId: companyId,
+      createMissingWarehouses: createMissingWarehouses,
+      includeAllActiveStaff: includeAllActiveStaff,
+      shareSuppliersFromMain: shareSuppliersFromMain,
     );
   }
 
