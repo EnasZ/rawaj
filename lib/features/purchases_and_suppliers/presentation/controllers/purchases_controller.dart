@@ -35,6 +35,7 @@ class PurchasesState {
   final List<BranchEntity> branches;
   final List<WarehouseEntity> warehouses;
   final List<SupplierEntity> suppliers;
+  final List<SupplierEntity> allAccessibleSuppliers;
   final List<ProductAggregate> products;
   final List<UnitOfMeasureEntity> units;
   final List<PurchaseLineDraft> draftLines;
@@ -57,6 +58,7 @@ class PurchasesState {
     this.branches = const [],
     this.warehouses = const [],
     this.suppliers = const [],
+    this.allAccessibleSuppliers = const [],
     this.products = const [],
     this.units = const [],
     this.draftLines = const [],
@@ -80,6 +82,9 @@ class PurchasesState {
   int get totalSuppliersOutstandingMinor =>
       suppliers.fold(0, (sum, s) => sum + s.currentBalanceMinor);
 
+  int get branchSuppliersOutstandingMinor =>
+      suppliers.fold(0, (sum, s) => sum + s.branchBalanceMinor);
+
   int get pendingDraftInvoicesCount => purchaseHistory
       .where((p) => p.status == PurchaseInvoiceStatus.draft)
       .length;
@@ -91,6 +96,7 @@ class PurchasesState {
     List<BranchEntity>? branches,
     List<WarehouseEntity>? warehouses,
     List<SupplierEntity>? suppliers,
+    List<SupplierEntity>? allAccessibleSuppliers,
     List<ProductAggregate>? products,
     List<UnitOfMeasureEntity>? units,
     List<PurchaseLineDraft>? draftLines,
@@ -114,6 +120,8 @@ class PurchasesState {
       branches: branches ?? this.branches,
       warehouses: warehouses ?? this.warehouses,
       suppliers: suppliers ?? this.suppliers,
+      allAccessibleSuppliers:
+          allAccessibleSuppliers ?? this.allAccessibleSuppliers,
       products: products ?? this.products,
       units: units ?? this.units,
       draftLines: draftLines ?? this.draftLines,
@@ -180,10 +188,6 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
       companyId,
       accessContext: ctx,
     );
-    final suppliersRes = await purchasesRepo.getSuppliers(
-      accessContext: ctx,
-      companyId: companyId,
-    );
     final productsRes = await catalogRepo.searchProducts(
       accessContext: ctx,
       companyId: companyId,
@@ -204,13 +208,6 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
         .fold((_) => <WarehouseEntity>[], (r) => r)
         .where((w) => w.isActive)
         .toList();
-    final suppliers =
-        suppliersRes.fold((_) => <SupplierEntity>[], (r) => r);
-    final products =
-        productsRes.fold((_) => <ProductAggregate>[], (r) => r);
-    final units =
-        unitsRes.fold((_) => <UnitOfMeasureEntity>[], (r) => r);
-
     final resolvedWhId = _selectedWarehouseId ??
         (warehouses.isNotEmpty ? warehouses.first.id : null);
     final selectedWh =
@@ -218,7 +215,30 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
     final resolvedBranchId = selectedWh?.branchId ??
         _selectedBranchId ??
         (branches.isNotEmpty ? branches.first.id : null);
-    final resolvedSupplierId = _selectedSupplierId ??
+
+    final allSuppliersRes = await purchasesRepo.getSuppliers(
+      accessContext: ctx,
+      companyId: companyId,
+    );
+    final branchSuppliersRes = await purchasesRepo.getSuppliers(
+      accessContext: ctx,
+      companyId: companyId,
+      branchId: resolvedBranchId,
+    );
+    final allAccessibleSuppliers =
+        allSuppliersRes.fold((_) => <SupplierEntity>[], (r) => r);
+    final suppliers =
+        branchSuppliersRes.fold((_) => <SupplierEntity>[], (r) => r);
+    final products =
+        productsRes.fold((_) => <ProductAggregate>[], (r) => r);
+    final units =
+        unitsRes.fold((_) => <UnitOfMeasureEntity>[], (r) => r);
+
+    final validSelectedSupplier = _selectedSupplierId != null &&
+            suppliers.any((s) => s.id == _selectedSupplierId)
+        ? _selectedSupplierId
+        : null;
+    final resolvedSupplierId = validSelectedSupplier ??
         (suppliers.where((s) => s.isActive).isNotEmpty
             ? suppliers.where((s) => s.isActive).first.id
             : null);
@@ -247,6 +267,7 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
       branches: branches,
       warehouses: warehouses,
       suppliers: suppliers,
+      allAccessibleSuppliers: allAccessibleSuppliers,
       products: products,
       units: units,
       draftLines: _draftLines,
@@ -261,6 +282,12 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
     );
   }
 
+  Future<void> refreshWorkspace() async {
+    final ctx = _resolveAccessContext();
+    final updated = await _loadWorkspace(ctx);
+    state = AsyncData(updated);
+  }
+
   void selectReceivingWarehouse(String warehouseId) {
     final current = state.valueOrNull;
     if (current == null) return;
@@ -268,13 +295,23 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
     if (wh == null) return;
     _selectedWarehouseId = wh.id;
     _selectedBranchId = wh.branchId;
-    state = AsyncData(
-      current.copyWith(
-        selectedWarehouseId: wh.id,
-        selectedBranchId: wh.branchId,
-        clearMessages: true,
-      ),
-    );
+    _lastErrorMessage = null;
+    _lastSuccessMessage = null;
+    refreshWorkspace();
+  }
+
+  void selectBranch(String branchId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    _selectedBranchId = branchId;
+    final branchWh =
+        current.warehouses.where((w) => w.branchId == branchId).firstOrNull;
+    if (branchWh != null) {
+      _selectedWarehouseId = branchWh.id;
+    }
+    _lastErrorMessage = null;
+    _lastSuccessMessage = null;
+    refreshWorkspace();
   }
 
   void selectSupplierForDraft(String supplierId) {
@@ -456,6 +493,7 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
     String? address,
     int openingBalanceMinor = 0,
     String? notes,
+    List<String>? branchIds,
   }) async {
     final current = state.valueOrNull;
     if (current == null) return;
@@ -474,6 +512,10 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
       currencyCode: current.currencyCode,
       openingBalanceMinor: openingBalanceMinor,
       notes: notes,
+      branchIds: branchIds ??
+          (current.selectedBranchId != null
+              ? [current.selectedBranchId!]
+              : null),
     );
 
     res.fold(
@@ -487,6 +529,37 @@ class PurchasesController extends AsyncNotifier<PurchasesState> {
         _lastErrorMessage = null;
         _lastSuccessMessage =
             'تم تسجيل المورد (${supplier.nameAr}) بنجاح بكود ${supplier.code}.';
+        ref.invalidateSelf();
+      },
+    );
+  }
+
+  Future<void> setSupplierBranches({
+    required String supplierId,
+    required List<String> branchIds,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+
+    final ctx = _resolveAccessContext();
+    final useCases = ref.read(managePurchasesUseCasesProvider);
+    final res = await useCases.setSupplierBranches(
+      accessContext: ctx,
+      companyId: current.companyId,
+      supplierId: supplierId,
+      branchIds: branchIds,
+    );
+
+    res.fold(
+      (f) {
+        _lastErrorMessage = f.messageAr;
+        _lastSuccessMessage = null;
+        state = AsyncData(current.copyWith(errorMessage: f.messageAr));
+      },
+      (supplier) {
+        _lastErrorMessage = null;
+        _lastSuccessMessage =
+            'تم تحديث فروع المورد (${supplier.nameAr}) بنجاح.';
         ref.invalidateSelf();
       },
     );

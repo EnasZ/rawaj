@@ -571,6 +571,9 @@ class AppDatabase extends GeneratedDatabase {
           if (from < 11) {
             await _migrateToV11();
           }
+          if (from < 12) {
+            await _migrateToV12();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON;');
@@ -591,6 +594,8 @@ class AppDatabase extends GeneratedDatabase {
       'products',
       'product_variants',
       'product_barcodes',
+      'customers',
+      'suppliers',
     ];
     for (final table in tablesNeedingDeletedAt) {
       try {
@@ -811,6 +816,7 @@ class AppDatabase extends GeneratedDatabase {
         name_ar TEXT NOT NULL,
         name_en TEXT,
         description TEXT,
+        image_path TEXT,
         track_inventory INTEGER NOT NULL DEFAULT 1,
         has_variants INTEGER NOT NULL DEFAULT 0,
         track_expiry INTEGER NOT NULL DEFAULT 0,
@@ -2382,6 +2388,120 @@ class AppDatabase extends GeneratedDatabase {
         SELECT RAISE(ABORT, 'ERR_IMMUTABLE_EMPLOYEE_TX: Historical employee financial transaction amounts and attribution cannot be altered.');
       END;
     ''');
+
+    // =========================================================================
+    // SPRINT 15 / SCHEMA V12 TABLES (Branch Credit, Branch Suppliers, Shift Notes)
+    // =========================================================================
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS branch_credit_settings (
+        branch_id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        credit_enabled INTEGER NOT NULL DEFAULT 1,
+        default_due_days INTEGER NOT NULL DEFAULT 30,
+        require_manager_approval_over_limit INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS customer_branch_credit_limits (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        credit_limit_minor INTEGER NOT NULL DEFAULT 0,
+        payment_terms_days INTEGER NOT NULL DEFAULT 30,
+        is_credit_allowed INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, branch_id, customer_id),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, customer_id) REFERENCES customers(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS branch_suppliers (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        supplier_id TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, branch_id, supplier_id),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, supplier_id) REFERENCES suppliers(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS shift_notes (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_id TEXT NOT NULL,
+        author_user_id TEXT NOT NULL,
+        author_name_snapshot TEXT NOT NULL,
+        note_text TEXT NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        deleted_by_user_id TEXT,
+        deleted_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, shift_id) REFERENCES cash_shifts(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS shift_note_audit_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        shift_note_id TEXT NOT NULL,
+        shift_id TEXT NOT NULL,
+        action_type TEXT NOT NULL,
+        actor_user_id TEXT NOT NULL,
+        actor_name_snapshot TEXT NOT NULL,
+        previous_text TEXT,
+        new_text TEXT,
+        created_at INTEGER NOT NULL
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_shift_note_audit_delete
+      BEFORE DELETE ON shift_note_audit_logs
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_SHIFT_NOTE_AUDIT: Shift note audit logs cannot be deleted.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_shift_note_audit_update
+      BEFORE UPDATE ON shift_note_audit_logs
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_SHIFT_NOTE_AUDIT: Shift note audit logs cannot be modified.');
+      END;
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoices_due_date ON sales_invoices(company_id, due_date, payment_status);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_shift_notes_shift ON shift_notes(company_id, shift_id, created_at DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_branch_suppliers_lookup ON branch_suppliers(company_id, branch_id, supplier_id);',
+    );
+
+    await _upgradeCatalogAndErpToV12IfNeeded();
   }
 
   Future<void> _migrateToV2() async {
@@ -2639,6 +2759,98 @@ class AppDatabase extends GeneratedDatabase {
       final createdAt = row.read<int>('created_at');
       await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
       await seedDefaultUnitsForCompany(companyId: companyId, timestamp: createdAt);
+    }
+  }
+
+  /// Safely adds Schema v12 columns (`products.image_path`) on existing DBs
+  /// upgraded from v11 or earlier without recreating or wiping user data.
+  Future<void> _upgradeCatalogAndErpToV12IfNeeded() async {
+    try {
+      final prodCols = await customSelect('PRAGMA table_info(products);').get();
+      if (prodCols.isNotEmpty) {
+        final colNames = prodCols.map((c) => c.read<String>('name')).toSet();
+        if (!colNames.contains('image_path')) {
+          await customStatement(
+            'ALTER TABLE products ADD COLUMN image_path TEXT;',
+          );
+        }
+      }
+    } catch (_) {
+      // Ignore if products table is not yet created
+    }
+  }
+
+  /// Non-destructive Schema v12 migration:
+  /// - Ensures new V12 tables and `products.image_path` exist
+  /// - Backfills `branch_credit_settings` defaults for existing active branches
+  /// - Backfills `branch_suppliers` for companies with existing suppliers and no branch links yet
+  /// - Seeds `pos.credit_sale` permission onto existing Manager/Accountant/Owner roles
+  Future<void> _migrateToV12() async {
+    await _createAllTables();
+    await _upgradeCatalogAndErpToV12IfNeeded();
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      final createdAt = row.read<int>('created_at');
+      await seedSystemRolesForCompany(companyId: companyId, timestamp: createdAt);
+
+      // Ensure every existing branch has a branch_credit_settings row
+      await customStatement(
+        '''
+        INSERT INTO branch_credit_settings (
+          branch_id, company_id, credit_enabled, default_due_days,
+          require_manager_approval_over_limit, updated_at, sync_version, sync_status
+        )
+        SELECT id, company_id, 1, 30, 0, ?, 1, 'LOCAL_ONLY'
+        FROM branches
+        WHERE company_id = ?
+        ON CONFLICT(branch_id) DO NOTHING;
+        ''',
+        [now, companyId],
+      );
+
+      // Backfill branch_suppliers only if this company has zero links so far
+      final linkCountRows = await customSelect(
+        'SELECT COUNT(*) AS cnt FROM branch_suppliers WHERE company_id = ?;',
+        variables: [Variable.withString(companyId)],
+      ).get();
+      final existingLinks = linkCountRows.isNotEmpty
+          ? (linkCountRows.first.readNullable<int>('cnt') ?? 0)
+          : 0;
+      if (existingLinks == 0) {
+        final branches = await customSelect(
+          'SELECT id FROM branches WHERE company_id = ? AND deleted_at IS NULL;',
+          variables: [Variable.withString(companyId)],
+        ).get();
+        final suppliers = await customSelect(
+          'SELECT id FROM suppliers WHERE company_id = ? AND deleted_at IS NULL;',
+          variables: [Variable.withString(companyId)],
+        ).get();
+        for (final b in branches) {
+          final branchId = b.read<String>('id');
+          for (final s in suppliers) {
+            final supplierId = s.read<String>('id');
+            await customStatement(
+              '''
+              INSERT OR IGNORE INTO branch_suppliers (
+                id, company_id, branch_id, supplier_id, is_active, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, 1, ?, ?);
+              ''',
+              [
+                IdGenerator.newUuidV7(),
+                companyId,
+                branchId,
+                supplierId,
+                now,
+                now,
+              ],
+            );
+          }
+        }
+      }
     }
   }
 

@@ -148,8 +148,8 @@ void main() {
     await db.close();
   });
 
-  test('Unified Schema v11: Customers, Credit/Partial Sales, Receipts, Returns, Employees, Payroll & Reports', () async {
-    expect(db.schemaVersion, equals(11));
+  test('Unified Schema v12: Customers, Credit/Partial Sales, Receipts, Returns, Employees, Payroll & Reports', () async {
+    expect(db.schemaVersion, equals(12));
 
     // 1. Open Cash Shift (1000.00 SAR = 100000 minor)
     final shiftEither = await cashRepo.openCashShift(

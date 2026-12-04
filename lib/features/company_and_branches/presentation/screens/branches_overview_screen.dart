@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/core/widgets/biz_text_field.dart';
@@ -561,6 +562,8 @@ class _BranchesOverviewScreenState
     final canManageWarehouse =
         accessContext?.hasPermission(PermissionKeys.warehouseManage) ?? false;
 
+    final workspaceState = ref.watch(companyControllerProvider).valueOrNull;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(RawajSpacing.lg),
       child: Center(
@@ -572,7 +575,18 @@ class _BranchesOverviewScreenState
               RawajAppBar(
                 title: strings.navBranches,
                 icon: Icons.apartment_rounded,
+                module: RawajModule.branches,
                 onHomeTap: () => context.go(RouteNames.dashboard),
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload: () async {
+                        ref.invalidate(companiesListProvider);
+                        ref.invalidate(activeCompanyBranchesProvider);
+                        ref.invalidate(activeCompanyWarehousesProvider);
+                        ref.invalidate(companyControllerProvider);
+                      },
+                    ),
                 actions: [
                   if (canManageCompany)
                     RawajPrimaryButton(
@@ -636,6 +650,7 @@ class _BranchesOverviewScreenState
                   if (active == null) return const SizedBox.shrink();
 
                   return RawajGlassCard(
+                    module: RawajModule.branches,
                     padding: const EdgeInsets.all(RawajSpacing.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,6 +772,7 @@ class _BranchesOverviewScreenState
                       companiesAsync.valueOrNull?.firstOrNull?.id ??
                       '';
                   return RawajGlassCard(
+                    module: RawajModule.branches,
                     padding: const EdgeInsets.all(RawajSpacing.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -795,96 +811,124 @@ class _BranchesOverviewScreenState
                         ),
                         const SizedBox(height: RawajSpacing.md),
                         for (final b in branches)
-                          Container(
-                            margin:
-                                const EdgeInsets.only(bottom: RawajSpacing.sm),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: RawajSpacing.md,
-                              vertical: RawajSpacing.sm,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surface
-                                  .withValues(alpha: 0.7),
-                              borderRadius: RawajRadius.circularSm,
-                              border: Border.all(
-                                color: Theme.of(context).dividerColor,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.store_mall_directory_outlined,
-                                  color: RawajColors.blue,
+                          Builder(
+                            builder: (context) {
+                              final creditCfg = workspaceState
+                                      ?.creditSettingsForBranch(b.id) ??
+                                  BranchCreditSettingsEntity(
+                                    branchId: b.id,
+                                    companyId: b.companyId,
+                                  );
+                              return Container(
+                                margin: const EdgeInsets.only(
+                                    bottom: RawajSpacing.sm),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: RawajSpacing.md,
+                                  vertical: RawajSpacing.sm,
                                 ),
-                                const SizedBox(width: RawajSpacing.sm),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${b.nameAr} (${b.code})',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                            ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surface
+                                      .withValues(alpha: 0.7),
+                                  borderRadius: RawajRadius.circularSm,
+                                  border: Border.all(
+                                    color: Theme.of(context).dividerColor,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.store_mall_directory_outlined,
+                                      color: RawajColors.blue,
+                                    ),
+                                    const SizedBox(width: RawajSpacing.sm),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${b.nameAr} (${b.code})',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                          ),
+                                          Text(
+                                            [
+                                              'بادئة الفواتير: ${b.invoicePrefix}',
+                                              if (b.phone != null &&
+                                                  b.phone!.isNotEmpty)
+                                                'هاتف: ${b.phone}',
+                                              if (b.address != null &&
+                                                  b.address!.isNotEmpty)
+                                                b.address!,
+                                              creditCfg.creditEnabled
+                                                  ? 'الآجل: مفعل (${creditCfg.defaultDueDays} يوم)'
+                                                  : 'الآجل: معطل',
+                                              b.isActive
+                                                  ? strings.activeStatusLabel
+                                                  : strings.disabledStatusLabel,
+                                            ].join(' · '),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ],
                                       ),
-                                      Text(
-                                        [
-                                          'بادئة الفواتير: ${b.invoicePrefix}',
-                                          if (b.phone != null &&
-                                              b.phone!.isNotEmpty)
-                                            'هاتف: ${b.phone}',
-                                          if (b.address != null &&
-                                              b.address!.isNotEmpty)
-                                            b.address!,
-                                          b.isActive
-                                              ? strings.activeStatusLabel
-                                              : strings.disabledStatusLabel,
-                                        ].join(' · '),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
+                                    ),
+                                    if (canManageBranch) ...[
+                                      OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _showBranchCreditSettingsDialog(
+                                          context,
+                                          b,
+                                          creditCfg,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.credit_score_outlined,
+                                          size: 16,
+                                        ),
+                                        label: const Text('إعدادات الآجل'),
                                       ),
+                                      const SizedBox(width: 4),
+                                      IconButton(
+                                        tooltip: strings.editBranchButton,
+                                        onPressed: () =>
+                                            _showCreateOrEditBranchDialog(
+                                          context,
+                                          b.companyId,
+                                          existingBranch: b,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 19,
+                                        ),
+                                      ),
+                                      if (!b.isMainBranch)
+                                        Switch(
+                                          value: b.isActive,
+                                          onChanged: (val) {
+                                            ref
+                                                .read(
+                                                  companiesListProvider
+                                                      .notifier,
+                                                )
+                                                .toggleBranchStatus(
+                                                  companyId: b.companyId,
+                                                  branchId: b.id,
+                                                  isActive: val,
+                                                );
+                                          },
+                                        ),
                                     ],
-                                  ),
+                                  ],
                                 ),
-                                if (canManageBranch) ...[
-                                  IconButton(
-                                    tooltip: strings.editBranchButton,
-                                    onPressed: () =>
-                                        _showCreateOrEditBranchDialog(
-                                      context,
-                                      b.companyId,
-                                      existingBranch: b,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 19,
-                                    ),
-                                  ),
-                                  if (!b.isMainBranch)
-                                    Switch(
-                                      value: b.isActive,
-                                      onChanged: (val) {
-                                        ref
-                                            .read(
-                                              companiesListProvider.notifier,
-                                            )
-                                            .toggleBranchStatus(
-                                              companyId: b.companyId,
-                                              branchId: b.id,
-                                              isActive: val,
-                                            );
-                                      },
-                                    ),
-                                ],
-                              ],
-                            ),
+                              );
+                            },
                           ),
                       ],
                     ),
@@ -906,6 +950,7 @@ class _BranchesOverviewScreenState
                       companiesAsync.valueOrNull?.firstOrNull?.id ??
                       '';
                   return RawajGlassCard(
+                    module: RawajModule.warehouses,
                     padding: const EdgeInsets.all(RawajSpacing.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1059,6 +1104,91 @@ class _BranchesOverviewScreenState
               ),
         ),
       ],
+    );
+  }
+
+  Future<void> _showBranchCreditSettingsDialog(
+    BuildContext context,
+    BranchEntity branch,
+    BranchCreditSettingsEntity currentSettings,
+  ) async {
+    bool creditEnabled = currentSettings.creditEnabled;
+    bool requireApproval = currentSettings.requireManagerApprovalOverLimit;
+    final dueDaysCtrl = TextEditingController(
+      text: '${currentSettings.defaultDueDays}',
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('إعدادات البيع الآجل للفرع: ${branch.nameAr}'),
+          content: SizedBox(
+            width: 430,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: creditEnabled,
+                  title: const Text('تفعيل البيع الآجل في هذا الفرع'),
+                  subtitle: const Text(
+                    'عند التعطيل يتم منع المبيعات الآجلة داخل الفرع من شاشة POS وفي قاعدة البيانات.',
+                  ),
+                  onChanged: (v) => setDialogState(() => creditEnabled = v),
+                ),
+                const SizedBox(height: 8),
+                BizTextField(
+                  controller: dueDaysCtrl,
+                  label: 'مدة الاستحقاق الافتراضية (بالأيام)',
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: requireApproval,
+                  title: const Text('تشديد الرقابة عند تجاوز الحد الائتماني'),
+                  onChanged: (v) => setDialogState(() => requireApproval = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            RawajSecondaryButton(
+              label: 'إلغاء',
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+            RawajPrimaryButton(
+              label: 'حفظ إعدادات الآجل',
+              onPressed: () async {
+                final dueDays = int.tryParse(dueDaysCtrl.text.trim()) ?? 30;
+                final updated = BranchCreditSettingsEntity(
+                  branchId: branch.id,
+                  companyId: branch.companyId,
+                  creditEnabled: creditEnabled,
+                  defaultDueDays: dueDays < 0 ? 0 : dueDays,
+                  requireManagerApprovalOverLimit: requireApproval,
+                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                );
+                final err = await ref
+                    .read(companiesListProvider.notifier)
+                    .updateBranchCreditSettings(updated);
+                if (mounted) {
+                  setState(() {
+                    _feedbackError = err;
+                    _feedbackSuccess = err == null
+                        ? 'تم تحديث إعدادات البيع الآجل لفرع "${branch.nameAr}" بنجاح.'
+                        : null;
+                  });
+                }
+                if (err == null && ctx.mounted) {
+                  Navigator.of(ctx).pop();
+                }
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

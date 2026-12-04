@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
+import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
+import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/core/widgets/biz_text_field.dart';
@@ -194,10 +198,20 @@ class _UsersAndRolesScreenState extends ConsumerState<UsersAndRolesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            strings.navUsersAndRoles,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+          RawajAppBar(
+            title: strings.navUsersAndRoles,
+            icon: Icons.admin_panel_settings_rounded,
+            module: RawajModule.settings,
+            onHomeTap: () => context.go(RouteNames.dashboard),
+            onRefreshWithOutcome: () => ref
+                .read(refreshConnectivityHelperProvider)
+                .runCheckedRefresh(
+                  localReload: () async {
+                    ref.invalidate(companyUsersListProvider);
+                    ref.invalidate(companyRolesListProvider);
+                    ref.invalidate(activeCompanyBranchesProvider);
+                    ref.invalidate(companyAuditLogsProvider);
+                  },
                 ),
           ),
           if (_statusMessage != null) ...[
@@ -252,7 +266,7 @@ class _UsersAndRolesScreenState extends ConsumerState<UsersAndRolesScreen> {
                       for (final u in users)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text('${u.fullName} (@${u.username})'),
+                          title: Text(u.fullName),
                           subtitle: Text(
                             '${u.roleCode} · Branches: ${u.permittedBranchIds.length} · ${u.isActive ? strings.activeStatusLabel : strings.disabledStatusLabel}',
                           ),
@@ -323,7 +337,7 @@ class _UsersAndRolesScreenState extends ConsumerState<UsersAndRolesScreen> {
                         children: [
                           for (final permKey in PermissionKeys.allPermissions)
                             FilterChip(
-                              label: Text(permKey),
+                              label: Text(_permissionLabel(permKey, strings.isAr)),
                               selected: role.permissions.contains(permKey),
                               onSelected: canManageRoles &&
                                       role.code != RoleCodes.owner
@@ -393,5 +407,25 @@ class _UsersAndRolesScreenState extends ConsumerState<UsersAndRolesScreen> {
         ],
       ),
     );
+  }
+
+  String _permissionLabel(String permKey, bool isAr) {
+    if (!isAr) return permKey;
+    return switch (permKey) {
+      PermissionKeys.posOperate => 'تشغيل نقطة البيع ($permKey)',
+      PermissionKeys.posDiscount => 'منح خصم POS ($permKey)',
+      PermissionKeys.posCreditSale => 'البيع الآجل بالفرع ($permKey)',
+      PermissionKeys.posReturn => 'مرتجعات المبيعات ($permKey)',
+      PermissionKeys.cashOperate => 'الورديات والصندوق ($permKey)',
+      PermissionKeys.cashShiftReview => 'مراجعة ملاحظات وفروقات الوردية ($permKey)',
+      PermissionKeys.customersOperate => 'العملاء وتحصيل الذمم ($permKey)',
+      PermissionKeys.customersManage => 'إدارة العملاء وحدود الائتمان ($permKey)',
+      PermissionKeys.purchasesManage => 'المشتريات والموردون ($permKey)',
+      PermissionKeys.accountingViewReports => 'عرض التقارير المالية ($permKey)',
+      PermissionKeys.branchManage => 'إدارة الفروع ($permKey)',
+      PermissionKeys.userManage => 'إدارة المستخدمين ($permKey)',
+      PermissionKeys.roleManage => 'إدارة الأدوار والصلاحيات ($permKey)',
+      _ => permKey,
+    };
   }
 }

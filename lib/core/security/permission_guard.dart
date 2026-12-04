@@ -99,6 +99,7 @@ abstract final class AuthorizationGuard {
           PermissionKeys.userManage,
           PermissionKeys.catalogManage,
           PermissionKeys.posOperate,
+          PermissionKeys.posCreditSale,
           PermissionKeys.posCancelOrReturn,
           PermissionKeys.inventoryOperate,
           PermissionKeys.inventoryAdjust,
@@ -140,6 +141,7 @@ abstract final class AuthorizationGuard {
           PermissionKeys.auditView,
           PermissionKeys.customersManage,
           PermissionKeys.customersOperate,
+          PermissionKeys.posCreditSale,
           PermissionKeys.employeesPayroll,
         ];
       default:

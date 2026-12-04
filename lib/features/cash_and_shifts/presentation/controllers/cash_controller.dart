@@ -650,9 +650,169 @@ class CashController extends AsyncNotifier<CashAndShiftsState> {
       },
     );
   }
+
+  Future<void> refreshWorkspace() async {
+    final current = state.valueOrNull;
+    final companiesState = await ref.read(companyControllerProvider.future);
+    final activeCompany = companiesState.activeCompany;
+    if (activeCompany == null) return;
+
+    final refreshed = await _loadWorkspace(
+      company: activeCompany,
+      preferredBranchId: current?.selectedBranchId,
+      discrepanciesOnly: current?.discrepanciesOnlyFilter ?? false,
+    );
+    state = AsyncData(refreshed);
+  }
+
+  Future<EmployeeShiftSummaryEntity?> loadShiftSummaryById(String shiftId) async {
+    final current = state.valueOrNull;
+    if (current == null) return null;
+    final accessContext =
+        _resolveAccessContext(current.companyId, current.branches);
+    final res = await ref.read(manageCashUseCasesProvider).getShiftSummary(
+          accessContext: accessContext,
+          companyId: current.companyId,
+          shiftId: shiftId,
+        );
+    return res.fold((_) => null, (summary) => summary);
+  }
+
+  Future<bool> addShiftNote({
+    required String shiftId,
+    required String noteText,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null || current.isSubmitting) return false;
+    state = AsyncData(
+      current.copyWith(isSubmitting: true, clearMessages: true),
+    );
+    final accessContext =
+        _resolveAccessContext(current.companyId, current.branches);
+    final res = await ref.read(manageCashUseCasesProvider).addShiftNote(
+          accessContext: accessContext,
+          companyId: current.companyId,
+          shiftId: shiftId,
+          authorNameSnapshot: _resolveActorDisplayName(),
+          noteText: noteText,
+        );
+    return res.fold(
+      (failure) {
+        state = AsyncData(
+          current.copyWith(
+            isSubmitting: false,
+            errorMessage: failure.messageAr,
+          ),
+        );
+        return false;
+      },
+      (_) async {
+        final companiesState = await ref.read(companyControllerProvider.future);
+        final refreshed = await _loadWorkspace(
+          company: companiesState.activeCompany!,
+          preferredBranchId: current.selectedBranchId,
+          discrepanciesOnly: current.discrepanciesOnlyFilter,
+        );
+        state = AsyncData(
+          refreshed.copyWith(
+            successMessage: 'تمت إضافة ملاحظة الوردية وحفظها في السجل.',
+          ),
+        );
+        return true;
+      },
+    );
+  }
+
+  Future<bool> updateShiftNote({
+    required String noteId,
+    required String newNoteText,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null || current.isSubmitting) return false;
+    state = AsyncData(
+      current.copyWith(isSubmitting: true, clearMessages: true),
+    );
+    final accessContext =
+        _resolveAccessContext(current.companyId, current.branches);
+    final res = await ref.read(manageCashUseCasesProvider).updateShiftNote(
+          accessContext: accessContext,
+          companyId: current.companyId,
+          noteId: noteId,
+          actorNameSnapshot: _resolveActorDisplayName(),
+          newNoteText: newNoteText,
+        );
+    return res.fold(
+      (failure) {
+        state = AsyncData(
+          current.copyWith(
+            isSubmitting: false,
+            errorMessage: failure.messageAr,
+          ),
+        );
+        return false;
+      },
+      (_) async {
+        final companiesState = await ref.read(companyControllerProvider.future);
+        final refreshed = await _loadWorkspace(
+          company: companiesState.activeCompany!,
+          preferredBranchId: current.selectedBranchId,
+          discrepanciesOnly: current.discrepanciesOnlyFilter,
+        );
+        state = AsyncData(
+          refreshed.copyWith(
+            successMessage: 'تم تعديل الملاحظة مع توثيق التعديل في سجل المراجعة.',
+          ),
+        );
+        return true;
+      },
+    );
+  }
+
+  Future<bool> deleteShiftNote({required String noteId}) async {
+    final current = state.valueOrNull;
+    if (current == null || current.isSubmitting) return false;
+    state = AsyncData(
+      current.copyWith(isSubmitting: true, clearMessages: true),
+    );
+    final accessContext =
+        _resolveAccessContext(current.companyId, current.branches);
+    final res = await ref.read(manageCashUseCasesProvider).deleteShiftNote(
+          accessContext: accessContext,
+          companyId: current.companyId,
+          noteId: noteId,
+          actorNameSnapshot: _resolveActorDisplayName(),
+        );
+    return res.fold(
+      (failure) {
+        state = AsyncData(
+          current.copyWith(
+            isSubmitting: false,
+            errorMessage: failure.messageAr,
+          ),
+        );
+        return false;
+      },
+      (_) async {
+        final companiesState = await ref.read(companyControllerProvider.future);
+        final refreshed = await _loadWorkspace(
+          company: companiesState.activeCompany!,
+          preferredBranchId: current.selectedBranchId,
+          discrepanciesOnly: current.discrepanciesOnlyFilter,
+        );
+        state = AsyncData(
+          refreshed.copyWith(
+            successMessage:
+                'تم حذف الملاحظة مع بقاء سجل التعديلات محفوظاً للمراجعة.',
+          ),
+        );
+        return true;
+      },
+    );
+  }
 }
 
 final cashControllerProvider =
     AsyncNotifierProvider<CashController, CashAndShiftsState>(
   CashController.new,
 );
+

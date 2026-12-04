@@ -364,4 +364,102 @@ class ManageCashUseCases {
       idempotencyKey: input.idempotencyKey,
     );
   }
+
+  Future<Either<Failure, List<ShiftNoteEntity>>> getShiftNotes({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+    bool includeDeleted = false,
+  }) {
+    return _repository.getShiftNotes(
+      accessContext: accessContext,
+      companyId: companyId,
+      shiftId: shiftId,
+      includeDeleted: includeDeleted,
+    );
+  }
+
+  Future<Either<Failure, List<ShiftNoteAuditEntryEntity>>>
+      getShiftNoteAuditLogs({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+  }) {
+    return _repository.getShiftNoteAuditLogs(
+      accessContext: accessContext,
+      companyId: companyId,
+      shiftId: shiftId,
+    );
+  }
+
+  Future<Either<Failure, ShiftNoteEntity>> addShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+    required String authorNameSnapshot,
+    required String noteText,
+  }) async {
+    if (noteText.trim().isEmpty) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_EMPTY_SHIFT_NOTE',
+          messageAr: 'يرجى كتابة نص الملاحظة قبل الحفظ.',
+          messageEn: 'Shift note text cannot be empty.',
+        ),
+      );
+    }
+    return _repository.addShiftNote(
+      accessContext: accessContext,
+      companyId: companyId,
+      shiftId: shiftId,
+      authorNameSnapshot: authorNameSnapshot.trim().isEmpty
+          ? 'موظف النظام'
+          : authorNameSnapshot.trim(),
+      noteText: noteText.trim(),
+    );
+  }
+
+  Future<Either<Failure, ShiftNoteEntity>> updateShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String noteId,
+    required String actorNameSnapshot,
+    required String newNoteText,
+  }) async {
+    if (newNoteText.trim().isEmpty) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_EMPTY_SHIFT_NOTE',
+          messageAr: 'نص الملاحظة لا يمكن أن يكون فارغاً.',
+          messageEn: 'Shift note text cannot be empty.',
+        ),
+      );
+    }
+    return _repository.updateShiftNote(
+      accessContext: accessContext,
+      companyId: companyId,
+      noteId: noteId,
+      actorNameSnapshot: actorNameSnapshot.trim().isEmpty
+          ? 'موظف النظام'
+          : actorNameSnapshot.trim(),
+      newNoteText: newNoteText.trim(),
+    );
+  }
+
+  Future<Either<Failure, Unit>> deleteShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String noteId,
+    required String actorNameSnapshot,
+  }) {
+    return _repository.deleteShiftNote(
+      accessContext: accessContext,
+      companyId: companyId,
+      noteId: noteId,
+      actorNameSnapshot: actorNameSnapshot.trim().isEmpty
+          ? 'موظف النظام'
+          : actorNameSnapshot.trim(),
+    );
+  }
 }
+

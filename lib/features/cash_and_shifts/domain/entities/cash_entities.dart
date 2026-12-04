@@ -171,6 +171,7 @@ class CashShiftEntity {
   final String? closeIdempotencyKey;
   final int openedAt;
   final int? closedAt;
+  final int notesCount;
 
   const CashShiftEntity({
     required this.id,
@@ -197,7 +198,13 @@ class CashShiftEntity {
     this.closeIdempotencyKey,
     required this.openedAt,
     this.closedAt,
+    this.notesCount = 0,
   });
+
+  int get totalNotesIndicatorCount =>
+      notesCount +
+      ((openingNotes != null && openingNotes!.trim().isNotEmpty) ? 1 : 0) +
+      ((closingNotes != null && closingNotes!.trim().isNotEmpty) ? 1 : 0);
 
   bool get isOpen => status == CashShiftStatus.open;
   bool get isClosed => status == CashShiftStatus.closed;
@@ -236,6 +243,8 @@ class EmployeeShiftSummaryEntity {
   final int treasuryMovementCount;
   final List<CashMovementEntity> movements;
   final List<CashExpenseEntity> expenses;
+  final List<ShiftNoteEntity> shiftNotes;
+  final List<ShiftNoteAuditEntryEntity> shiftNoteAuditLogs;
 
   const EmployeeShiftSummaryEntity({
     required this.shift,
@@ -257,6 +266,8 @@ class EmployeeShiftSummaryEntity {
     required this.treasuryMovementCount,
     this.movements = const [],
     this.expenses = const [],
+    this.shiftNotes = const [],
+    this.shiftNoteAuditLogs = const [],
   });
 
   /// Net cash collected from POS sales after subtracting cash refunds and void reversals.
@@ -352,3 +363,64 @@ class CloseCashShiftInput {
     this.closingNotes,
   });
 }
+
+class ShiftNoteEntity {
+  final String id;
+  final String companyId;
+  final String branchId;
+  final String shiftId;
+  final String authorUserId;
+  final String authorNameSnapshot;
+  final String noteText;
+  final bool isDeleted;
+  final String? deletedByUserId;
+  final int? deletedAt;
+  final int createdAt;
+  final int updatedAt;
+
+  const ShiftNoteEntity({
+    required this.id,
+    required this.companyId,
+    required this.branchId,
+    required this.shiftId,
+    required this.authorUserId,
+    required this.authorNameSnapshot,
+    required this.noteText,
+    this.isDeleted = false,
+    this.deletedByUserId,
+    this.deletedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  bool get wasEdited => updatedAt > createdAt;
+}
+
+class ShiftNoteAuditEntryEntity {
+  final String id;
+  final String companyId;
+  final String branchId;
+  final String shiftNoteId;
+  final String shiftId;
+  final String actionType;
+  final String actorUserId;
+  final String actorNameSnapshot;
+  final String? previousText;
+  final String? newText;
+  final int createdAt;
+
+  const ShiftNoteAuditEntryEntity({
+    required this.id,
+    required this.companyId,
+    required this.branchId,
+    required this.shiftNoteId,
+    required this.shiftId,
+    required this.actionType,
+    required this.actorUserId,
+    required this.actorNameSnapshot,
+    this.previousText,
+    this.newText,
+    required this.createdAt,
+  });
+}
+

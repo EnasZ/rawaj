@@ -174,6 +174,12 @@ class CatalogController extends AsyncNotifier<CatalogState> {
     state = await AsyncValue.guard(() => _loadCatalog(ctx, _currentFilter));
   }
 
+  Future<void> refreshCatalog() async {
+    final ctx = _resolveAccessContext();
+    final reloaded = await _loadCatalog(ctx, _currentFilter);
+    state = AsyncData(reloaded);
+  }
+
   Future<void> createCategory({
     required String code,
     required String nameAr,
@@ -212,6 +218,7 @@ class CatalogController extends AsyncNotifier<CatalogState> {
     required bool trackInventory,
     required bool hasVariants,
     String? primaryBarcode,
+    String? imagePath,
     int initialStockScaled = 300000, // Default 30.0000 units/kg
   }) async {
     final ctx = _resolveAccessContext();
@@ -237,6 +244,7 @@ class CatalogController extends AsyncNotifier<CatalogState> {
       nameAr: nameAr,
       nameEn: nameEn,
       description: description,
+      imagePath: imagePath,
       purchasePriceMinor: effectivePurchaseMinor,
       salePriceMinor: salePriceMinor,
       minSalePriceMinor: effectiveMinSaleMinor,

@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:bizflow/core/config/app_constants.dart';
+import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/core/widgets/biz_text_field.dart';
+import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
 import 'package:bizflow/features/cash_and_shifts/domain/entities/cash_entities.dart';
 import 'package:bizflow/features/cash_and_shifts/presentation/controllers/cash_controller.dart';
 
@@ -66,34 +71,29 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
             RawajSpacing.md,
             0,
           ),
-          child: RawajGlassCard(
-            padding: const EdgeInsets.symmetric(
-              horizontal: RawajSpacing.md,
-              vertical: RawajSpacing.xs,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.account_balance_wallet_rounded,
-                      color: RawajColors.navy,
-                      size: 22,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              RawajAppBar(
+                title: 'الحسابات والخزينة والورديات والمصروفات',
+                icon: Icons.account_balance_wallet_rounded,
+                module: RawajModule.finance,
+                onHomeTap: () => context.go(RouteNames.dashboard),
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload:
+                          ref.read(cashControllerProvider.notifier).refreshWorkspace,
                     ),
-                    const SizedBox(width: RawajSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        'الحسابات والخزينة والورديات والمصروفات',
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                      ),
-                    ),
-                  ],
+              ),
+              const SizedBox(height: RawajSpacing.xs),
+              RawajGlassCard(
+                module: RawajModule.finance,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: RawajSpacing.md,
+                  vertical: 2,
                 ),
-                TabBar(
+                child: TabBar(
                   controller: _tabController,
                   isScrollable: true,
                   tabs: const [
@@ -111,12 +111,12 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                     ),
                     Tab(
                       icon: Icon(Icons.fact_check_outlined, size: 18),
-                      text: 'سجل الورديات وفروقات الجرد',
+                      text: 'سجل الورديات وفروقات الجرد والملاحظات',
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         Expanded(
@@ -549,7 +549,183 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
             ),
           ),
         ),
+        const SizedBox(height: DesignTokens.spacingMd),
+        _buildActiveShiftNotesSection(context, state, activeShift, summary),
       ],
+    );
+  }
+
+  Widget _buildActiveShiftNotesSection(
+    BuildContext context,
+    CashAndShiftsState state,
+    CashShiftEntity activeShift,
+    EmployeeShiftSummaryEntity? summary,
+  ) {
+    final user = ref.watch(authControllerProvider).valueOrNull;
+    final accessContext = user?.toAccessContext();
+    final isManagerOrOwner = (accessContext?.isOwner ?? false) ||
+        (user?.roleCode == RoleCodes.manager) ||
+        (accessContext?.hasPermission(PermissionKeys.cashTreasuryManage) ?? false);
+    final notes = summary?.shiftNotes ?? const <ShiftNoteEntity>[];
+    final auditLogs = summary?.shiftNoteAuditLogs ?? const <ShiftNoteAuditEntryEntity>[];
+
+    return RawajGlassCard(
+      module: RawajModule.finance,
+      padding: const EdgeInsets.all(DesignTokens.spacingMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.sticky_note_2_outlined,
+                      color: RawajColors.navy),
+                  const SizedBox(width: 8),
+                  Text(
+                    'ملاحظات الوردية (Shift Notes) — ${activeShift.totalNotesIndicatorCount}',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _showShiftDetailsAndNotesDialog(context, activeShift),
+                    icon: const Icon(Icons.history_edu_rounded, size: 17),
+                    label: const Text('تفاصيل وسجل التعديلات'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => _showAddOrEditShiftNoteDialog(
+                      context,
+                      shiftId: activeShift.id,
+                    ),
+                    icon: const Icon(Icons.add_comment_outlined, size: 17),
+                    label: const Text('إضافة ملاحظة'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (activeShift.openingNotes != null &&
+              activeShift.openingNotes!.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: RawajColors.infoSoft,
+                borderRadius: RawajRadius.circularSm,
+              ),
+              child: Text(
+                'ملاحظة فتح الوردية (${activeShift.cashierNameSnapshot}): ${activeShift.openingNotes!}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: RawajColors.navy,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (notes.isEmpty)
+            const Text(
+              'لا توجد ملاحظات إضافية مسجلة على هذه الوردية بعد.',
+              style: TextStyle(color: Colors.blueGrey),
+            )
+          else
+            Column(
+              children: [
+                for (final note in notes)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: RawajRadius.circularSm,
+                      border: Border.all(color: Theme.of(context).dividerColor),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.comment_outlined,
+                            size: 18, color: RawajColors.navy),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                note.noteText,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'الكاتب: ${note.authorNameSnapshot} | الفرع: ${activeShift.branchNameAr} | ${_formatTimestamp(note.createdAt)}'
+                                '${note.wasEdited ? " (معدّلة ${_formatTimestamp(note.updatedAt)})" : ""}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isManagerOrOwner ||
+                            (activeShift.isOpen &&
+                                note.authorUserId == user?.id)) ...[
+                          IconButton(
+                            tooltip: 'تعديل الملاحظة',
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            onPressed: () => _showAddOrEditShiftNoteDialog(
+                              context,
+                              shiftId: activeShift.id,
+                              existingNote: note,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'حذف الملاحظة',
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: RawajColors.danger,
+                            ),
+                            onPressed: () =>
+                                _confirmDeleteShiftNote(context, note),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          if (isManagerOrOwner && auditLogs.isNotEmpty) ...[
+            const Divider(height: 18),
+            Text(
+              'سجل تعديلات وحذف الملاحظات (متاح للمدير والمالك - ${auditLogs.length}):',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            for (final log in auditLogs.take(5))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '• [${log.actionType}] ${log.actorNameSnapshot} (${_formatTimestamp(log.createdAt)}): '
+                  '${log.previousText ?? ""} → ${log.newText ?? "(محذوفة)"}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -825,11 +1001,47 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                           ? Colors.green
                           : (disc < 0 ? Colors.red : Colors.orange.shade800);
 
-                      return Card(
+                      return RawajGlassCard(
+                        module: RawajModule.finance,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        onTap: () =>
+                            _showShiftDetailsAndNotesDialog(context, sh),
                         child: ListTile(
-                          title: Text(
-                            '${sh.shiftNumber} — ${sh.cashierNameSnapshot} (${sh.status.labelAr()})',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          contentPadding: EdgeInsets.zero,
+                          title: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '${sh.shiftNumber} — ${sh.cashierNameSnapshot} (${sh.status.labelAr()})',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              if (sh.totalNotesIndicatorCount > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: RawajColors.infoSoft,
+                                    borderRadius: RawajRadius.circularXs,
+                                  ),
+                                  child: Text(
+                                    'ملاحظات (${sh.totalNotesIndicatorCount})',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: RawajColors.navy,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -868,6 +1080,34 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                                   ],
                                 ],
                               ),
+                              if (sh.openingNotes != null &&
+                                  sh.openingNotes!.trim().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    'ملاحظة الفتح: ${sh.openingNotes}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: RawajColors.navy,
+                                    ),
+                                  ),
+                                ),
+                              if (sh.closingNotes != null &&
+                                  sh.closingNotes!.trim().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    'ملاحظة الإغلاق: ${sh.closingNotes}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: RawajColors.blue,
+                                    ),
+                                  ),
+                                ),
                               if (sh.discrepancyReviewNote != null)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
@@ -878,14 +1118,27 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
                                 ),
                             ],
                           ),
-                          trailing: sh.needsDiscrepancyReview
-                              ? BizFlowSecondaryButton(
+                          trailing: Wrap(
+                            spacing: 6,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _showShiftDetailsAndNotesDialog(
+                                        context, sh),
+                                icon: const Icon(
+                                    Icons.sticky_note_2_outlined,
+                                    size: 16),
+                                label: const Text('التفاصيل والملاحظات'),
+                              ),
+                              if (sh.needsDiscrepancyReview)
+                                BizFlowSecondaryButton(
                                   label: 'مراجعة الفارق',
                                   icon: Icons.verified_user_outlined,
                                   onPressed: () =>
                                       _showReviewDiscrepancyDialog(context, sh),
-                                )
-                              : null,
+                                ),
+                            ],
+                          ),
                         ),
                       );
                     },
@@ -1377,6 +1630,328 @@ class _CashAndShiftsScreenState extends ConsumerState<CashAndShiftsScreen>
             child: const Text('اعتماد التسوية'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showAddOrEditShiftNoteDialog(
+    BuildContext context, {
+    required String shiftId,
+    ShiftNoteEntity? existingNote,
+  }) async {
+    final noteCtrl = TextEditingController(text: existingNote?.noteText ?? '');
+    final isEdit = existingNote != null;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(isEdit ? 'تعديل ملاحظة الوردية' : 'إضافة ملاحظة وردية'),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: noteCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'نص الملاحظة',
+              hintText: 'اكتب الملاحظة التشغيلية أو المالية الخاصة بالوردية...',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final text = noteCtrl.text.trim();
+              if (text.isEmpty) return;
+              final notifier = ref.read(cashControllerProvider.notifier);
+              final ok = isEdit
+                  ? await notifier.updateShiftNote(
+                      noteId: existingNote.id,
+                      newNoteText: text,
+                    )
+                  : await notifier.addShiftNote(
+                      shiftId: shiftId,
+                      noteText: text,
+                    );
+              if (ok && dialogCtx.mounted) {
+                Navigator.of(dialogCtx).pop();
+              }
+            },
+            child: Text(isEdit ? 'حفظ التعديل' : 'حفظ الملاحظة'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteShiftNote(
+    BuildContext context,
+    ShiftNoteEntity note,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('حذف ملاحظة الوردية'),
+        content: Text(
+          'سيتم إخفاء هذه الملاحظة مع الاحتفاظ بنسختها الأصلية في سجل التعديلات والمراجعة:\n\n"${note.noteText}"',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('تراجع'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: RawajColors.danger,
+            ),
+            onPressed: () async {
+              final ok = await ref
+                  .read(cashControllerProvider.notifier)
+                  .deleteShiftNote(noteId: note.id);
+              if (ok && dialogCtx.mounted) {
+                Navigator.of(dialogCtx).pop();
+              }
+            },
+            child: const Text('تأكيد الحذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showShiftDetailsAndNotesDialog(
+    BuildContext context,
+    CashShiftEntity shift,
+  ) async {
+    final notifier = ref.read(cashControllerProvider.notifier);
+    EmployeeShiftSummaryEntity? summary =
+        await notifier.loadShiftSummaryById(shift.id);
+    if (!context.mounted) return;
+
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final accessContext = user?.toAccessContext();
+    final isManagerOrOwner = (accessContext?.isOwner ?? false) ||
+        (user?.roleCode == RoleCodes.manager) ||
+        (accessContext?.hasPermission(PermissionKeys.cashTreasuryManage) ??
+            false);
+    final newNoteCtrl = TextEditingController();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final notes = summary?.shiftNotes ?? const <ShiftNoteEntity>[];
+          final auditLogs =
+              summary?.shiftNoteAuditLogs ?? const <ShiftNoteAuditEntryEntity>[];
+
+          return AlertDialog(
+            title: Text(
+              'تفاصيل وملاحظات الوردية: ${shift.shiftNumber}',
+            ),
+            content: SizedBox(
+              width: 560,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'الموظف: ${shift.cashierNameSnapshot} | الفرع: ${shift.branchNameAr}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      'الفتح: ${_formatTimestamp(shift.openedAt)}'
+                      '${shift.closedAt != null ? " | الإغلاق: ${_formatTimestamp(shift.closedAt!)}" : " | (وردية مفتوحة)"}',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          'الافتتاحي: ${_formatMoney(shift.openingCashMinor, shift.currencyCode)}',
+                        ),
+                        Text(
+                          'المتوقع: ${_formatMoney(shift.expectedCashMinor, shift.currencyCode)}',
+                        ),
+                        if (shift.countedCashMinor != null)
+                          Text(
+                            'المعدود: ${_formatMoney(shift.countedCashMinor!, shift.currencyCode)}',
+                          ),
+                      ],
+                    ),
+                    if (shift.openingNotes != null &&
+                        shift.openingNotes!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: RawajColors.infoSoft,
+                          borderRadius: RawajRadius.circularXs,
+                        ),
+                        child: Text(
+                          'ملاحظة الفتح (${shift.cashierNameSnapshot}): ${shift.openingNotes}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                    if (shift.closingNotes != null &&
+                        shift.closingNotes!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: RawajColors.warningSoft,
+                          borderRadius: RawajRadius.circularXs,
+                        ),
+                        child: Text(
+                          'ملاحظة الإغلاق: ${shift.closingNotes}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                    const Divider(height: 20),
+                    Text(
+                      'قسم ملاحظات الوردية (Shift Notes — ${notes.length})',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    if (shift.isOpen || isManagerOrOwner)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: newNoteCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'أضف ملاحظة مرتبطة بهذه الوردية...',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: () async {
+                              final txt = newNoteCtrl.text.trim();
+                              if (txt.isEmpty) return;
+                              final ok = await notifier.addShiftNote(
+                                shiftId: shift.id,
+                                noteText: txt,
+                              );
+                              if (ok) {
+                                newNoteCtrl.clear();
+                                final updated = await notifier
+                                    .loadShiftSummaryById(shift.id);
+                                if (ctx.mounted) {
+                                  setDialogState(() => summary = updated);
+                                }
+                              }
+                            },
+                            child: const Text('إضافة'),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 8),
+                    if (notes.isEmpty)
+                      const Text(
+                        'لا توجد ملاحظات مسجلة في سجل هذه الوردية.',
+                        style: TextStyle(color: Colors.blueGrey),
+                      )
+                    else
+                      for (final n in notes)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.comment_outlined, size: 18),
+                          title: Text(
+                            n.noteText,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            'الكاتب: ${n.authorNameSnapshot} | الفرع: ${shift.branchNameAr} | ${_formatTimestamp(n.createdAt)}'
+                            '${n.wasEdited ? " (معدّلة)" : ""}',
+                          ),
+                          trailing: (isManagerOrOwner ||
+                                  (shift.isOpen && n.authorUserId == user?.id))
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'تعديل',
+                                      icon: const Icon(Icons.edit_outlined,
+                                          size: 17),
+                                      onPressed: () async {
+                                        await _showAddOrEditShiftNoteDialog(
+                                          ctx,
+                                          shiftId: shift.id,
+                                          existingNote: n,
+                                        );
+                                        final updated = await notifier
+                                            .loadShiftSummaryById(shift.id);
+                                        if (ctx.mounted) {
+                                          setDialogState(
+                                              () => summary = updated);
+                                        }
+                                      },
+                                    ),
+                                    IconButton(
+                                      tooltip: 'حذف',
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 17,
+                                        color: RawajColors.danger,
+                                      ),
+                                      onPressed: () async {
+                                        await _confirmDeleteShiftNote(ctx, n);
+                                        final updated = await notifier
+                                            .loadShiftSummaryById(shift.id);
+                                        if (ctx.mounted) {
+                                          setDialogState(
+                                              () => summary = updated);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        ),
+                    if (isManagerOrOwner && auditLogs.isNotEmpty) ...[
+                      const Divider(height: 20),
+                      Text(
+                        'سجل التعديلات المحفوظ للمراجعة (${auditLogs.length})',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      for (final log in auditLogs)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            '• [${log.actionType}] ${log.actorNameSnapshot} (${_formatTimestamp(log.createdAt)}): '
+                            '${log.previousText ?? ""} → ${log.newText ?? "(محذوفة)"}',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

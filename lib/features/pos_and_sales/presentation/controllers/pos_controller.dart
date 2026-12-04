@@ -52,6 +52,9 @@ class PosState {
   final List<CustomerEntity> customers;
   final String? selectedCustomerId;
   final PosPaymentMode paymentMode;
+  final int? selectedDueDate;
+  final BranchCreditSettingsEntity? branchCreditSettings;
+  final bool canSellCredit;
   final List<PosCartItem> cartItems;
   final int invoiceDiscountMinor;
   final String activeCartCheckoutKey;
@@ -78,6 +81,9 @@ class PosState {
     this.customers = const [],
     this.selectedCustomerId,
     this.paymentMode = PosPaymentMode.cash,
+    this.selectedDueDate,
+    this.branchCreditSettings,
+    this.canSellCredit = true,
     this.cartItems = const [],
     this.invoiceDiscountMinor = 0,
     required this.activeCartCheckoutKey,
@@ -94,6 +100,8 @@ class PosState {
         invoiceDiscountMinor: invoiceDiscountMinor,
       );
 
+  bool get isBranchCreditEnabled => branchCreditSettings?.creditEnabled ?? true;
+
   PosState copyWith({
     String? selectedBranchId,
     String? selectedWarehouseId,
@@ -106,6 +114,10 @@ class PosState {
     String? selectedCustomerId,
     bool clearSelectedCustomer = false,
     PosPaymentMode? paymentMode,
+    int? selectedDueDate,
+    bool clearDueDate = false,
+    BranchCreditSettingsEntity? branchCreditSettings,
+    bool? canSellCredit,
     List<PosCartItem>? cartItems,
     int? invoiceDiscountMinor,
     String? activeCartCheckoutKey,
@@ -135,6 +147,10 @@ class PosState {
           ? null
           : (selectedCustomerId ?? this.selectedCustomerId),
       paymentMode: paymentMode ?? this.paymentMode,
+      selectedDueDate:
+          clearDueDate ? null : (selectedDueDate ?? this.selectedDueDate),
+      branchCreditSettings: branchCreditSettings ?? this.branchCreditSettings,
+      canSellCredit: canSellCredit ?? this.canSellCredit,
       cartItems: cartItems ?? this.cartItems,
       invoiceDiscountMinor: invoiceDiscountMinor ?? this.invoiceDiscountMinor,
       activeCartCheckoutKey:
@@ -160,6 +176,7 @@ class PosController extends AsyncNotifier<PosState> {
   String? _selectedWarehouseId;
   String? _selectedCustomerId;
   PosPaymentMode _paymentMode = PosPaymentMode.cash;
+  int? _selectedDueDate;
   List<PosCartItem> _cartItems = const [];
   int _invoiceDiscountMinor = 0;
   String _activeCartCheckoutKey = IdGenerator.newUuidV7();
@@ -271,9 +288,28 @@ class PosController extends AsyncNotifier<PosState> {
       companyId: companyId,
       branchId: resolvedBranchId,
     );
+    final creditSettingsFuture = resolvedBranchId != null
+        ? companyRepo.getBranchCreditSettings(
+            accessContext: ctx,
+            companyId: companyId,
+            branchId: resolvedBranchId,
+          )
+        : Future.value(null);
 
     final salesRes = await salesFuture;
     final cashRes = await cashFuture;
+    final creditSettingsRes = await creditSettingsFuture;
+    final branchCreditSettings = creditSettingsRes?.fold(
+      (_) => null,
+      (s) => s,
+    );
+    final canSellCredit = ctx.hasPermission(PermissionKeys.posCreditSale) &&
+        (branchCreditSettings?.creditEnabled ?? true);
+
+    if (!canSellCredit && _paymentMode != PosPaymentMode.cash) {
+      _paymentMode = PosPaymentMode.cash;
+      _selectedDueDate = null;
+    }
 
     return PosState(
       companyId: companyId,
@@ -291,6 +327,9 @@ class PosController extends AsyncNotifier<PosState> {
       customers: customers,
       selectedCustomerId: _selectedCustomerId,
       paymentMode: _paymentMode,
+      selectedDueDate: _selectedDueDate,
+      branchCreditSettings: branchCreditSettings,
+      canSellCredit: canSellCredit,
       cartItems: _cartItems,
       invoiceDiscountMinor: _invoiceDiscountMinor,
       activeCartCheckoutKey: _activeCartCheckoutKey,
@@ -351,10 +390,20 @@ class PosController extends AsyncNotifier<PosState> {
     final current = state.valueOrNull;
     if (current == null) return;
     _selectedCustomerId = customerId;
+    if (_paymentMode != PosPaymentMode.cash && customerId != null) {
+      final customer =
+          current.customers.where((c) => c.id == customerId).firstOrNull;
+      final days = (customer != null && customer.paymentTermsDays > 0)
+          ? customer.paymentTermsDays
+          : (current.branchCreditSettings?.defaultDueDays ?? 30);
+      _selectedDueDate ??=
+          DateTime.now().add(Duration(days: days)).millisecondsSinceEpoch;
+    }
     state = AsyncData(
       current.copyWith(
         selectedCustomerId: customerId,
         clearSelectedCustomer: customerId == null,
+        selectedDueDate: _selectedDueDate,
         clearMessages: true,
       ),
     );
@@ -364,9 +413,56 @@ class PosController extends AsyncNotifier<PosState> {
     final current = state.valueOrNull;
     if (current == null) return;
     _paymentMode = mode;
+    if (mode == PosPaymentMode.cash) {
+      _selectedDueDate = null;
+    } else if (_selectedDueDate == null) {
+      final customer = _selectedCustomerId == null
+          ? null
+          : current.customers
+              .where((c) => c.id == _selectedCustomerId)
+              .firstOrNull;
+      final days = (customer != null && customer.paymentTermsDays > 0)
+          ? customer.paymentTermsDays
+          : (current.branchCreditSettings?.defaultDueDays ?? 30);
+      _selectedDueDate =
+          DateTime.now().add(Duration(days: days)).millisecondsSinceEpoch;
+    }
     state = AsyncData(
-      current.copyWith(paymentMode: mode, clearMessages: true),
+      current.copyWith(
+        paymentMode: mode,
+        selectedDueDate: _selectedDueDate,
+        clearDueDate: _selectedDueDate == null,
+        clearMessages: true,
+      ),
     );
+  }
+
+  void setDueDate(int? dueDateMs) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    _selectedDueDate = dueDateMs;
+    state = AsyncData(
+      current.copyWith(
+        selectedDueDate: dueDateMs,
+        clearDueDate: dueDateMs == null,
+        clearMessages: true,
+      ),
+    );
+  }
+
+  /// Reloads products, stock, customers, credit settings, and sales history
+  /// WITHOUT clearing the active cart, discount, customer, payment mode, or due date.
+  Future<void> refreshWorkspacePreservingCart() async {
+    final current = state.valueOrNull;
+    final user = ref.read(authControllerProvider).valueOrNull;
+    final ctx = user?.toAccessContext() ?? _resolveAccessContext();
+    _lastErrorMessage = null;
+    _lastSuccessMessage = null;
+    final refreshed = await _loadWorkspace(
+      ctx,
+      cashierName: current?.cashierName ?? user?.fullName ?? 'كاشير النظام',
+    );
+    state = AsyncData(refreshed);
   }
 
   Future<void> selectWarehouse(String warehouseId) async {
@@ -500,6 +596,7 @@ class PosController extends AsyncNotifier<PosState> {
     required int salePriceMinor,
     int? purchasePriceMinor,
     String? categoryId,
+    String? imagePath,
     bool isWeighedByGrams = true,
     bool? isSoldByWeightOrGrams,
     int initialStock = 30,
@@ -533,6 +630,7 @@ class PosController extends AsyncNotifier<PosState> {
           baseUnitAllowsDecimals: true,
           sku: sku,
           nameAr: nameAr.trim(),
+          imagePath: imagePath,
           purchasePriceMinor: effectiveCostMinor,
           salePriceMinor: salePriceMinor,
           minSalePriceMinor: 0,
@@ -726,6 +824,7 @@ class PosController extends AsyncNotifier<PosState> {
 
     _cartItems = const [];
     _invoiceDiscountMinor = 0;
+    _selectedDueDate = null;
     _activeCartCheckoutKey = IdGenerator.newUuidV7();
     _lastErrorMessage = null;
     _lastSuccessMessage = null;
@@ -733,6 +832,7 @@ class PosController extends AsyncNotifier<PosState> {
       current.copyWith(
         cartItems: _cartItems,
         invoiceDiscountMinor: 0,
+        clearDueDate: true,
         activeCartCheckoutKey: _activeCartCheckoutKey,
         clearMessages: true,
       ),
@@ -778,6 +878,7 @@ class PosController extends AsyncNotifier<PosState> {
       idempotencyKey: _activeCartCheckoutKey,
       customerId: _selectedCustomerId,
       paymentMode: _paymentMode,
+      dueDate: _paymentMode == PosPaymentMode.cash ? null : _selectedDueDate,
       notes: notes,
     );
 
@@ -796,6 +897,7 @@ class PosController extends AsyncNotifier<PosState> {
         _cartItems = const [];
         _invoiceDiscountMinor = 0;
         _paymentMode = PosPaymentMode.cash;
+        _selectedDueDate = null;
         _activeCartCheckoutKey = IdGenerator.newUuidV7();
         _lastPrintedReceipt = outcome.receipt ?? _lastPrintedReceipt;
         _lastErrorMessage = null;

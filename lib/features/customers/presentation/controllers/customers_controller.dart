@@ -23,6 +23,10 @@ class CustomersState {
   final List<CustomerEntity> customers;
   final CustomerAccountStatement? selectedStatement;
   final List<CustomerReceiptEntity> recentReceipts;
+  final List<CustomerCreditInvoiceEntity> creditInvoices;
+  final List<CustomerBranchCreditLimitEntity> selectedCustomerBranchLimits;
+  final OwnerConsolidatedReceivablesSummaryEntity? consolidatedSummary;
+  final String? selectedBranchIdFilter;
   final String searchQuery;
   final bool includeInactive;
   final String? errorMessageAr;
@@ -33,6 +37,10 @@ class CustomersState {
     this.customers = const [],
     this.selectedStatement,
     this.recentReceipts = const [],
+    this.creditInvoices = const [],
+    this.selectedCustomerBranchLimits = const [],
+    this.consolidatedSummary,
+    this.selectedBranchIdFilter,
     this.searchQuery = '',
     this.includeInactive = false,
     this.errorMessageAr,
@@ -42,12 +50,23 @@ class CustomersState {
   int get totalReceivablesMinor =>
       customers.fold<int>(0, (sum, c) => sum + c.currentBalanceMinor);
 
+  int get overdueInvoicesCount =>
+      creditInvoices.where((i) => i.isOverdue).length;
+
+  int get dueTodayInvoicesCount =>
+      creditInvoices.where((i) => i.isDueToday).length;
+
   CustomersState copyWith({
     bool? isLoading,
     List<CustomerEntity>? customers,
     CustomerAccountStatement? selectedStatement,
     bool clearSelectedStatement = false,
     List<CustomerReceiptEntity>? recentReceipts,
+    List<CustomerCreditInvoiceEntity>? creditInvoices,
+    List<CustomerBranchCreditLimitEntity>? selectedCustomerBranchLimits,
+    OwnerConsolidatedReceivablesSummaryEntity? consolidatedSummary,
+    String? selectedBranchIdFilter,
+    bool clearBranchFilter = false,
     String? searchQuery,
     bool? includeInactive,
     String? errorMessageAr,
@@ -60,6 +79,13 @@ class CustomersState {
           ? null
           : (selectedStatement ?? this.selectedStatement),
       recentReceipts: recentReceipts ?? this.recentReceipts,
+      creditInvoices: creditInvoices ?? this.creditInvoices,
+      selectedCustomerBranchLimits:
+          selectedCustomerBranchLimits ?? this.selectedCustomerBranchLimits,
+      consolidatedSummary: consolidatedSummary ?? this.consolidatedSummary,
+      selectedBranchIdFilter: clearBranchFilter
+          ? null
+          : (selectedBranchIdFilter ?? this.selectedBranchIdFilter),
       searchQuery: searchQuery ?? this.searchQuery,
       includeInactive: includeInactive ?? this.includeInactive,
       errorMessageAr: errorMessageAr,
@@ -83,7 +109,12 @@ class CustomersController extends Notifier<CustomersState> {
     return const AccessContext.unauthenticated();
   }
 
-  Future<void> loadCustomers({String? searchQuery, bool? includeInactive}) async {
+  Future<void> loadCustomers({
+    String? searchQuery,
+    bool? includeInactive,
+    String? branchIdFilter,
+    bool clearBranchFilter = false,
+  }) async {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) {
       state = state.copyWith(isLoading: false);
@@ -93,24 +124,48 @@ class CustomersController extends Notifier<CustomersState> {
     final accessContext = _resolveAccessContext(companyId);
     final nextSearch = searchQuery ?? state.searchQuery;
     final nextInactive = includeInactive ?? state.includeInactive;
+    final nextBranchFilter = clearBranchFilter
+        ? null
+        : (branchIdFilter ??
+            state.selectedBranchIdFilter ??
+            (accessContext.isOwner ? null : user.defaultBranchId));
 
     state = state.copyWith(
       isLoading: true,
       searchQuery: nextSearch,
       includeInactive: nextInactive,
+      selectedBranchIdFilter: nextBranchFilter,
+      clearBranchFilter: nextBranchFilter == null,
     );
 
     final useCases = ref.read(manageCustomersUseCasesProvider);
-    final customersRes = await useCases.listCustomers(
+    final customersFuture = useCases.listCustomers(
       accessContext: accessContext,
       companyId: companyId,
       searchQuery: nextSearch,
       includeInactive: nextInactive,
     );
-    final receiptsRes = await useCases.listCustomerReceipts(
+    final receiptsFuture = useCases.listCustomerReceipts(
       accessContext: accessContext,
       companyId: companyId,
+      branchId: nextBranchFilter,
     );
+    final creditInvoicesFuture = useCases.listCreditInvoices(
+      accessContext: accessContext,
+      companyId: companyId,
+      branchId: nextBranchFilter,
+      openOnly: false,
+    );
+    final consolidatedFuture = useCases.getConsolidatedReceivablesSummary(
+      accessContext: accessContext,
+      companyId: companyId,
+      branchId: accessContext.isOwner ? null : nextBranchFilter,
+    );
+
+    final customersRes = await customersFuture;
+    final receiptsRes = await receiptsFuture;
+    final creditInvoicesRes = await creditInvoicesFuture;
+    final consolidatedRes = await consolidatedFuture;
 
     customersRes.fold(
       (failure) {
@@ -121,11 +176,91 @@ class CustomersController extends Notifier<CustomersState> {
       },
       (customers) {
         final receipts = receiptsRes.getRight().toNullable() ?? const [];
+        final creditInvoices =
+            creditInvoicesRes.getRight().toNullable() ?? const [];
+        final consolidated = consolidatedRes.getRight().toNullable();
         state = state.copyWith(
           isLoading: false,
           customers: customers,
           recentReceipts: receipts,
+          creditInvoices: creditInvoices,
+          consolidatedSummary: consolidated,
         );
+      },
+    );
+  }
+
+  Future<void> refreshCustomersPreservingSelection() async {
+    final selectedId = state.selectedStatement?.customer.id;
+    await loadCustomers();
+    if (selectedId != null) {
+      await loadCustomerStatement(selectedId);
+      await loadCustomerBranchCreditLimits(selectedId);
+    }
+  }
+
+  Future<void> selectBranchFilter(String? branchId) async {
+    await loadCustomers(
+      branchIdFilter: branchId,
+      clearBranchFilter: branchId == null || branchId.isEmpty,
+    );
+  }
+
+  Future<void> loadCustomerBranchCreditLimits(String customerId) async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return;
+    final companyId = user.companyId;
+    final accessContext = _resolveAccessContext(companyId);
+
+    final res = await ref
+        .read(manageCustomersUseCasesProvider)
+        .getCustomerBranchCreditLimits(
+          accessContext: accessContext,
+          companyId: companyId,
+          customerId: customerId,
+        );
+    res.fold(
+      (failure) => state = state.copyWith(errorMessageAr: failure.messageAr),
+      (limits) =>
+          state = state.copyWith(selectedCustomerBranchLimits: limits),
+    );
+  }
+
+  Future<bool> upsertCustomerBranchCreditLimit({
+    required String branchId,
+    required String customerId,
+    required bool isCreditAllowed,
+    required int creditLimitMinor,
+    required int paymentTermsDays,
+  }) async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return false;
+    final companyId = user.companyId;
+    final accessContext = _resolveAccessContext(companyId);
+
+    final res = await ref
+        .read(manageCustomersUseCasesProvider)
+        .upsertCustomerBranchCreditLimit(
+          accessContext: accessContext,
+          companyId: companyId,
+          branchId: branchId,
+          customerId: customerId,
+          isCreditAllowed: isCreditAllowed,
+          creditLimitMinor: creditLimitMinor,
+          paymentTermsDays: paymentTermsDays,
+        );
+
+    return res.fold(
+      (failure) {
+        state = state.copyWith(errorMessageAr: failure.messageAr);
+        return false;
+      },
+      (_) async {
+        await loadCustomerBranchCreditLimits(customerId);
+        state = state.copyWith(
+          successMessageAr: 'تم تحديث إعداد الائتمان للعميل على مستوى الفرع.',
+        );
+        return true;
       },
     );
   }
@@ -256,6 +391,7 @@ class CustomersController extends Notifier<CustomersState> {
         state = state.copyWith(selectedStatement: statement);
       },
     );
+    await loadCustomerBranchCreditLimits(customerId);
   }
 }
 
@@ -263,3 +399,4 @@ final customersControllerProvider =
     NotifierProvider<CustomersController, CustomersState>(
   CustomersController.new,
 );
+

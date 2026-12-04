@@ -3,10 +3,10 @@ abstract final class AppConstants {
   static const String appName = 'RAWAJ';
   static const String appVersion = '2.5.0';
 
-  /// Incremented to 11 in Sprint 13 (RAWAJ ERP Phase 2) for:
-  /// Customers, Credit & Partial Payment Sales, Customer Receipts & Ledger,
-  /// Employees & HR, Daily Attendance, Advances & Salary Payouts.
-  static const int schemaVersion = 11;
+  /// Incremented to 12 in Sprint 15 (RAWAJ ERP Phase 3) for:
+  /// Product Image Storage, Per-Branch Credit Settings, Per-Branch Customer Limits,
+  /// Multi-Branch Supplier Assignments, and Audited Shift Notes.
+  static const int schemaVersion = 12;
 
   /// Default currency code for new companies (can be changed during setup).
   static const String defaultCurrency = 'SAR';
@@ -47,6 +47,7 @@ abstract final class PermissionKeys {
   static const String catalogManage = 'catalog.manage';
   static const String catalogView = catalogManage;
   static const String posOperate = 'pos.operate';
+  static const String posCreditSale = 'pos.credit_sale';
   static const String posCancelOrReturn = 'pos.cancel_or_return';
   static const String posManualScaleWeight = 'pos.manual_scale_weight';
   static const String scaleConfigure = 'scale.configure';
@@ -76,6 +77,7 @@ abstract final class PermissionKeys {
     roleManage,
     catalogManage,
     posOperate,
+    posCreditSale,
     posCancelOrReturn,
     posManualScaleWeight,
     scaleConfigure,

@@ -103,15 +103,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) {
           final companies = companiesAsync.valueOrNull ?? const [];
           final user = authAsync.valueOrNull;
-          final activeCompany = companies
-              .where((c) => c.id == user?.companyId)
-              .firstOrNull;
+          final workspace = ref.watch(companyControllerProvider).valueOrNull;
+          final activeCompany = workspace?.activeCompany ??
+              companies.where((c) => c.id == user?.companyId).firstOrNull;
+          final branches = workspace?.branches ?? const [];
+          final activeBranch = branches
+                  .where((b) => b.id == user?.defaultBranchId)
+                  .firstOrNull ??
+              branches.firstOrNull;
 
           return BizNavigationShell(
             currentLocation: state.matchedLocation,
             companyName: activeCompany?.nameAr ??
                 (companies.isNotEmpty ? companies.first.nameAr : ''),
-            currentUsername: user?.fullName ?? '',
+            branchName: activeBranch?.nameAr ?? '',
             accessContext: user?.toAccessContext(),
             onLogout: () {
               ref.read(authControllerProvider.notifier).logout();

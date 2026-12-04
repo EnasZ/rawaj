@@ -26,6 +26,7 @@ class ManagePurchasesUseCases {
     String currencyCode = 'SAR',
     int openingBalanceMinor = 0,
     String? notes,
+    List<String>? branchIds,
   }) async {
     final permCheck = AuthorizationGuard.checkCompanyPermission(
       context: accessContext,
@@ -34,6 +35,19 @@ class ManagePurchasesUseCases {
     );
     if (permCheck.isLeft()) {
       return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    if (branchIds != null) {
+      for (final bId in branchIds) {
+        if (!accessContext.canAccessBranch(bId)) {
+          return const Left(
+            BranchAccessDeniedFailure(
+              messageAr: 'لا يمكنك ربط المورد بفرع غير مصرح لك بالوصول إليه.',
+              messageEn: 'Cannot assign supplier to an unauthorized branch.',
+            ),
+          );
+        }
+      }
     }
 
     if (code.trim().isEmpty || nameAr.trim().isEmpty) {
@@ -59,6 +73,43 @@ class ManagePurchasesUseCases {
       currencyCode: currencyCode.trim().isEmpty ? 'SAR' : currencyCode.trim(),
       openingBalanceMinor: openingBalanceMinor,
       notes: notes?.trim(),
+      branchIds: branchIds,
+    );
+  }
+
+  Future<Either<Failure, SupplierEntity>> setSupplierBranches({
+    required AccessContext accessContext,
+    required String companyId,
+    required String supplierId,
+    required List<String> branchIds,
+  }) async {
+    final permCheck = AuthorizationGuard.checkCompanyPermission(
+      context: accessContext,
+      targetCompanyId: companyId,
+      requiredPermission: PermissionKeys.purchasesManage,
+    );
+    if (permCheck.isLeft()) {
+      return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+    if (branchIds.isEmpty) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_SUPPLIER_BRANCH_REQUIRED',
+          messageAr: 'يجب اختيار فرع واحد على الأقل لربط المورد.',
+          messageEn: 'At least one branch must be assigned to the supplier.',
+        ),
+      );
+    }
+    for (final bId in branchIds) {
+      if (!accessContext.canAccessBranch(bId)) {
+        return const Left(BranchAccessDeniedFailure());
+      }
+    }
+    return _repository.setSupplierBranches(
+      accessContext: accessContext,
+      companyId: companyId,
+      supplierId: supplierId,
+      branchIds: branchIds,
     );
   }
 

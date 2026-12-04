@@ -219,4 +219,34 @@ class ManageBusinessStructureUseCases {
       isActive: isActive,
     );
   }
+
+  Future<Either<Failure, BranchCreditSettingsEntity>> updateBranchCreditSettings({
+    required AccessContext accessContext,
+    required BranchCreditSettingsEntity settings,
+  }) async {
+    final authCheck = AuthorizationGuard.checkBranchPermission(
+      context: accessContext,
+      targetCompanyId: settings.companyId,
+      targetBranchId: settings.branchId,
+      requiredPermission: PermissionKeys.branchManage,
+    );
+    if (authCheck.isLeft()) {
+      return authCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    if (settings.defaultDueDays < 0 || settings.defaultDueDays > 3650) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_INVALID_BRANCH_DUE_DAYS',
+          messageAr: 'مدة الاستحقاق الافتراضية يجب أن تكون بين 0 و 3650 يوماً.',
+          messageEn: 'Default due days must be between 0 and 3650.',
+        ),
+      );
+    }
+
+    return _repository.updateBranchCreditSettings(
+      accessContext: accessContext,
+      settings: settings,
+    );
+  }
 }

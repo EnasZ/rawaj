@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/product_image_storage_service.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
@@ -57,6 +61,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
   int _parseMajorToMinor(String text) {
     final val = double.tryParse(text.trim()) ?? 0.0;
     return (val * 100).round();
+  }
+
+  String _formatDate(int epochMs) {
+    final d = DateTime.fromMillisecondsSinceEpoch(epochMs);
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   }
 
   String _formatQty(int scaled) {
@@ -129,16 +138,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
       ),
       data: (posState) {
         return Padding(
-          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildTopHeader(context, strings, posState),
-              const SizedBox(height: BizDesignTokens.spaceSm),
+              const SizedBox(height: 6),
               if (posState.errorMessage != null)
                 Container(
-                  margin: const EdgeInsets.only(bottom: BizDesignTokens.spaceSm),
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
                     color: RawajColors.errorCrimson.withValues(alpha: 0.1),
                     borderRadius:
@@ -152,16 +161,22 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       const Icon(
                         Icons.error_outline,
                         color: RawajColors.errorCrimson,
+                        size: 18,
                       ),
-                      const SizedBox(width: BizDesignTokens.spaceSm),
-                      Expanded(child: Text(posState.errorMessage!)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          posState.errorMessage!,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               if (posState.successMessage != null)
                 Container(
-                  margin: const EdgeInsets.only(bottom: BizDesignTokens.spaceSm),
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
                     color: RawajColors.successEmerald.withValues(alpha: 0.1),
                     borderRadius:
@@ -175,26 +190,47 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       const Icon(
                         Icons.check_circle_outline,
                         color: RawajColors.successEmerald,
+                        size: 18,
                       ),
-                      const SizedBox(width: BizDesignTokens.spaceSm),
-                      Expanded(child: Text(posState.successMessage!)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          posState.successMessage!,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              TabBar(
-                controller: _tabController,
-                tabs: const [
-                  Tab(
-                    icon: Icon(Icons.point_of_sale_outlined),
-                    text: 'شاشة المبيعات ونقطة البيع (POS)',
-                  ),
-                  Tab(
-                    icon: Icon(Icons.receipt_long_outlined),
-                    text: 'سجل الفواتير والمرتجعات والإيصالات',
-                  ),
-                ],
+              SizedBox(
+                height: 38,
+                child: TabBar(
+                  controller: _tabController,
+                  tabs: const [
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.point_of_sale_outlined, size: 17),
+                          SizedBox(width: 6),
+                          Text('نقطة البيع (POS)'),
+                        ],
+                      ),
+                    ),
+                    Tab(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.receipt_long_outlined, size: 17),
+                          SizedBox(width: 6),
+                          Text('سجل الفواتير والمرتجعات'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: BizDesignTokens.spaceSm),
+              const SizedBox(height: 6),
               Expanded(
                 child: TabBarView(
                   controller: _tabController,
@@ -220,69 +256,120 @@ class _PosScreenState extends ConsumerState<PosScreen>
     BizStrings strings,
     PosState state,
   ) {
+    final activeBranchName = state.branches
+            .where((b) => b.id == state.selectedBranchId)
+            .map((b) => b.nameAr)
+            .firstOrNull ??
+        state.companyNameAr;
+    final palette = RawajModulePalette.of(
+      RawajModule.sales,
+      isDark: Theme.of(context).brightness == Brightness.dark,
+    );
+
     return RawajGlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: BizDesignTokens.spaceMd,
-        runSpacing: BizDesignTokens.spaceSm,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+      module: RawajModule.sales,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 860;
+          return Row(
             children: [
-              const RawajLogo(size: 38, showTagline: false, horizontal: true),
-              const SizedBox(width: 16),
-              const Icon(
-                Icons.shopping_cart_outlined,
-                color: RawajColors.royalBlue,
-                size: 26,
+              InkWell(
+                onTap: () => context.go(RouteNames.dashboardPath),
+                borderRadius: RawajRadius.circularSm,
+                child: const RawajLogo(size: 30, showWordmark: false),
               ),
-              const SizedBox(width: 8),
-              Flexible(
+              const SizedBox(width: 10),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'المبيعات ونقطة البيع (POS)',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      'نقطة البيع (POS)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
                     ),
                     Text(
-                      'الكاشير: ${state.cashierName} | العملة: ${state.currencyCode} | بيع البن بالجرامات مفعل',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      '$activeBranchName · ${state.currencyCode}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                          ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.add_box_outlined, size: 18),
-                label: const Text('إضافة صنف + السعر'),
-                onPressed: () => _showQuickAddProductInPosDialog(context, state),
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.coffee_outlined, size: 18),
-                label: const Text('ديمو البن الكبير (30 لكل صنف)'),
-                onPressed: () {
-                  ref.read(posControllerProvider.notifier).seedLargeCoffeeDemoInPos();
-                },
-              ),
+              if (!isCompact) ...[
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  icon: const Icon(Icons.add_box_outlined, size: 16),
+                  label: const Text('صنف سريع', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _showQuickAddProductInPosDialog(context, state),
+                ),
+                const SizedBox(width: 6),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  icon: const Icon(Icons.coffee_outlined, size: 16),
+                  label: const Text('ديمو البن', style: TextStyle(fontSize: 12)),
+                  onPressed: () {
+                    ref.read(posControllerProvider.notifier).seedLargeCoffeeDemoInPos();
+                  },
+                ),
+                const SizedBox(width: 6),
+              ] else
+                PopupMenuButton<String>(
+                  tooltip: 'إجراءات نقطة البيع',
+                  icon: Icon(Icons.more_vert_rounded, color: palette.accent, size: 20),
+                  onSelected: (v) {
+                    if (v == 'quick_add') {
+                      _showQuickAddProductInPosDialog(context, state);
+                    } else if (v == 'demo') {
+                      ref.read(posControllerProvider.notifier).seedLargeCoffeeDemoInPos();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'quick_add',
+                      child: Row(
+                        children: [
+                          Icon(Icons.add_box_outlined, size: 18),
+                          SizedBox(width: 8),
+                          Text('إضافة صنف + السعر'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'demo',
+                      child: Row(
+                        children: [
+                          Icon(Icons.coffee_outlined, size: 18),
+                          SizedBox(width: 8),
+                          Text('ديمو البن الكبير (30 لكل صنف)'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               SizedBox(
-                width: 230,
+                width: isCompact ? 150 : 200,
                 child: DropdownButtonFormField<String>(
                   initialValue: state.selectedWarehouseId,
                   isExpanded: true,
                   decoration: const InputDecoration(
-                    labelText: 'مستودع الصرف لنقطة البيع',
+                    labelText: 'المستودع',
                     isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     border: OutlineInputBorder(),
                   ),
                   items: state.warehouses
@@ -290,29 +377,42 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         (w) => DropdownMenuItem(
                           value: w.id,
                           child: Text(
-                            '${w.nameAr} (${w.code})',
+                            w.nameAr,
                             overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5),
                           ),
                         ),
                       )
                       .toList(),
                   onChanged: (whId) {
                     if (whId != null) {
-                      ref
-                          .read(posControllerProvider.notifier)
-                          .selectWarehouse(whId);
+                      ref.read(posControllerProvider.notifier).selectWarehouse(whId);
                     }
                   },
                 ),
               ),
+              const SizedBox(width: 6),
+              RawajRefreshButton(
+                compact: true,
+                accentColor: palette.accent,
+                tooltip: 'تحديث بيانات نقطة البيع مع الحفاظ على السلة',
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload: () => ref
+                          .read(posControllerProvider.notifier)
+                          .refreshWorkspacePreservingCart(),
+                    ),
+              ),
               IconButton(
                 tooltip: 'العودة للرئيسية',
-                icon: const Icon(Icons.home_outlined),
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.home_outlined, color: palette.accent),
                 onPressed: () => context.go(RouteNames.dashboardPath),
               ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -334,29 +434,28 @@ class _PosScreenState extends ConsumerState<PosScreen>
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= AppConstants.tabletBreakpoint;
         final catalogPane = RawajGlassCard(
-          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          module: RawajModule.sales,
+          padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: BizDesignTokens.spaceSm,
-                runSpacing: BizDesignTokens.spaceXs,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
                 children: [
-                  SizedBox(
-                    width: constraints.maxWidth > 680 ? 280 : constraints.maxWidth,
+                  Expanded(
+                    flex: 3,
                     child: RawajSearchField(
                       controller: _searchController,
-                      hintText: 'البحث عن منتج بالاسم أو الكود (SKU)...',
+                      hintText: 'بحث بالاسم أو SKU...',
                       onChanged: (v) => setState(() => _searchQuery = v),
                     ),
                   ),
-                  SizedBox(
-                    width: 195,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 2,
                     child: BizTextField(
                       controller: _barcodeController,
-                      label: 'باركود سريع',
-                      hint: 'امسح الباركود...',
+                      label: 'باركود',
+                      hint: 'امسح...',
                       prefixIcon: Icons.qr_code_scanner,
                       onSubmitted: (code) {
                         final trimmed = code.trim();
@@ -369,9 +468,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       },
                     ),
                   ),
+                  const SizedBox(width: 4),
                   IconButton.filledTonal(
+                    visualDensity: VisualDensity.compact,
                     tooltip: 'إضافة بالباركود',
-                    icon: const Icon(Icons.add_shopping_cart),
+                    icon: const Icon(Icons.add_shopping_cart, size: 18),
                     onPressed: () {
                       final code = _barcodeController.text.trim();
                       if (code.isNotEmpty) {
@@ -387,6 +488,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     icon: const Icon(
                       Icons.qr_code_2_rounded,
                       color: RawajColors.royalBlue,
+                      size: 20,
                     ),
                     onSelected: (simulatedCode) {
                       _barcodeController.text = simulatedCode;
@@ -432,13 +534,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              // Quick Gram Selector Bar for Coffee Roastery & Spices
+              const SizedBox(height: 6),
+              // Compact Single-Line Quick Gram Selector Bar
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: RawajColors.royalBlue.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: RawajColors.royalBlue.withValues(alpha: 0.2),
                   ),
@@ -449,44 +551,46 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     children: [
                       const Icon(
                         Icons.scale_outlined,
-                        size: 17,
+                        size: 15,
                         color: RawajColors.royalBlue,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       const Text(
-                        'وزن البن عند الضغط:',
+                        'وزن البن:',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          fontSize: 12,
+                          fontSize: 11.5,
                           color: RawajColors.deepNavy,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       ChoiceChip(
-                        label: const Text('كتابة الجرامات يدوياً', style: TextStyle(fontSize: 11.5)),
+                        label: const Text('يدوي', style: TextStyle(fontSize: 11)),
                         selected: _askGramsOnCoffeeTap,
                         visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         onSelected: (_) => setState(() => _askGramsOnCoffeeTap = true),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       ...[
                         (50, '50 جم'),
                         (100, '100 جم'),
-                        (125, '125 جم (ثمن)'),
-                        (250, '250 جم (ربع)'),
-                        (500, '500 جم (نصف)'),
-                        (1000, '1000 جم (كيلو)'),
+                        (125, '125 جم'),
+                        (250, '250 جم'),
+                        (500, '500 جم'),
+                        (1000, '1 كجم'),
                       ].map(
                         (preset) => Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          padding: const EdgeInsetsDirectional.only(end: 4),
                           child: ChoiceChip(
                             label: Text(
                               preset.$2,
-                              style: const TextStyle(fontSize: 11.5),
+                              style: const TextStyle(fontSize: 11),
                             ),
                             selected: !_askGramsOnCoffeeTap &&
                                 _selectedCoffeeQuickGrams == preset.$1,
                             visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             onSelected: (_) => setState(() {
                               _askGramsOnCoffeeTap = false;
                               _selectedCoffeeQuickGrams = preset.$1;
@@ -498,23 +602,23 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              // Horizontal Category Filter Pills matching RAWAJ POS design
+              const SizedBox(height: 6),
+              // Compact Category Filter Pills
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      padding: const EdgeInsetsDirectional.only(end: 6),
                       child: RawajCategoryPill(
-                        label: 'كل الأصناف (${state.products.length})',
+                        label: 'الكل (${state.products.length})',
                         selected: _selectedCategoryId == null,
                         onTap: () => setState(() => _selectedCategoryId = null),
                       ),
                     ),
                     ...state.categories.map(
                       (cat) => Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        padding: const EdgeInsetsDirectional.only(end: 6),
                         child: RawajCategoryPill(
                           label: cat.nameAr,
                           selected: _selectedCategoryId == cat.id,
@@ -526,7 +630,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: BizDesignTokens.spaceSm),
+              const SizedBox(height: 6),
               Expanded(
                 child: filteredProducts.isEmpty
                     ? Center(
@@ -555,10 +659,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     : GridView.builder(
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 205,
-                          mainAxisSpacing: BizDesignTokens.spaceSm,
-                          crossAxisSpacing: BizDesignTokens.spaceSm,
-                          mainAxisExtent: 148,
+                          maxCrossAxisExtent: 195,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          mainAxisExtent: 146,
                         ),
                         itemCount: filteredProducts.length,
                         itemBuilder: (context, idx) => _buildProductTile(
@@ -573,7 +677,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
         );
 
         final cartPane = RawajGlassCard(
-          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          module: RawajModule.sales,
+          padding: const EdgeInsets.all(10),
           child: _buildCartAndCheckoutPane(context, state),
         );
 
@@ -582,7 +687,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(flex: 6, child: catalogPane),
-              const SizedBox(width: BizDesignTokens.spaceMd),
+              const SizedBox(width: 10),
               Expanded(flex: 4, child: cartPane),
             ],
           );
@@ -590,7 +695,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         return Column(
           children: [
             Expanded(flex: 5, child: catalogPane),
-            const SizedBox(height: BizDesignTokens.spaceSm),
+            const SizedBox(height: 8),
             Expanded(flex: 6, child: cartPane),
           ],
         );
@@ -606,10 +711,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final variant = agg.variants.isNotEmpty ? agg.variants.first : null;
     final priceMinor = variant?.salePriceMinor ?? 0;
     final isCoffee = _isCoffeeOrGramProduct(agg, state.categories);
+    final imagePath = agg.product.imagePath;
+    final hasValidImage = ProductImageStorageService.fileExistsSync(imagePath);
 
     return RawajGlassCard(
-      padding: const EdgeInsets.all(10),
-      borderRadius: RawajRadius.radiusLg,
+      module: RawajModule.sales,
+      padding: const EdgeInsets.all(8),
+      borderRadius: RawajRadius.md,
       onTap: () {
         if (isCoffee && _askGramsOnCoffeeTap) {
           _showAddCoffeeWithGramsDialog(context, agg, variant, state.currencyCode);
@@ -631,23 +739,17 @@ class _PosScreenState extends ConsumerState<PosScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      RawajColors.royalBlue.withValues(alpha: 0.15),
-                      RawajColors.cyanGlow.withValues(alpha: 0.22),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  isCoffee ? Icons.coffee_outlined : Icons.inventory_2_outlined,
-                  color: RawajColors.deepNavy,
-                  size: 20,
-                ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: hasValidImage
+                    ? Image.file(
+                        File(imagePath!),
+                        width: 42,
+                        height: 42,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _buildFallbackProductIcon(isCoffee),
+                      )
+                    : _buildFallbackProductIcon(isCoffee),
               ),
               if (isCoffee)
                 InkWell(
@@ -667,12 +769,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.scale, size: 12, color: RawajColors.royalBlue),
-                        SizedBox(width: 3),
+                        Icon(Icons.scale, size: 11, color: RawajColors.royalBlue),
+                        SizedBox(width: 2),
                         Text(
                           'بالجرام',
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
                             color: RawajColors.royalBlue,
                           ),
@@ -683,35 +785,62 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 ),
             ],
           ),
-          Text(
-            agg.product.nameAr,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          Flexible(
+            child: Text(
+              agg.product.nameAr,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, height: 1.2),
+            ),
           ),
-          Column(
-            children: [
-              Text(
-                '${_formatMoney(priceMinor)} ${state.currencyCode}${isCoffee ? ' / كجم' : ''}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12.5,
-                  color: RawajColors.royalBlue,
-                ),
-              ),
-              if (isCoffee)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  'ربع ك (250 جم): ${_formatMoney((priceMinor * 250) ~/ 1000)} ${state.currencyCode}',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: RawajColors.deepNavy.withValues(alpha: 0.7),
-                    fontWeight: FontWeight.w600,
+                  '${_formatMoney(priceMinor)} ${state.currencyCode}${isCoffee ? ' / كجم' : ''}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: RawajColors.royalBlue,
                   ),
                 ),
-            ],
+                if (isCoffee)
+                  Text(
+                    '250 جم: ${_formatMoney((priceMinor * 250) ~/ 1000)} ${state.currencyCode}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: RawajColors.deepNavy.withValues(alpha: 0.7),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFallbackProductIcon(bool isCoffee) {
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            RawajColors.royalBlue.withValues(alpha: 0.15),
+            RawajColors.cyanGlow.withValues(alpha: 0.22),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(
+        isCoffee ? Icons.coffee_outlined : Icons.inventory_2_outlined,
+        color: RawajColors.deepNavy,
+        size: 20,
       ),
     );
   }
@@ -943,169 +1072,363 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   },
                 ),
         ),
-        const Divider(),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('الإجمالي قبل الخصم:'),
-            Text('${_formatMoney(totals.subtotalMinor)} ${state.currencyCode}'),
-          ],
-        ),
-        if (totals.totalDiscountsMinor > 0)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('إجمالي الخصومات:'),
-              Text(
-                '- ${_formatMoney(totals.totalDiscountsMinor)} ${state.currencyCode}',
-                style: const TextStyle(color: RawajColors.errorCrimson),
+        const Divider(height: 10),
+        Flexible(
+          flex: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 330),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('الإجمالي قبل الخصم:', style: TextStyle(fontSize: 12.5)),
+                      Text(
+                        '${_formatMoney(totals.subtotalMinor)} ${state.currencyCode}',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                  if (totals.totalDiscountsMinor > 0)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('إجمالي الخصومات:', style: TextStyle(fontSize: 12.5)),
+                        Text(
+                          '- ${_formatMoney(totals.totalDiscountsMinor)} ${state.currencyCode}',
+                          style: const TextStyle(
+                            color: RawajColors.errorCrimson,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('الضريبة المحتسبة:', style: TextStyle(fontSize: 12.5)),
+                      Text(
+                        '${_formatMoney(totals.taxTotalMinor)} ${state.currencyCode}',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'المجموع النهائي:',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                      Text(
+                        '${_formatMoney(totals.netTotalMinor)} ${state.currencyCode}',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: RawajColors.royalBlue,
+                            ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String?>(
+                    initialValue: state.selectedCustomerId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'العميل (اختياري للنقدي / إلزامي للآجل والجزئي)',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('عميل نقدي مباشر (Walk-in)'),
+                      ),
+                      ...state.customers.map(
+                        (c) => DropdownMenuItem<String?>(
+                          value: c.id,
+                          child: Text(
+                            '${c.nameAr} — متبقي ائتمان: ${_formatMoney(c.availableCreditMinor)}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (custId) {
+                      ref.read(posControllerProvider.notifier).selectCustomer(custId);
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  SegmentedButton<PosPaymentMode>(
+                    segments: [
+                      const ButtonSegment(
+                        value: PosPaymentMode.cash,
+                        label: Text('نقدي', style: TextStyle(fontSize: 12)),
+                        icon: Icon(Icons.payments_outlined, size: 15),
+                      ),
+                      ButtonSegment(
+                        value: PosPaymentMode.credit,
+                        enabled: state.canSellCredit,
+                        label: const Text('بيع آجل', style: TextStyle(fontSize: 12)),
+                        icon: const Icon(Icons.credit_score_outlined, size: 15),
+                      ),
+                      ButtonSegment(
+                        value: PosPaymentMode.partial,
+                        enabled: state.canSellCredit,
+                        label: const Text('دفع جزئي', style: TextStyle(fontSize: 12)),
+                        icon: const Icon(Icons.pie_chart_outline, size: 15),
+                      ),
+                    ],
+                    selected: {state.paymentMode},
+                    onSelectionChanged: (sel) {
+                      final next = sel.first;
+                      if (next != PosPaymentMode.cash && !state.canSellCredit) {
+                        return;
+                      }
+                      ref.read(posControllerProvider.notifier).setPaymentMode(next);
+                    },
+                  ),
+                  if (!state.canSellCredit) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: RawajColors.warningSoft,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: RawajColors.warning.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 15,
+                            color: RawajColors.warning,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              !state.isBranchCreditEnabled
+                                  ? 'البيع الآجل معطّل في إعدادات هذا الفرع حالياً.'
+                                  : 'لا تملك صلاحية البيع الآجل (pos.credit_sale).',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: RawajColors.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (state.paymentMode != PosPaymentMode.cash) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: RawajColors.infoSoft.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: RawajColors.blue.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.event_available_rounded,
+                                size: 17,
+                                color: RawajColors.navy,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  state.selectedDueDate != null
+                                      ? 'تاريخ الاستحقاق: ${_formatDate(state.selectedDueDate!)}'
+                                      : 'حدد تاريخ استحقاق الفاتورة الآجلة',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: RawajColors.navy,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                ),
+                                icon: const Icon(Icons.calendar_month_rounded, size: 16),
+                                label: const Text('تغيير', style: TextStyle(fontSize: 12)),
+                                onPressed: () async {
+                                  final now = DateTime.now();
+                                  final initial = state.selectedDueDate != null
+                                      ? DateTime.fromMillisecondsSinceEpoch(
+                                          state.selectedDueDate!,
+                                        )
+                                      : now.add(
+                                          Duration(
+                                            days: state.branchCreditSettings
+                                                    ?.defaultDueDays ??
+                                                30,
+                                          ),
+                                        );
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: initial.isBefore(now) ? now : initial,
+                                    firstDate: DateTime(now.year, now.month, now.day),
+                                    lastDate: now.add(const Duration(days: 730)),
+                                  );
+                                  if (picked != null) {
+                                    ref
+                                        .read(posControllerProvider.notifier)
+                                        .setDueDate(
+                                          DateTime(
+                                            picked.year,
+                                            picked.month,
+                                            picked.day,
+                                            23,
+                                            59,
+                                            59,
+                                          ).millisecondsSinceEpoch,
+                                        );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [7, 15, 30, 45].map((days) {
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: () {
+                                  final target = DateTime.now().add(Duration(days: days));
+                                  ref.read(posControllerProvider.notifier).setDueDate(
+                                        DateTime(
+                                          target.year,
+                                          target.month,
+                                          target.day,
+                                          23,
+                                          59,
+                                          59,
+                                        ).millisecondsSinceEpoch,
+                                      );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: RawajColors.blue.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '+$days يوم',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: RawajColors.navy,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _invoiceDiscountController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'خصم الفاتورة',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (v) {
+                            ref
+                                .read(posControllerProvider.notifier)
+                                .setInvoiceDiscountMinor(_parseMajorToMinor(v));
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (state.paymentMode != PosPaymentMode.credit)
+                        Expanded(
+                          child: TextField(
+                            controller: _paidCashController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: state.paymentMode == PosPaymentMode.partial
+                                  ? 'الدفعة المقدمة'
+                                  : 'النقد المدفوع (${_formatMoney(totals.netTotalMinor)})',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  RawajPrimaryButton(
+                    label: state.isCheckingOut
+                        ? 'جاري حفظ الطلب...'
+                        : (state.paymentMode == PosPaymentMode.credit
+                            ? 'اعتماد فاتورة آجلة'
+                            : (state.paymentMode == PosPaymentMode.partial
+                                ? 'اعتماد فاتورة بدفعة جزئية'
+                                : 'إتمام الطلب')),
+                    icon: Icons.check_rounded,
+                    isLoading: state.isCheckingOut,
+                    onPressed: state.cartItems.isEmpty || state.isCheckingOut
+                        ? null
+                        : () {
+                            final paidMinor =
+                                state.paymentMode == PosPaymentMode.credit
+                                    ? 0
+                                    : (_paidCashController.text.trim().isEmpty
+                                        ? (state.paymentMode == PosPaymentMode.cash
+                                            ? totals.netTotalMinor
+                                            : 0)
+                                        : _parseMajorToMinor(
+                                            _paidCashController.text,
+                                          ));
+                            ref
+                                .read(posControllerProvider.notifier)
+                                .completeCashCheckout(paidCashMinor: paidMinor);
+                            _paidCashController.clear();
+                            _invoiceDiscountController.text = '0';
+                          },
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('الضريبة المحتسبة:'),
-            Text('${_formatMoney(totals.taxTotalMinor)} ${state.currencyCode}'),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'المجموع النهائي:',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-            Text(
-              '${_formatMoney(totals.netTotalMinor)} ${state.currencyCode}',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: RawajColors.royalBlue,
-                  ),
-            ),
-          ],
-        ),
-        const SizedBox(height: BizDesignTokens.spaceSm),
-        // Customer & Payment Mode Selector (Cash / Credit / Partial)
-        DropdownButtonFormField<String?>(
-          initialValue: state.selectedCustomerId,
-          decoration: const InputDecoration(
-            labelText: 'العميل (اختياري للنقدي / إلزامي للآجل والجزئي)',
-            isDense: true,
-            border: OutlineInputBorder(),
-          ),
-          items: [
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: Text('عميل نقدي مباشر (Walk-in)'),
-            ),
-            ...state.customers.map(
-              (c) => DropdownMenuItem<String?>(
-                value: c.id,
-                child: Text(
-                  '${c.nameAr} — متبقي ائتمان: ${_formatMoney(c.availableCreditMinor)}',
-                ),
-              ),
-            ),
-          ],
-          onChanged: (custId) {
-            ref.read(posControllerProvider.notifier).selectCustomer(custId);
-          },
-        ),
-        const SizedBox(height: 8),
-        SegmentedButton<PosPaymentMode>(
-          segments: const [
-            ButtonSegment(
-              value: PosPaymentMode.cash,
-              label: Text('نقدي'),
-              icon: Icon(Icons.payments_outlined, size: 16),
-            ),
-            ButtonSegment(
-              value: PosPaymentMode.credit,
-              label: Text('بيع آجل'),
-              icon: Icon(Icons.credit_score_outlined, size: 16),
-            ),
-            ButtonSegment(
-              value: PosPaymentMode.partial,
-              label: Text('دفع جزئي'),
-              icon: Icon(Icons.pie_chart_outline, size: 16),
-            ),
-          ],
-          selected: {state.paymentMode},
-          onSelectionChanged: (sel) {
-            ref
-                .read(posControllerProvider.notifier)
-                .setPaymentMode(sel.first);
-          },
-        ),
-        const SizedBox(height: BizDesignTokens.spaceSm),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _invoiceDiscountController,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'خصم الفاتورة',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) {
-                  ref
-                      .read(posControllerProvider.notifier)
-                      .setInvoiceDiscountMinor(_parseMajorToMinor(v));
-                },
-              ),
-            ),
-            const SizedBox(width: BizDesignTokens.spaceSm),
-            if (state.paymentMode != PosPaymentMode.credit)
-              Expanded(
-                child: TextField(
-                  controller: _paidCashController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: state.paymentMode == PosPaymentMode.partial
-                        ? 'الدفعة النقدية المقدمة'
-                        : 'النقد المدفوع (${_formatMoney(totals.netTotalMinor)})',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: BizDesignTokens.spaceSm),
-        RawajPrimaryButton(
-          label: state.isCheckingOut
-              ? 'جاري حفظ الطلب...'
-              : (state.paymentMode == PosPaymentMode.credit
-                  ? 'اعتماد فاتورة آجلة'
-                  : (state.paymentMode == PosPaymentMode.partial
-                      ? 'اعتماد فاتورة بدفعة جزئية'
-                      : 'إتمام الطلب')),
-          icon: Icons.check_rounded,
-          isLoading: state.isCheckingOut,
-          onPressed: state.cartItems.isEmpty || state.isCheckingOut
-              ? null
-              : () {
-                  final paidMinor = state.paymentMode == PosPaymentMode.credit
-                      ? 0
-                      : (_paidCashController.text.trim().isEmpty
-                          ? (state.paymentMode == PosPaymentMode.cash
-                              ? totals.netTotalMinor
-                              : 0)
-                          : _parseMajorToMinor(_paidCashController.text));
-                  ref
-                      .read(posControllerProvider.notifier)
-                      .completeCashCheckout(paidCashMinor: paidMinor);
-                  _paidCashController.clear();
-                  _invoiceDiscountController.text = '0';
-                },
         ),
       ],
     );
@@ -1116,12 +1439,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
     PosState state,
     bool canCancelOrReturn,
   ) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final todayStart = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    ).millisecondsSinceEpoch;
+    final todayEnd = todayStart + const Duration(days: 1).inMilliseconds - 1;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           flex: 7,
           child: RawajGlassCard(
+            module: RawajModule.sales,
             padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1148,32 +1480,99 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 SalesInvoiceType.salesReturn;
                             final isVoided =
                                 inv.status == SalesInvoiceStatus.voided;
+                            final isOverdue = inv.dueDate != null &&
+                                inv.remainingAmountMinor > 0 &&
+                                inv.dueDate! < todayStart;
+                            final isDueToday = inv.dueDate != null &&
+                                inv.remainingAmountMinor > 0 &&
+                                inv.dueDate! >= todayStart &&
+                                inv.dueDate! <= todayEnd;
+
+                            final paymentLabel = switch (inv.paymentStatus) {
+                              'UNPAID' => 'آجلة (غير مدفوعة)',
+                              'PARTIALLY_PAID' => 'دفع جزئي',
+                              _ => 'مدفوعة',
+                            };
+
                             return ListTile(
+                              onTap: () => _showInvoiceDetailsDialog(context, inv),
                               leading: Icon(
                                 isReturn
                                     ? Icons.assignment_return_outlined
                                     : Icons.receipt_outlined,
                                 color: isVoided
                                     ? Colors.grey
-                                    : (isReturn
-                                        ? RawajColors.warningAmber
-                                        : RawajColors.successEmerald),
+                                    : (isOverdue
+                                        ? RawajColors.danger
+                                        : (isReturn || inv.remainingAmountMinor > 0
+                                            ? RawajColors.warningAmber
+                                            : RawajColors.successEmerald)),
                               ),
-                              title: Text(
-                                '${inv.invoiceNumber} — ${_formatMoney(inv.netTotalMinor)} ${inv.currencyCode}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  decoration: isVoided
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '${inv.invoiceNumber} — ${_formatMoney(inv.netTotalMinor)} ${inv.currencyCode}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        decoration: isVoided
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isOverdue) ...[
+                                    const SizedBox(width: 6),
+                                    const RawajStatusBadge(
+                                      label: 'متأخرة',
+                                      color: RawajColors.danger,
+                                      icon: Icons.warning_amber_rounded,
+                                    ),
+                                  ] else if (isDueToday) ...[
+                                    const SizedBox(width: 6),
+                                    const RawajStatusBadge(
+                                      label: 'تستحق اليوم',
+                                      color: RawajColors.warning,
+                                      icon: Icons.schedule_rounded,
+                                    ),
+                                  ],
+                                ],
                               ),
-                              subtitle: Text(
-                                'الكاشير: ${inv.cashierNameSnapshot} | الحالة: ${inv.status.labelAr()} | الأصناف: ${inv.lines.length}',
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${inv.customerNameSnapshot ?? 'عميل نقدي'} | $paymentLabel | ${inv.status.labelAr()} | الأصناف: ${inv.lines.length}',
+                                  ),
+                                  if (inv.dueDate != null || inv.remainingAmountMinor > 0)
+                                    Text(
+                                      [
+                                        if (inv.dueDate != null)
+                                          'تاريخ الاستحقاق: ${_formatDate(inv.dueDate!)}',
+                                        if (inv.remainingAmountMinor > 0)
+                                          'المتبقي: ${_formatMoney(inv.remainingAmountMinor)} ${inv.currencyCode}',
+                                        if (nowMs > 0 && inv.paidAmountMinor > 0 && inv.remainingAmountMinor > 0)
+                                          'المدفوع: ${_formatMoney(inv.paidAmountMinor)}',
+                                      ].join(' · '),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: isOverdue
+                                            ? RawajColors.danger
+                                            : RawajColors.navy,
+                                      ),
+                                    ),
+                                ],
                               ),
                               trailing: Wrap(
-                                spacing: 6,
+                                spacing: 4,
                                 children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.visibility_outlined),
+                                    tooltip: 'تفاصيل الفاتورة وتاريخ الاستحقاق',
+                                    onPressed: () =>
+                                        _showInvoiceDetailsDialog(context, inv),
+                                  ),
                                   IconButton(
                                     icon: const Icon(Icons.print_outlined),
                                     tooltip: 'إعادة طباعة الإيصال',
@@ -1190,7 +1589,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                       onPressed: () =>
                                           _showSalesReturnDialog(
                                               context, inv),
-                                      label: const Text('مرتجع جزئي / كلي'),
+                                      label: const Text('مرتجع'),
                                     ),
                                   if (canCancelOrReturn && inv.canVoid)
                                     OutlinedButton(
@@ -1818,8 +2217,133 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
-  /// Quick dialog to create a new product directly from POS with its Sale Price
-  /// (per Kilogram for coffee/spices or per piece) and 30 initial stock.
+  void _showInvoiceDetailsDialog(
+    BuildContext context,
+    SalesInvoiceEntity inv,
+  ) {
+    final paymentStatusAr = switch (inv.paymentStatus) {
+      'UNPAID' => 'آجل بالكامل (غير مدفوع)',
+      'PARTIALLY_PAID' => 'مدفوع جزئياً',
+      _ => 'مدفوع بالكامل',
+    };
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تفاصيل الفاتورة ${inv.invoiceNumber}'),
+        content: SizedBox(
+          width: 500,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('الفرع: ${inv.branchNameAr} · المستودع: ${inv.warehouseNameAr}'),
+                Text('العميل: ${inv.customerNameSnapshot ?? 'عميل نقدي مباشر'}'),
+                Text('تاريخ الإنشاء: ${_formatDate(inv.createdAt)}'),
+                Text(
+                  'حالة السداد: $paymentStatusAr',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                if (inv.dueDate != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'تاريخ الاستحقاق (Due Date): ${_formatDate(inv.dueDate!)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: RawajColors.navy,
+                      ),
+                    ),
+                  ),
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('إجمالي الفاتورة:'),
+                    Text(
+                      '${_formatMoney(inv.netTotalMinor)} ${inv.currencyCode}',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('المسدد حتى الآن:'),
+                    Text(
+                      '${_formatMoney(inv.paidAmountMinor)} ${inv.currencyCode}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: RawajColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('الرصيد المتبقي:'),
+                    Text(
+                      '${_formatMoney(inv.remainingAmountMinor)} ${inv.currencyCode}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: inv.remainingAmountMinor > 0
+                            ? RawajColors.danger
+                            : RawajColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                const Text(
+                  'بنود الفاتورة:',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                for (final line in inv.lines)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${line.productNameArSnapshot} (${_formatQty(line.quantityScaled)} ${line.unitNameArSnapshot})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(
+                          '${_formatMoney(line.lineNetMinor)} ${inv.currencyCode}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          if (inv.remainingAmountMinor > 0 && inv.customerId != null)
+            TextButton.icon(
+              icon: const Icon(Icons.payments_outlined),
+              label: const Text('متابعة السداد في العملاء'),
+              onPressed: () {
+                Navigator.pop(ctx);
+                context.go(RouteNames.customers);
+              },
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Quick dialog to create a new product directly from POS with its Sale Price,
+  /// compressed local device photo, and 30 initial stock.
   void _showQuickAddProductInPosDialog(BuildContext context, PosState state) {
     final nameCtrl = TextEditingController();
     final salePriceCtrl = TextEditingController(text: '800');
@@ -1828,6 +2352,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
     String? selectedCatId =
         state.categories.isNotEmpty ? state.categories.first.id : null;
     bool isSoldByGram = true;
+    String? pickedImagePath;
+    bool isPickingImage = false;
 
     showDialog<void>(
       context: context,
@@ -1836,12 +2362,98 @@ class _PosScreenState extends ConsumerState<PosScreen>
           return AlertDialog(
             title: const Text('إضافة صنف جديد مع السعر والرصيد (30)'),
             content: SizedBox(
-              width: 440,
+              width: 450,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: RawajColors.iceWhite,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: RawajColors.lightBorder),
+                          ),
+                          child: ProductImageStorageService.fileExistsSync(
+                            pickedImagePath,
+                          )
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(11),
+                                  child: Image.file(
+                                    File(pickedImagePath!),
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  color: RawajColors.navy,
+                                  size: 28,
+                                ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              OutlinedButton.icon(
+                                icon: isPickingImage
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.photo_library_outlined, size: 17),
+                                label: Text(
+                                  pickedImagePath == null
+                                      ? 'اختيار صورة الصنف'
+                                      : 'تغيير الصورة',
+                                ),
+                                onPressed: isPickingImage
+                                    ? null
+                                    : () async {
+                                        setDialogState(() => isPickingImage = true);
+                                        final saved = await ref
+                                            .read(productImageStorageServiceProvider)
+                                            .pickAndSaveProductImage(
+                                              productHintId:
+                                                  'pos_${DateTime.now().millisecondsSinceEpoch}',
+                                              previousImagePath: pickedImagePath,
+                                            );
+                                        if (ctx.mounted) {
+                                          setDialogState(() {
+                                            isPickingImage = false;
+                                            if (saved != null) {
+                                              pickedImagePath = saved;
+                                            }
+                                          });
+                                        }
+                                      },
+                              ),
+                              if (pickedImagePath != null)
+                                IconButton(
+                                  tooltip: 'حذف الصورة',
+                                  onPressed: () {
+                                    ref
+                                        .read(productImageStorageServiceProvider)
+                                        .deleteManagedImage(pickedImagePath);
+                                    setDialogState(() => pickedImagePath = null);
+                                  },
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: RawajColors.danger,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: nameCtrl,
                       decoration: const InputDecoration(
@@ -1973,6 +2585,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         purchasePriceMinor:
                             costMinor > 0 ? costMinor : (saleMinor * 70) ~/ 100,
                         categoryId: selectedCatId,
+                        imagePath: pickedImagePath,
                         isSoldByWeightOrGrams: isSoldByGram,
                         initialStockCount: stockCount > 0 ? stockCount : 30,
                       );

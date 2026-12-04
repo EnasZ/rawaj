@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
@@ -137,79 +138,46 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
     BizStrings strings,
     InventoryState state,
   ) {
-    return RawajGlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Wrap(
-        spacing: BizDesignTokens.spaceSm,
-        runSpacing: BizDesignTokens.spaceSm,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const RawajLogo(size: 38, showTagline: false, horizontal: true),
-              const SizedBox(width: 16),
-              const Icon(
-                Icons.inventory_2_outlined,
-                color: RawajColors.royalBlue,
-                size: 26,
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'المخازن وإدارة الأرصدة',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  Text(
-                    'إدارة الأرصدة، التوريد والصرف، الجرد الفعلي، والتحويلات بين الفروع والمستودعات',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ],
+    return RawajAppBar(
+      title: 'المخازن وإدارة الأرصدة',
+      icon: Icons.inventory_2_outlined,
+      module: RawajModule.warehouses,
+      onHomeTap: () => context.go(RouteNames.dashboardPath),
+      onRefreshWithOutcome: () => ref
+          .read(refreshConnectivityHelperProvider)
+          .runCheckedRefresh(
+            localReload: () async {
+              ref.invalidate(inventoryControllerProvider);
+              await ref.read(inventoryControllerProvider.future);
+            },
           ),
-          Wrap(
-            spacing: BizDesignTokens.spaceSm,
-            runSpacing: BizDesignTokens.spaceSm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              BizButton(
-                label: 'توريد / صرف مخزني',
-                icon: Icons.swap_vert,
-                onPressed: state.products.isEmpty || state.warehouses.isEmpty
-                    ? null
-                    : () => _showReceiptOrIssueDialog(context, state),
-              ),
-              BizButton(
-                label: 'تسوية / تصحيح معتمد',
-                icon: Icons.tune,
-                variant: BizButtonVariant.secondary,
-                onPressed: state.products.isEmpty || state.warehouses.isEmpty
-                    ? null
-                    : () => _showAuthorizedAdjustmentDialog(context, state),
-              ),
-              BizButton(
-                label: 'إنشاء تحويل مخزني',
-                icon: Icons.local_shipping_outlined,
-                variant: BizButtonVariant.secondary,
-                onPressed: state.warehouses.length < 2 || state.products.isEmpty
-                    ? null
-                    : () => _showCreateTransferDialog(context, state),
-              ),
-              IconButton(
-                tooltip: 'العودة للرئيسية',
-                icon: const Icon(Icons.home_outlined),
-                onPressed: () => context.go(RouteNames.dashboardPath),
-              ),
-            ],
-          ),
-        ],
-      ),
+      actions: [
+        BizButton(
+          label: 'توريد / صرف مخزني',
+          icon: Icons.swap_vert,
+          onPressed: state.products.isEmpty || state.warehouses.isEmpty
+              ? null
+              : () => _showReceiptOrIssueDialog(context, state),
+        ),
+        const SizedBox(width: 6),
+        BizButton(
+          label: 'تسوية / تصحيح معتمد',
+          icon: Icons.tune,
+          variant: BizButtonVariant.secondary,
+          onPressed: state.products.isEmpty || state.warehouses.isEmpty
+              ? null
+              : () => _showAuthorizedAdjustmentDialog(context, state),
+        ),
+        const SizedBox(width: 6),
+        BizButton(
+          label: 'إنشاء تحويل مخزني',
+          icon: Icons.local_shipping_outlined,
+          variant: BizButtonVariant.secondary,
+          onPressed: state.warehouses.length < 2 || state.products.isEmpty
+              ? null
+              : () => _showCreateTransferDialog(context, state),
+        ),
+      ],
     );
   }
 
@@ -259,36 +227,34 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
     required IconData icon,
     required Color color,
   }) {
-    return Container(
+    return SizedBox(
       width: 230,
-      padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(BizDesignTokens.radiusMd),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.14),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: BizDesignTokens.spaceMd),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.bodySmall),
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ],
+      child: RawajGlassCard(
+        module: RawajModule.warehouses,
+        padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: color.withValues(alpha: 0.14),
+              child: Icon(icon, color: color, size: 20),
             ),
-          ),
-        ],
+            const SizedBox(width: BizDesignTokens.spaceMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    value,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -321,6 +287,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         RawajGlassCard(
+          module: RawajModule.warehouses,
           padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
           child: Wrap(
             spacing: BizDesignTokens.spaceMd,
@@ -397,57 +364,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
         ),
         const SizedBox(height: BizDesignTokens.spaceSm),
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Right-side Category Filter Rail matching RAWAJ Warehouses reference
-              SizedBox(
-                width: 190,
-                child: RawajGlassCard(
-                  padding: const EdgeInsets.all(10),
-                  child: ListView(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: RawajCategoryPill(
-                          label: 'كل الأصناف',
-                          selected: _selectedCategoryId == null,
-                          onTap: () =>
-                              setState(() => _selectedCategoryId = null),
-                        ),
-                      ),
-                      ...state.categories.map(
-                        (cat) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: RawajCategoryPill(
-                            label: cat.nameAr,
-                            selected: _selectedCategoryId == cat.id,
-                            onTap: () =>
-                                setState(() => _selectedCategoryId = cat.id),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: BizDesignTokens.spaceMd),
-              // Main Stock Rows List with Unit Badges
-              Expanded(
-                child: filteredBalances.isEmpty
-                    ? const BizEmptyView(
-                        title: 'لا توجد أرصدة مخزنية مطابقة',
-                        subtitle:
-                            'قم بإضافة أصناف تتبع المخزون في دليل الأصناف أو قم بتسجيل سند توريد مخزني.',
-                        icon: Icons.warehouse_outlined,
-                      )
-                    : RawajGlassCard(
-                        padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
-                        child: ListView.separated(
-                          itemCount: filteredBalances.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, idx) {
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 680;
+              final listWidget = filteredBalances.isEmpty
+                  ? const BizEmptyView(
+                      title: 'لا توجد أرصدة مخزنية مطابقة',
+                      subtitle:
+                          'قم بإضافة أصناف تتبع المخزون في دليل الأصناف أو قم بتسجيل سند توريد مخزني.',
+                      icon: Icons.warehouse_outlined,
+                    )
+                  : RawajGlassCard(
+                      module: RawajModule.warehouses,
+                      padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
+                      child: ListView.separated(
+                        itemCount: filteredBalances.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, idx) {
                             final b = filteredBalances[idx];
                             final isLow = b.isBelowReorderThreshold;
                             return Container(
@@ -560,9 +493,84 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             );
                           },
                         ),
+                      );
+
+              if (isWide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 190,
+                      child: RawajGlassCard(
+                        module: RawajModule.warehouses,
+                        padding: const EdgeInsets.all(10),
+                        child: ListView(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: RawajCategoryPill(
+                                label: 'كل الأصناف',
+                                selected: _selectedCategoryId == null,
+                                onTap: () =>
+                                    setState(() => _selectedCategoryId = null),
+                              ),
+                            ),
+                            ...state.categories.map(
+                              (cat) => Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: RawajCategoryPill(
+                                  label: cat.nameAr,
+                                  selected: _selectedCategoryId == cat.id,
+                                  onTap: () => setState(
+                                    () => _selectedCategoryId = cat.id,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-              ),
-            ],
+                    ),
+                    const SizedBox(width: BizDesignTokens.spaceMd),
+                    Expanded(child: listWidget),
+                  ],
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        RawajCategoryPill(
+                          label: 'كل الأصناف',
+                          selected: _selectedCategoryId == null,
+                          onTap: () =>
+                              setState(() => _selectedCategoryId = null),
+                        ),
+                        const SizedBox(width: 8),
+                        ...state.categories.map(
+                          (cat) => Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: RawajCategoryPill(
+                              label: cat.nameAr,
+                              selected: _selectedCategoryId == cat.id,
+                              onTap: () =>
+                                  setState(() => _selectedCategoryId = cat.id),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: BizDesignTokens.spaceSm),
+                  Expanded(child: listWidget),
+                ],
+              );
+            },
           ),
         ),
       ],

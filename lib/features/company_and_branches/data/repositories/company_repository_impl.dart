@@ -306,6 +306,17 @@ class CompanyRepositoryImpl implements ICompanyRepository {
 
         await _db.customStatement(
           '''
+          INSERT INTO branch_credit_settings (
+            branch_id, company_id, credit_enabled, default_due_days,
+            require_manager_approval_over_limit, updated_at
+          ) VALUES (?, ?, 1, 30, 0, ?)
+          ON CONFLICT(branch_id) DO NOTHING;
+          ''',
+          [mainBranch.id, company.id, now],
+        );
+
+        await _db.customStatement(
+          '''
           INSERT INTO warehouses (
             id, company_id, branch_id, code, name_ar, name_en,
             is_default_pos_warehouse, is_active, created_at, updated_at
@@ -531,6 +542,17 @@ class CompanyRepositoryImpl implements ICompanyRepository {
             now,
             now,
           ],
+        );
+
+        await _db.customStatement(
+          '''
+          INSERT INTO branch_credit_settings (
+            branch_id, company_id, credit_enabled, default_due_days,
+            require_manager_approval_over_limit, updated_at
+          ) VALUES (?, ?, 1, 30, 0, ?)
+          ON CONFLICT(branch_id) DO NOTHING;
+          ''',
+          [effectiveBranch.id, effectiveBranch.companyId, now],
         );
 
         // Automatically grant the creator access to the newly created branch
@@ -888,6 +910,192 @@ class CompanyRepositoryImpl implements ICompanyRepository {
           code: 'ERR_WAREHOUSE_STATUS',
           messageAr: 'تعذر تحديث حالة المستودع.',
           messageEn: 'Failed to update warehouse status: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, BranchCreditSettingsEntity>> getBranchCreditSettings({
+    required AccessContext accessContext,
+    required String companyId,
+    required String branchId,
+  }) async {
+    if (accessContext.actorCompanyId != companyId ||
+        !accessContext.canAccessBranch(branchId)) {
+      return const Left(TenantIsolationFailure());
+    }
+    try {
+      final rows = await _db.customSelect(
+        '''
+        SELECT branch_id, company_id, credit_enabled, default_due_days,
+               require_manager_approval_over_limit, updated_at
+        FROM branch_credit_settings
+        WHERE company_id = ? AND branch_id = ?
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(branchId),
+        ],
+      ).get();
+
+      if (rows.isEmpty) {
+        return Right(
+          BranchCreditSettingsEntity(
+            branchId: branchId,
+            companyId: companyId,
+            creditEnabled: true,
+            defaultDueDays: 30,
+            requireManagerApprovalOverLimit: false,
+            updatedAt: 0,
+          ),
+        );
+      }
+
+      final r = rows.first;
+      return Right(
+        BranchCreditSettingsEntity(
+          branchId: r.read<String>('branch_id'),
+          companyId: r.read<String>('company_id'),
+          creditEnabled: r.read<int>('credit_enabled') == 1,
+          defaultDueDays: r.read<int>('default_due_days'),
+          requireManagerApprovalOverLimit:
+              r.read<int>('require_manager_approval_over_limit') == 1,
+          updatedAt: r.read<int>('updated_at'),
+        ),
+      );
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_GET_BRANCH_CREDIT_SETTINGS',
+          messageAr: 'تعذر جلب إعدادات البيع الآجل للفرع.',
+          messageEn: 'Failed to query branch credit settings: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<BranchCreditSettingsEntity>>>
+      listCompanyBranchCreditSettings({
+    required AccessContext accessContext,
+    required String companyId,
+  }) async {
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+    try {
+      final rows = await _db.customSelect(
+        '''
+        SELECT b.id AS branch_id, b.company_id,
+               COALESCE(bcs.credit_enabled, 1) AS credit_enabled,
+               COALESCE(bcs.default_due_days, 30) AS default_due_days,
+               COALESCE(bcs.require_manager_approval_over_limit, 0) AS require_manager_approval_over_limit,
+               COALESCE(bcs.updated_at, b.updated_at) AS updated_at
+        FROM branches b
+        LEFT JOIN branch_credit_settings bcs
+          ON bcs.company_id = b.company_id AND bcs.branch_id = b.id
+        WHERE b.company_id = ? AND b.deleted_at IS NULL
+        ORDER BY b.is_main_branch DESC, b.created_at ASC;
+        ''',
+        variables: [Variable.withString(companyId)],
+      ).get();
+
+      final list = <BranchCreditSettingsEntity>[];
+      for (final r in rows) {
+        final branchId = r.read<String>('branch_id');
+        if (!accessContext.canAccessBranch(branchId)) continue;
+        list.add(
+          BranchCreditSettingsEntity(
+            branchId: branchId,
+            companyId: r.read<String>('company_id'),
+            creditEnabled: r.read<int>('credit_enabled') == 1,
+            defaultDueDays: r.read<int>('default_due_days'),
+            requireManagerApprovalOverLimit:
+                r.read<int>('require_manager_approval_over_limit') == 1,
+            updatedAt: r.read<int>('updated_at'),
+          ),
+        );
+      }
+      return Right(list);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_LIST_BRANCH_CREDIT_SETTINGS',
+          messageAr: 'تعذر جلب إعدادات الآجل للفروع.',
+          messageEn: 'Failed to list branch credit settings: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, BranchCreditSettingsEntity>> updateBranchCreditSettings({
+    required AccessContext accessContext,
+    required BranchCreditSettingsEntity settings,
+  }) async {
+    final check = AuthorizationGuard.checkBranchPermission(
+      context: accessContext,
+      targetCompanyId: settings.companyId,
+      targetBranchId: settings.branchId,
+      requiredPermission: PermissionKeys.branchManage,
+    );
+    if (check.isLeft()) {
+      return check.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _db.transaction(() async {
+        await _db.customStatement(
+          '''
+          INSERT INTO branch_credit_settings (
+            branch_id, company_id, credit_enabled, default_due_days,
+            require_manager_approval_over_limit, updated_at, sync_version, sync_status
+          ) VALUES (?, ?, ?, ?, ?, ?, 1, 'PENDING_PUSH')
+          ON CONFLICT(branch_id) DO UPDATE SET
+            credit_enabled = excluded.credit_enabled,
+            default_due_days = excluded.default_due_days,
+            require_manager_approval_over_limit = excluded.require_manager_approval_over_limit,
+            updated_at = excluded.updated_at,
+            sync_version = sync_version + 1,
+            sync_status = 'PENDING_PUSH';
+          ''',
+          [
+            settings.branchId,
+            settings.companyId,
+            settings.creditEnabled ? 1 : 0,
+            settings.defaultDueDays,
+            settings.requireManagerApprovalOverLimit ? 1 : 0,
+            now,
+          ],
+        );
+
+        await _insertAuditLog(
+          companyId: settings.companyId,
+          branchId: settings.branchId,
+          actorUserId: accessContext.actorUserId,
+          actionKey: 'BRANCH_CREDIT_SETTINGS_UPDATED',
+          entityType: 'BRANCH_CREDIT_SETTINGS',
+          entityId: settings.branchId,
+          details: {
+            'creditEnabled': settings.creditEnabled,
+            'defaultDueDays': settings.defaultDueDays,
+            'requireManagerApprovalOverLimit':
+                settings.requireManagerApprovalOverLimit,
+          },
+          timestamp: now,
+        );
+      });
+
+      return Right(settings.copyWith(updatedAt: now));
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_UPDATE_BRANCH_CREDIT_SETTINGS',
+          messageAr: 'تعذر حفظ إعدادات البيع الآجل للفرع.',
+          messageEn: 'Failed to save branch credit settings: $e',
         ),
       );
     }

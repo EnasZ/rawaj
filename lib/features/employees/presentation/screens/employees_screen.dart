@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/features/employees/domain/entities/employee_entities.dart';
 import 'package:bizflow/features/employees/presentation/controllers/employees_controller.dart';
@@ -16,68 +19,64 @@ class EmployeesScreen extends ConsumerWidget {
     final controller = ref.read(employeesControllerProvider.notifier);
 
     return RawajBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: const Row(
-            children: [
-              RawajBrandHeader(compact: true),
-              SizedBox(width: 12),
-              Text(
-                'الموظفون والحضور والرواتب والسلفيات',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-              ),
-            ],
-          ),
-          actions: [
-            FilledButton.icon(
-              onPressed: () => _showAddEmployeeDialog(context, controller),
-              icon: const Icon(Icons.badge_outlined),
-              label: const Text('موظف جديد'),
-            ),
-            const SizedBox(width: 16),
-          ],
-        ),
-        body: Padding(
+      child: SafeArea(
+        child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: RawajGlassCard(
-                      padding: const EdgeInsets.all(16),
+              RawajAppBar(
+                title: 'الموظفون والحضور والرواتب والسلفيات',
+                icon: Icons.badge_rounded,
+                module: RawajModule.employees,
+                onHomeTap: () => context.go(RouteNames.dashboardPath),
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload: controller.loadWorkspace,
+                    ),
+                actions: [
+                  FilledButton.icon(
+                    onPressed: () => _showAddEmployeeDialog(context, controller),
+                    icon: const Icon(Icons.badge_outlined, size: 18),
+                    label: const Text('موظف جديد'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, kpiConstraints) {
+                  final kpiCards = [
+                    RawajGlassCard(
+                      module: RawajModule.employees,
+                      padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('إجمالي الموظفين النشطين'),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             '${state.employees.length}',
                             style: const TextStyle(
-                              fontSize: 24,
+                              fontSize: 22,
                               fontWeight: FontWeight.w900,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: RawajGlassCard(
-                      padding: const EdgeInsets.all(16),
+                    RawajGlassCard(
+                      module: RawajModule.employees,
+                      padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('إجمالي الرواتب الأساسية الشهرية'),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             _formatMinor(state.totalMonthlyPayrollMinor),
                             style: const TextStyle(
-                              fontSize: 24,
+                              fontSize: 22,
                               fontWeight: FontWeight.w900,
                               color: RawajColors.royalBlue,
                             ),
@@ -85,20 +84,18 @@ class EmployeesScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: RawajGlassCard(
-                      padding: const EdgeInsets.all(16),
+                    RawajGlassCard(
+                      module: RawajModule.employees,
+                      padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('إجمالي السلفيات القائمة غير المسددة'),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             _formatMinor(state.totalOutstandingAdvancesMinor),
                             style: const TextStyle(
-                              fontSize: 24,
+                              fontSize: 22,
                               fontWeight: FontWeight.w900,
                               color: Color(0xFFD97706),
                             ),
@@ -106,163 +103,196 @@ class EmployeesScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  ),
-                ],
+                  ];
+
+                  if (kpiConstraints.maxWidth >= 700) {
+                    return Row(
+                      children: [
+                        Expanded(child: kpiCards[0]),
+                        const SizedBox(width: 12),
+                        Expanded(child: kpiCards[1]),
+                        const SizedBox(width: 12),
+                        Expanded(child: kpiCards[2]),
+                      ],
+                    );
+                  }
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: kpiCards
+                        .map((c) => SizedBox(
+                              width: kpiConstraints.maxWidth,
+                              child: c,
+                            ))
+                        .toList(),
+                  );
+                },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Employees Directory & Actions
-                    Expanded(
-                      flex: 6,
-                      child: RawajGlassCard(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'سجل الموظفين والحضور اليومي (${state.selectedDate})',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 820;
+                    final employeesDirCard = RawajGlassCard(
+                      module: RawajModule.employees,
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'سجل الموظفين والحضور اليومي (${state.selectedDate})',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
                             ),
-                            const Divider(height: 20),
-                            Expanded(
-                              child: state.isLoading
-                                  ? const Center(
-                                      child: CircularProgressIndicator(),
-                                    )
-                                  : state.employees.isEmpty
-                                      ? const Center(
-                                          child: Text(
-                                            'لا يوجد موظفون مسجلون حالياً.',
-                                          ),
-                                        )
-                                      : ListView.separated(
-                                          itemCount: state.employees.length,
-                                          separatorBuilder: (_, __) =>
-                                              const Divider(height: 1),
-                                          itemBuilder: (context, idx) {
-                                            final emp = state.employees[idx];
-                                            final todayAtt = state
-                                                .attendanceRecords
-                                                .where((a) =>
-                                                    a.employeeId == emp.id)
-                                                .firstOrNull;
-                                            return ListTile(
-                                              title: Text(
-                                                '${emp.fullNameAr} — ${emp.jobTitleAr} (${emp.code})',
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                              subtitle: Text(
-                                                'الراتب: ${_formatMinor(emp.baseSalaryMinor)} | سلف قائمة: ${_formatMinor(emp.outstandingAdvancesMinor)} | حالة اليوم: ${todayAtt?.status ?? "غير مسجل"}',
-                                              ),
-                                              trailing: Wrap(
-                                                spacing: 6,
-                                                children: [
-                                                  OutlinedButton(
-                                                    onPressed: () => controller
-                                                        .markAttendance(
-                                                      employeeId: emp.id,
-                                                      status: 'PRESENT',
-                                                    ),
-                                                    child: const Text('حاضر'),
-                                                  ),
-                                                  OutlinedButton(
-                                                    onPressed: () =>
-                                                        _showAdvanceDialog(
-                                                      context,
-                                                      controller,
-                                                      emp,
-                                                    ),
-                                                    child: const Text('صرف سلفة'),
-                                                  ),
-                                                  FilledButton.tonal(
-                                                    onPressed: () =>
-                                                        _showSalaryDialog(
-                                                      context,
-                                                      controller,
-                                                      emp,
-                                                    ),
-                                                    child: const Text(
-                                                      'صرف الراتب',
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          },
+                          ),
+                          const Divider(height: 20),
+                          Expanded(
+                            child: state.isLoading
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : state.employees.isEmpty
+                                    ? const Center(
+                                        child: Text(
+                                          'لا يوجد موظفون مسجلون حالياً.',
                                         ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    // Recent Financial Transactions (Advances & Payroll)
-                    Expanded(
-                      flex: 5,
-                      child: RawajGlassCard(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'سجل الحركات المالية للموظفين (السلفيات والرواتب)',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const Divider(height: 20),
-                            Expanded(
-                              child: state.transactions.isEmpty
-                                  ? const Center(
-                                      child: Text(
-                                        'لا توجد حركات رواتب أو سلفيات مسجلة.',
+                                      )
+                                    : ListView.separated(
+                                        itemCount: state.employees.length,
+                                        separatorBuilder: (_, __) =>
+                                            const Divider(height: 1),
+                                        itemBuilder: (context, idx) {
+                                          final emp = state.employees[idx];
+                                          final todayAtt = state
+                                              .attendanceRecords
+                                              .where((a) =>
+                                                  a.employeeId == emp.id)
+                                              .firstOrNull;
+                                          return ListTile(
+                                            title: Text(
+                                              '${emp.fullNameAr} — ${emp.jobTitleAr} (${emp.code})',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            subtitle: Text(
+                                              'الراتب: ${_formatMinor(emp.baseSalaryMinor)} | سلف قائمة: ${_formatMinor(emp.outstandingAdvancesMinor)} | حالة اليوم: ${todayAtt?.status ?? "غير مسجل"}',
+                                            ),
+                                            trailing: Wrap(
+                                              spacing: 6,
+                                              children: [
+                                                OutlinedButton(
+                                                  onPressed: () =>
+                                                      controller.markAttendance(
+                                                    employeeId: emp.id,
+                                                    status: 'PRESENT',
+                                                  ),
+                                                  child: const Text('حاضر'),
+                                                ),
+                                                OutlinedButton(
+                                                  onPressed: () =>
+                                                      _showAdvanceDialog(
+                                                    context,
+                                                    controller,
+                                                    emp,
+                                                  ),
+                                                  child: const Text('صرف سلفة'),
+                                                ),
+                                                FilledButton.tonal(
+                                                  onPressed: () =>
+                                                      _showSalaryDialog(
+                                                    context,
+                                                    controller,
+                                                    emp,
+                                                  ),
+                                                  child: const Text(
+                                                    'صرف الراتب',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
                                       ),
-                                    )
-                                  : ListView.separated(
-                                      itemCount: state.transactions.length,
-                                      separatorBuilder: (_, __) =>
-                                          const Divider(height: 1),
-                                      itemBuilder: (context, idx) {
-                                        final tx = state.transactions[idx];
-                                        return ListTile(
-                                          dense: true,
-                                          title: Text(
-                                            '${tx.transactionNumber} — ${tx.employeeNameAr} (${tx.transactionType})',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          subtitle: Text(
-                                            tx.transactionType ==
-                                                    'SALARY_PAYOUT'
-                                                ? 'شهر ${tx.periodMonth ?? "-"} | استقطاع سلف: ${_formatMinor(tx.advanceDeductedMinor)}'
-                                                : (tx.notes ?? 'سلفة نقدية'),
-                                          ),
-                                          trailing: Text(
-                                            _formatMinor(tx.amountMinor),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              color: RawajColors.royalBlue,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                    );
+
+                    final transactionsCard = RawajGlassCard(
+                      module: RawajModule.employees,
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'سجل الحركات المالية للموظفين (السلفيات والرواتب)',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const Divider(height: 20),
+                          Expanded(
+                            child: state.transactions.isEmpty
+                                ? const Center(
+                                    child: Text(
+                                      'لا توجد حركات رواتب أو سلفيات مسجلة.',
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    itemCount: state.transactions.length,
+                                    separatorBuilder: (_, __) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (context, idx) {
+                                      final tx = state.transactions[idx];
+                                      return ListTile(
+                                        dense: true,
+                                        title: Text(
+                                          '${tx.transactionNumber} — ${tx.employeeNameAr} (${tx.transactionType})',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          tx.transactionType == 'SALARY_PAYOUT'
+                                              ? 'شهر ${tx.periodMonth ?? "-"} | استقطاع سلف: ${_formatMinor(tx.advanceDeductedMinor)}'
+                                              : (tx.notes ?? 'سلفة نقدية'),
+                                        ),
+                                        trailing: Text(
+                                          _formatMinor(tx.amountMinor),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            color: RawajColors.royalBlue,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (isWide) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(flex: 6, child: employeesDirCard),
+                          const SizedBox(width: 16),
+                          Expanded(flex: 5, child: transactionsCard),
+                        ],
+                      );
+                    }
+                    return Column(
+                      children: [
+                        Expanded(flex: 6, child: employeesDirCard),
+                        const SizedBox(height: 12),
+                        Expanded(flex: 4, child: transactionsCard),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

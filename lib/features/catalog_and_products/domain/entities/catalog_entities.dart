@@ -53,6 +53,7 @@ class ProductEntity {
   final String nameAr;
   final String? nameEn;
   final String? description;
+  final String? imagePath;
   final bool trackInventory;
   final bool hasVariants;
   final bool trackExpiry;
@@ -71,6 +72,7 @@ class ProductEntity {
     required this.nameAr,
     this.nameEn,
     this.description,
+    this.imagePath,
     this.trackInventory = true,
     this.hasVariants = false,
     this.trackExpiry = false,
@@ -88,6 +90,8 @@ class ProductEntity {
     String? nameAr,
     String? nameEn,
     String? description,
+    String? imagePath,
+    bool clearImagePath = false,
     bool? trackInventory,
     bool? hasVariants,
     bool? trackExpiry,
@@ -105,6 +109,7 @@ class ProductEntity {
       nameAr: nameAr ?? this.nameAr,
       nameEn: nameEn ?? this.nameEn,
       description: description ?? this.description,
+      imagePath: clearImagePath ? null : (imagePath ?? this.imagePath),
       trackInventory: trackInventory ?? this.trackInventory,
       hasVariants: hasVariants ?? this.hasVariants,
       trackExpiry: trackExpiry ?? this.trackExpiry,
@@ -266,6 +271,7 @@ class CreateProductInput {
   final String nameAr;
   final String? nameEn;
   final String? description;
+  final String? imagePath;
   final bool trackInventory;
   final bool hasVariants;
   final bool trackExpiry;
@@ -287,6 +293,7 @@ class CreateProductInput {
     required this.nameAr,
     this.nameEn,
     this.description,
+    this.imagePath,
     this.trackInventory = true,
     this.hasVariants = false,
     this.trackExpiry = false,

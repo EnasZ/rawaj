@@ -58,6 +58,21 @@ class ManagePosUseCases {
       return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
     }
 
+    if (paymentMode != PosPaymentMode.cash) {
+      final creditPermCheck = AuthorizationGuard.checkBranchPermission(
+        context: accessContext,
+        targetCompanyId: companyId,
+        targetBranchId: branchId,
+        requiredPermission: PermissionKeys.posCreditSale,
+      );
+      if (creditPermCheck.isLeft()) {
+        return creditPermCheck.fold(
+          Left.new,
+          (_) => throw StateError('Unreachable'),
+        );
+      }
+    }
+
     if (cartItems.isEmpty) {
       return const Left(
         ValidationFailure(

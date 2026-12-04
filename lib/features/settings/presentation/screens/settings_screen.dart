@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
+import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
@@ -215,20 +217,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'الإعدادات العامة والتهيئة والنسخ الاحتياطي',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                  RawajAppBar(
+                    title: 'الإعدادات العامة والتهيئة والنسخ الاحتياطي',
+                    icon: Icons.settings_rounded,
+                    module: RawajModule.settings,
+                    onHomeTap: () => context.go(RouteNames.dashboard),
+                    onRefreshWithOutcome: () => ref
+                        .read(refreshConnectivityHelperProvider)
+                        .runCheckedRefresh(
+                          localReload: () async {
+                            ref.invalidate(settingsControllerProvider);
+                            ref.invalidate(companyControllerProvider);
+                            ref.invalidate(backupControllerProvider);
+                            ref.invalidate(syncControllerProvider);
+                            await ref.read(settingsControllerProvider.future);
+                          },
                         ),
-                      ),
+                    actions: [
                       BizButton(
                         label: 'فتح شاشة النسخ الاحتياطي والمزامنة',
                         icon: Icons.cloud_sync_rounded,
@@ -239,10 +244,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: BizDesignTokens.spaceLg),
 
                   // 0. Company, Branch, Currency & Receipt/Printer Settings Card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
-                      child: Column(
+                  RawajGlassCard(
+                    module: RawajModule.settings,
+                    padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -384,20 +389,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               style: TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Text(
-                              'الإصدار 2.5.0 • قاعدة بيانات Drift / SQLite Unified Schema v11 • متوافق مع Windows Desktop & Android',
+                              'الإصدار 2.6.0 • قاعدة بيانات Drift / SQLite Unified Schema v12 • متوافق مع Windows Desktop & Android',
                             ),
                           ),
                         ],
                       ),
-                    ),
                   ),
                   const SizedBox(height: BizDesignTokens.spaceLg),
 
                   // 1. Language & Theme Card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
-                      child: Column(
+                  RawajGlassCard(
+                    module: RawajModule.settings,
+                    padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -480,7 +484,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ],
                       ),
-                    ),
                   ),
                   const SizedBox(height: BizDesignTokens.spaceLg),
 

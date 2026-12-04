@@ -72,6 +72,11 @@ class BackupRepositoryImpl implements IBackupRepository {
     'employee_attendance',
     'employee_financial_transactions',
     'suppliers',
+    'branch_suppliers',
+    'branch_credit_settings',
+    'customer_branch_credit_limits',
+    'shift_notes',
+    'shift_note_audit_logs',
     'purchase_invoices',
     'purchase_invoice_lines',
     'supplier_payments',
@@ -120,6 +125,8 @@ class BackupRepositoryImpl implements IBackupRepository {
     'trg_prevent_restaurant_order_items_delete',
     'trg_prevent_restaurant_bill_splits_delete',
     'trg_prevent_kitchen_waste_delete',
+    'trg_prevent_shift_note_audit_delete',
+    'trg_prevent_shift_note_audit_update',
   ];
 
   final AppDatabase _db;

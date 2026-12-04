@@ -101,6 +101,10 @@ class SupplierEntity {
   final String? notes;
   final bool isActive;
   final int createdAt;
+  final List<String> assignedBranchIds;
+  final int branchInvoicedMinor;
+  final int branchPaidMinor;
+  final int branchBalanceMinor;
 
   const SupplierEntity({
     required this.id,
@@ -121,6 +125,10 @@ class SupplierEntity {
     this.notes,
     this.isActive = true,
     required this.createdAt,
+    this.assignedBranchIds = const [],
+    this.branchInvoicedMinor = 0,
+    this.branchPaidMinor = 0,
+    this.branchBalanceMinor = 0,
   });
 
   /// Verifies that the stored balance matches the mathematical sum of all components.
@@ -567,6 +575,7 @@ class SupplierPaymentEntity {
 
 /// Filter query for Purchase History.
 class PurchaseFilterQuery {
+  final String? branchId;
   final String? supplierId;
   final String? warehouseId;
   final PurchaseInvoiceStatus? status;
@@ -574,6 +583,7 @@ class PurchaseFilterQuery {
   final String searchQuery;
 
   const PurchaseFilterQuery({
+    this.branchId,
     this.supplierId,
     this.warehouseId,
     this.status,

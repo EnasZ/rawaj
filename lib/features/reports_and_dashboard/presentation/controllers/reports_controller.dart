@@ -5,6 +5,8 @@ import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
 import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
 import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
+import 'package:bizflow/features/purchases_and_suppliers/presentation/controllers/purchases_controller.dart';
 import 'package:bizflow/features/reports_and_dashboard/data/repositories/reports_repository_impl.dart';
 import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
 import 'package:bizflow/features/reports_and_dashboard/domain/repositories/i_reports_repository.dart';
@@ -39,6 +41,7 @@ class ReportsDashboardState {
   final String companyNameAr;
   final String currencyCode;
   final List<BranchEntity> branches;
+  final List<SupplierEntity> suppliers;
   final ReportFilterQuery filter;
   final ReportDatePreset activeDatePreset;
   final ComprehensiveBusinessReportBundle? reportBundle;
@@ -50,6 +53,7 @@ class ReportsDashboardState {
     this.companyNameAr = '',
     this.currencyCode = 'SAR',
     this.branches = const [],
+    this.suppliers = const [],
     required this.filter,
     this.activeDatePreset = ReportDatePreset.allTime,
     this.reportBundle,
@@ -62,6 +66,7 @@ class ReportsDashboardState {
     String? companyNameAr,
     String? currencyCode,
     List<BranchEntity>? branches,
+    List<SupplierEntity>? suppliers,
     ReportFilterQuery? filter,
     ReportDatePreset? activeDatePreset,
     ComprehensiveBusinessReportBundle? reportBundle,
@@ -74,6 +79,7 @@ class ReportsDashboardState {
       companyNameAr: companyNameAr ?? this.companyNameAr,
       currencyCode: currencyCode ?? this.currencyCode,
       branches: branches ?? this.branches,
+      suppliers: suppliers ?? this.suppliers,
       filter: filter ?? this.filter,
       activeDatePreset: activeDatePreset ?? this.activeDatePreset,
       reportBundle: reportBundle ?? this.reportBundle,
@@ -129,6 +135,16 @@ class ReportsDashboardController
     final permittedBranches =
         allBranches.where((b) => accessContext.canAccessBranch(b.id)).toList();
 
+    final purRepo = ref.read(purchasesRepositoryProvider);
+    final suppliersRes = await purRepo.getSuppliers(
+      accessContext: accessContext,
+      companyId: company.id,
+      branchId: filter.branchId,
+      activeOnly: true,
+    );
+    final suppliers =
+        suppliersRes.fold((_) => <SupplierEntity>[], (list) => list);
+
     final useCase = ref.read(generateComprehensiveReportBundleUseCaseProvider);
     final result = await useCase(
       accessContext: accessContext,
@@ -141,6 +157,7 @@ class ReportsDashboardController
         companyNameAr: company.nameAr,
         currencyCode: company.baseCurrency,
         branches: permittedBranches,
+        suppliers: suppliers,
         filter: filter,
         activeDatePreset: preset,
         reportBundle: null,
@@ -152,6 +169,7 @@ class ReportsDashboardController
         companyNameAr: company.nameAr,
         currencyCode: company.baseCurrency,
         branches: permittedBranches,
+        suppliers: suppliers,
         filter: filter,
         activeDatePreset: preset,
         reportBundle: bundle,
@@ -187,6 +205,34 @@ class ReportsDashboardController
     final nextFilter = branchId == null || branchId.isEmpty
         ? current.filter.copyWith(clearBranchId: true)
         : current.filter.copyWith(branchId: branchId);
+
+    state = AsyncData(
+      current.copyWith(
+        filter: nextFilter,
+        isLoading: true,
+        clearError: true,
+      ),
+    );
+
+    final companiesState = await ref.read(companyControllerProvider.future);
+    final activeCompany = companiesState.activeCompany;
+    if (activeCompany == null) return;
+
+    final updated = await _fetchState(
+      company: activeCompany,
+      filter: nextFilter,
+      preset: current.activeDatePreset,
+    );
+    state = AsyncData(updated);
+  }
+
+  Future<void> setSupplierFilter(String? supplierId) async {
+    final current = state.valueOrNull;
+    if (current == null || current.companyId.isEmpty) return;
+
+    final nextFilter = supplierId == null || supplierId.isEmpty
+        ? current.filter.copyWith(clearSupplierId: true)
+        : current.filter.copyWith(supplierId: supplierId);
 
     state = AsyncData(
       current.copyWith(
@@ -263,14 +309,11 @@ class ReportsDashboardController
         toMs = current.filter.toEpochMs;
     }
 
-    final nextFilter = ReportFilterQuery(
-      companyId: current.companyId,
-      branchId: current.filter.branchId,
-      warehouseId: current.filter.warehouseId,
-      cashierUserId: current.filter.cashierUserId,
+    final nextFilter = current.filter.copyWith(
       fromEpochMs: fromMs,
+      clearFromEpochMs: fromMs == null,
       toEpochMs: toMs,
-      topProductsLimit: current.filter.topProductsLimit,
+      clearToEpochMs: toMs == null,
     );
 
     state = AsyncData(
@@ -301,14 +344,11 @@ class ReportsDashboardController
     final current = state.valueOrNull;
     if (current == null || current.companyId.isEmpty) return;
 
-    final nextFilter = ReportFilterQuery(
-      companyId: current.companyId,
-      branchId: current.filter.branchId,
-      warehouseId: current.filter.warehouseId,
-      cashierUserId: current.filter.cashierUserId,
+    final nextFilter = current.filter.copyWith(
       fromEpochMs: fromEpochMs,
+      clearFromEpochMs: fromEpochMs == null,
       toEpochMs: toEpochMs,
-      topProductsLimit: current.filter.topProductsLimit,
+      clearToEpochMs: toEpochMs == null,
     );
 
     state = AsyncData(

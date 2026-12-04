@@ -36,14 +36,25 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
   Future<Either<Failure, List<SupplierEntity>>> getSuppliers({
     required AccessContext accessContext,
     required String companyId,
+    String? branchId,
     bool activeOnly = false,
     String searchQuery = '',
   }) async {
     if (accessContext.actorCompanyId != companyId) {
       return const Left(TenantIsolationFailure());
     }
+    if (branchId != null &&
+        branchId.trim().isNotEmpty &&
+        !accessContext.canAccessBranch(branchId.trim())) {
+      return const Left(BranchAccessDeniedFailure());
+    }
 
     try {
+      final effectiveBranchId =
+          (branchId != null && branchId.trim().isNotEmpty)
+              ? branchId.trim()
+              : null;
+
       final vars = <Variable<Object>>[Variable.withString(companyId)];
       final where = StringBuffer(
         'WHERE company_id = ? AND deleted_at IS NULL',
@@ -72,7 +83,38 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         variables: vars,
       ).get();
 
-      return Right(rows.map(_mapSupplierRow).toList());
+      final assignedMap = await _loadSupplierBranchAssignmentsMap(companyId);
+      final branchStats = await _loadSupplierBranchBalances(
+        companyId: companyId,
+        accessContext: accessContext,
+        branchId: effectiveBranchId,
+      );
+
+      final result = <SupplierEntity>[];
+      for (final r in rows) {
+        final supId = r.read<String>('id');
+        final assigned = assignedMap[supId] ?? const <String>[];
+        if (effectiveBranchId != null) {
+          if (assigned.isNotEmpty && !assigned.contains(effectiveBranchId)) {
+            continue;
+          }
+        } else if (!accessContext.isOwner && assigned.isNotEmpty) {
+          final hasAllowedBranch = assigned.any(accessContext.canAccessBranch);
+          if (!hasAllowedBranch) continue;
+        }
+        final stats = branchStats[supId];
+        result.add(
+          _mapSupplierRow(
+            r,
+            assignedBranchIds: assigned,
+            branchInvoicedMinor: stats?.invoicedMinor ?? 0,
+            branchPaidMinor: stats?.paidMinor ?? 0,
+            branchBalanceMinor: stats?.balanceMinor ?? 0,
+          ),
+        );
+      }
+
+      return Right(result);
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -89,6 +131,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
     required AccessContext accessContext,
     required String companyId,
     required String supplierId,
+    String? branchId,
   }) async {
     if (accessContext.actorCompanyId != companyId) {
       return const Left(TenantIsolationFailure());
@@ -117,7 +160,34 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         );
       }
 
-      return Right(_mapSupplierRow(rows.first));
+      final assignedMap = await _loadSupplierBranchAssignmentsMap(
+        companyId,
+        supplierId: supplierId,
+      );
+      final assigned = assignedMap[supplierId] ?? const <String>[];
+      if (!accessContext.isOwner &&
+          assigned.isNotEmpty &&
+          !assigned.any(accessContext.canAccessBranch)) {
+        return const Left(BranchAccessDeniedFailure());
+      }
+
+      final stats = await _loadSupplierBranchBalances(
+        companyId: companyId,
+        accessContext: accessContext,
+        branchId: branchId,
+        supplierId: supplierId,
+      );
+      final sStat = stats[supplierId];
+
+      return Right(
+        _mapSupplierRow(
+          rows.first,
+          assignedBranchIds: assigned,
+          branchInvoicedMinor: sStat?.invoicedMinor ?? 0,
+          branchPaidMinor: sStat?.paidMinor ?? 0,
+          branchBalanceMinor: sStat?.balanceMinor ?? 0,
+        ),
+      );
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -143,6 +213,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
     String currencyCode = 'SAR',
     int openingBalanceMinor = 0,
     String? notes,
+    List<String>? branchIds,
   }) async {
     final permCheck = AuthorizationGuard.checkCompanyPermission(
       context: accessContext,
@@ -205,6 +276,22 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           ],
         );
 
+        final targetBranches = await _resolveTargetBranchIdsInTx(
+          accessContext: accessContext,
+          companyId: companyId,
+          requestedBranchIds: branchIds,
+        );
+        for (final bId in targetBranches) {
+          await _db.customStatement(
+            '''
+            INSERT OR IGNORE INTO branch_suppliers (
+              id, company_id, branch_id, supplier_id, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 1, ?, ?);
+            ''',
+            [IdGenerator.newUuidV7(), companyId, bId, supplierId, now, now],
+          );
+        }
+
         await _insertAuditLogInTx(
           companyId: companyId,
           actorUserId: accessContext.actorUserId,
@@ -215,6 +302,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
             'code': normalizedCode,
             'nameAr': nameAr.trim(),
             'openingBalanceMinor': openingBalanceMinor,
+            'branchIds': targetBranches,
           },
           timestamp: now,
         );
@@ -251,6 +339,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
     String? address,
     String? notes,
     required bool isActive,
+    List<String>? branchIds,
   }) async {
     final permCheck = AuthorizationGuard.checkCompanyPermission(
       context: accessContext,
@@ -305,6 +394,28 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           ],
         );
 
+        if (branchIds != null && branchIds.isNotEmpty) {
+          final targetBranches = await _resolveTargetBranchIdsInTx(
+            accessContext: accessContext,
+            companyId: companyId,
+            requestedBranchIds: branchIds,
+          );
+          await _db.customStatement(
+            'DELETE FROM branch_suppliers WHERE company_id = ? AND supplier_id = ?;',
+            [companyId, supplierId],
+          );
+          for (final bId in targetBranches) {
+            await _db.customStatement(
+              '''
+              INSERT INTO branch_suppliers (
+                id, company_id, branch_id, supplier_id, is_active, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, 1, ?, ?);
+              ''',
+              [IdGenerator.newUuidV7(), companyId, bId, supplierId, now, now],
+            );
+          }
+        }
+
         await _insertAuditLogInTx(
           companyId: companyId,
           actorUserId: accessContext.actorUserId,
@@ -314,6 +425,7 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           payload: {
             'nameAr': nameAr.trim(),
             'isActive': isActive,
+            if (branchIds != null) 'branchIds': branchIds,
           },
           timestamp: now,
         );
@@ -332,6 +444,93 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           code: 'ERR_UPDATE_SUPPLIER',
           messageAr: 'تعذر تحديث بيانات المورد.',
           messageEn: 'Failed to update supplier: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, SupplierEntity>> setSupplierBranches({
+    required AccessContext accessContext,
+    required String companyId,
+    required String supplierId,
+    required List<String> branchIds,
+  }) async {
+    final permCheck = AuthorizationGuard.checkCompanyPermission(
+      context: accessContext,
+      targetCompanyId: companyId,
+      requiredPermission: PermissionKeys.purchasesManage,
+    );
+    if (permCheck.isLeft()) {
+      return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _db.transaction(() async {
+        final existing = await _db.customSelect(
+          'SELECT id FROM suppliers WHERE company_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1;',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(supplierId),
+          ],
+        ).get();
+        if (existing.isEmpty) {
+          throw const _PurchaseTxException(
+            ValidationFailure(
+              code: 'ERR_SUPPLIER_NOT_FOUND',
+              messageAr: 'المورد المطلوب غير موجود.',
+              messageEn: 'Supplier not found.',
+            ),
+          );
+        }
+
+        final targetBranches = await _resolveTargetBranchIdsInTx(
+          accessContext: accessContext,
+          companyId: companyId,
+          requestedBranchIds: branchIds,
+        );
+
+        await _db.customStatement(
+          'DELETE FROM branch_suppliers WHERE company_id = ? AND supplier_id = ?;',
+          [companyId, supplierId],
+        );
+
+        for (final bId in targetBranches) {
+          await _db.customStatement(
+            '''
+            INSERT INTO branch_suppliers (
+              id, company_id, branch_id, supplier_id, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 1, ?, ?);
+            ''',
+            [IdGenerator.newUuidV7(), companyId, bId, supplierId, now, now],
+          );
+        }
+
+        await _insertAuditLogInTx(
+          companyId: companyId,
+          actorUserId: accessContext.actorUserId,
+          actionType: 'SUPPLIER_BRANCHES_UPDATED',
+          entityTable: 'branch_suppliers',
+          entityId: supplierId,
+          payload: {'branchIds': targetBranches},
+          timestamp: now,
+        );
+      });
+
+      return await getSupplierById(
+        accessContext: accessContext,
+        companyId: companyId,
+        supplierId: supplierId,
+      );
+    } on _PurchaseTxException catch (e) {
+      return Left(e.failure);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_SET_SUPPLIER_BRANCHES',
+          messageAr: 'تعذر تحديث فروع المورد.',
+          messageEn: 'Failed to assign supplier branches: $e',
         ),
       );
     }
@@ -427,6 +626,13 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
           );
         }
         final supplierNameSnapshot = supRows.first.read<String>('name_ar');
+
+        // Enforce per-branch supplier assignment when mappings exist for this supplier
+        await _ensureSupplierAllowedOnBranchInTx(
+          companyId: companyId,
+          branchId: branchId,
+          supplierId: supplierId,
+        );
 
         // Validate Branch & Receiving Warehouse belong to companyId and are active
         final bwRows = await _db.customSelect(
@@ -1472,6 +1678,12 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         }
         final currencyCode = supRows.first.read<String>('currency_code');
 
+        await _ensureSupplierAllowedOnBranchInTx(
+          companyId: companyId,
+          branchId: branchId,
+          supplierId: supplierId,
+        );
+
         // Validate Branch belongs to companyId
         final branchRows = await _db.customSelect(
           'SELECT invoice_prefix FROM branches WHERE company_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1;',
@@ -1674,6 +1886,10 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
       final vars = <Variable<Object>>[Variable.withString(companyId)];
       final where = StringBuffer('WHERE pi.company_id = ?');
 
+      if (filter.branchId != null && filter.branchId!.isNotEmpty) {
+        where.write(' AND pi.branch_id = ?');
+        vars.add(Variable.withString(filter.branchId!));
+      }
       if (filter.supplierId != null && filter.supplierId!.isNotEmpty) {
         where.write(' AND pi.supplier_id = ?');
         vars.add(Variable.withString(filter.supplierId!));
@@ -2081,7 +2297,13 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
         .toList();
   }
 
-  SupplierEntity _mapSupplierRow(QueryRow r) {
+  SupplierEntity _mapSupplierRow(
+    QueryRow r, {
+    List<String> assignedBranchIds = const [],
+    int branchInvoicedMinor = 0,
+    int branchPaidMinor = 0,
+    int branchBalanceMinor = 0,
+  }) {
     return SupplierEntity(
       id: r.read<String>('id'),
       companyId: r.read<String>('company_id'),
@@ -2101,7 +2323,207 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
       notes: r.readNullable<String>('notes'),
       isActive: r.read<int>('is_active') == 1,
       createdAt: r.read<int>('created_at'),
+      assignedBranchIds: assignedBranchIds,
+      branchInvoicedMinor: branchInvoicedMinor,
+      branchPaidMinor: branchPaidMinor,
+      branchBalanceMinor: branchBalanceMinor,
     );
+  }
+
+  Future<Map<String, List<String>>> _loadSupplierBranchAssignmentsMap(
+    String companyId, {
+    String? supplierId,
+  }) async {
+    final rows = await _db.customSelect(
+      '''
+      SELECT supplier_id, branch_id
+      FROM branch_suppliers
+      WHERE company_id = ? AND is_active = 1
+      ${supplierId != null ? 'AND supplier_id = ?' : ''}
+      ORDER BY created_at ASC;
+      ''',
+      variables: [
+        Variable.withString(companyId),
+        if (supplierId != null) Variable.withString(supplierId),
+      ],
+    ).get();
+
+    final map = <String, List<String>>{};
+    for (final r in rows) {
+      final sId = r.read<String>('supplier_id');
+      final bId = r.read<String>('branch_id');
+      map.putIfAbsent(sId, () => <String>[]).add(bId);
+    }
+    return map;
+  }
+
+  Future<Map<String, _SupplierBranchStat>> _loadSupplierBranchBalances({
+    required String companyId,
+    required AccessContext accessContext,
+    String? branchId,
+    String? supplierId,
+  }) async {
+    final allowedBranchIds = branchId != null && branchId.isNotEmpty
+        ? [branchId]
+        : (accessContext.isOwner
+            ? const <String>[]
+            : accessContext.permittedBranchIds.toList());
+
+    final invWhere = StringBuffer(
+      "WHERE company_id = ? AND status IN ('RECEIVED', 'PARTIALLY_RETURNED', 'RETURNED')",
+    );
+    final invVars = <Variable<Object>>[Variable.withString(companyId)];
+    if (supplierId != null) {
+      invWhere.write(' AND supplier_id = ?');
+      invVars.add(Variable.withString(supplierId));
+    }
+    if (allowedBranchIds.isNotEmpty) {
+      final placeholders = List.filled(allowedBranchIds.length, '?').join(', ');
+      invWhere.write(' AND branch_id IN ($placeholders)');
+      invVars.addAll(allowedBranchIds.map(Variable.withString));
+    }
+
+    final invRows = await _db.customSelect(
+      '''
+      SELECT
+        supplier_id,
+        COALESCE(SUM(CASE WHEN invoice_type = 'PURCHASE' THEN net_total_minor ELSE 0 END), 0) AS invoiced_minor,
+        COALESCE(SUM(CASE WHEN invoice_type = 'PURCHASE_RETURN' THEN net_total_minor ELSE 0 END), 0) AS returned_minor
+      FROM purchase_invoices
+      $invWhere
+      GROUP BY supplier_id;
+      ''',
+      variables: invVars,
+    ).get();
+
+    final payWhere = StringBuffer('WHERE company_id = ?');
+    final payVars = <Variable<Object>>[Variable.withString(companyId)];
+    if (supplierId != null) {
+      payWhere.write(' AND supplier_id = ?');
+      payVars.add(Variable.withString(supplierId));
+    }
+    if (allowedBranchIds.isNotEmpty) {
+      final placeholders = List.filled(allowedBranchIds.length, '?').join(', ');
+      payWhere.write(' AND branch_id IN ($placeholders)');
+      payVars.addAll(allowedBranchIds.map(Variable.withString));
+    }
+
+    final payRows = await _db.customSelect(
+      '''
+      SELECT supplier_id, COALESCE(SUM(amount_minor), 0) AS paid_minor
+      FROM supplier_payments
+      $payWhere
+      GROUP BY supplier_id;
+      ''',
+      variables: payVars,
+    ).get();
+
+    final invoicedBySup = <String, int>{};
+    final returnedBySup = <String, int>{};
+    for (final r in invRows) {
+      final sId = r.read<String>('supplier_id');
+      invoicedBySup[sId] = r.read<int>('invoiced_minor');
+      returnedBySup[sId] = r.read<int>('returned_minor');
+    }
+    final paidBySup = <String, int>{};
+    for (final r in payRows) {
+      paidBySup[r.read<String>('supplier_id')] = r.read<int>('paid_minor');
+    }
+
+    final allSupIds = <String>{
+      ...invoicedBySup.keys,
+      ...returnedBySup.keys,
+      ...paidBySup.keys,
+    };
+    final stats = <String, _SupplierBranchStat>{};
+    for (final sId in allSupIds) {
+      final inv = invoicedBySup[sId] ?? 0;
+      final ret = returnedBySup[sId] ?? 0;
+      final paid = paidBySup[sId] ?? 0;
+      stats[sId] = _SupplierBranchStat(
+        invoicedMinor: inv,
+        paidMinor: paid,
+        balanceMinor: inv - ret - paid,
+      );
+    }
+    return stats;
+  }
+
+  Future<List<String>> _resolveTargetBranchIdsInTx({
+    required AccessContext accessContext,
+    required String companyId,
+    List<String>? requestedBranchIds,
+  }) async {
+    if (requestedBranchIds != null && requestedBranchIds.isNotEmpty) {
+      final dedup = requestedBranchIds
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet()
+          .toList();
+      for (final bId in dedup) {
+        if (!accessContext.canAccessBranch(bId)) {
+          throw const _PurchaseTxException(BranchAccessDeniedFailure());
+        }
+        final bRow = await _db.customSelect(
+          'SELECT id FROM branches WHERE company_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1;',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(bId),
+          ],
+        ).get();
+        if (bRow.isEmpty) {
+          throw const _PurchaseTxException(
+            ValidationFailure(
+              code: 'ERR_INVALID_SUPPLIER_BRANCH',
+              messageAr: 'أحد الفروع المحددة للمورد غير موجود في هذه الشركة.',
+              messageEn: 'Selected supplier branch does not belong to this company.',
+            ),
+          );
+        }
+      }
+      return dedup;
+    }
+
+    if (!accessContext.isOwner && accessContext.permittedBranchIds.isNotEmpty) {
+      return accessContext.permittedBranchIds.toList();
+    }
+
+    final rows = await _db.customSelect(
+      'SELECT id FROM branches WHERE company_id = ? AND deleted_at IS NULL;',
+      variables: [Variable.withString(companyId)],
+    ).get();
+    return rows.map((r) => r.read<String>('id')).toList();
+  }
+
+  Future<void> _ensureSupplierAllowedOnBranchInTx({
+    required String companyId,
+    required String branchId,
+    required String supplierId,
+  }) async {
+    final rows = await _db.customSelect(
+      '''
+      SELECT branch_id FROM branch_suppliers
+      WHERE company_id = ? AND supplier_id = ? AND is_active = 1;
+      ''',
+      variables: [
+        Variable.withString(companyId),
+        Variable.withString(supplierId),
+      ],
+    ).get();
+    if (rows.isEmpty) {
+      return;
+    }
+    final allowed = rows.any((r) => r.read<String>('branch_id') == branchId);
+    if (!allowed) {
+      throw const _PurchaseTxException(
+        ValidationFailure(
+          code: 'ERR_SUPPLIER_NOT_ASSIGNED_TO_BRANCH',
+          messageAr:
+              'المورد المحدد غير مرتبط بهذا الفرع ولا يمكن إجراء معاملات له هنا.',
+          messageEn: 'Selected supplier is not assigned to this branch.',
+        ),
+      );
+    }
   }
 
   PurchaseInvoiceEntity _mapPurchaseInvoiceRow(
@@ -2213,5 +2635,17 @@ class _InsertedPurchaseLineMeta {
     required this.conversionFactorScaled,
     required this.quantityScaled,
     required this.effectiveBaseUnitCostMinor,
+  });
+}
+
+class _SupplierBranchStat {
+  final int invoicedMinor;
+  final int paidMinor;
+  final int balanceMinor;
+
+  const _SupplierBranchStat({
+    required this.invoicedMinor,
+    required this.paidMinor,
+    required this.balanceMinor,
   });
 }

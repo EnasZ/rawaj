@@ -39,6 +39,7 @@ class ReportFilterQuery {
   final String? branchId;
   final String? warehouseId;
   final String? cashierUserId;
+  final String? supplierId;
   final int? fromEpochMs;
   final int? toEpochMs;
   final int topProductsLimit;
@@ -48,6 +49,7 @@ class ReportFilterQuery {
     this.branchId,
     this.warehouseId,
     this.cashierUserId,
+    this.supplierId,
     this.fromEpochMs,
     this.toEpochMs,
     this.topProductsLimit = 20,
@@ -61,6 +63,8 @@ class ReportFilterQuery {
     bool clearWarehouseId = false,
     String? cashierUserId,
     bool clearCashierUserId = false,
+    String? supplierId,
+    bool clearSupplierId = false,
     int? fromEpochMs,
     bool clearFromEpochMs = false,
     int? toEpochMs,
@@ -73,6 +77,7 @@ class ReportFilterQuery {
       warehouseId: clearWarehouseId ? null : (warehouseId ?? this.warehouseId),
       cashierUserId:
           clearCashierUserId ? null : (cashierUserId ?? this.cashierUserId),
+      supplierId: clearSupplierId ? null : (supplierId ?? this.supplierId),
       fromEpochMs: clearFromEpochMs ? null : (fromEpochMs ?? this.fromEpochMs),
       toEpochMs: clearToEpochMs ? null : (toEpochMs ?? this.toEpochMs),
       topProductsLimit: topProductsLimit ?? this.topProductsLimit,
@@ -693,6 +698,9 @@ class CustomersReportSummaryEntity {
   final int overCreditLimitCount;
   final int creditInvoicesCount;
   final int partialPaymentInvoicesCount;
+  final int overdueInvoicesCount;
+  final int overdueAmountMinor;
+  final int dueTodayInvoicesCount;
   final int totalCreditAndPartialSalesMinor;
   final int totalInitialPaidOnPartialMinor;
   final int totalReceiptsCollectedMinor;
@@ -705,6 +713,9 @@ class CustomersReportSummaryEntity {
     required this.overCreditLimitCount,
     required this.creditInvoicesCount,
     required this.partialPaymentInvoicesCount,
+    this.overdueInvoicesCount = 0,
+    this.overdueAmountMinor = 0,
+    this.dueTodayInvoicesCount = 0,
     required this.totalCreditAndPartialSalesMinor,
     required this.totalInitialPaidOnPartialMinor,
     required this.totalReceiptsCollectedMinor,
@@ -718,6 +729,9 @@ class CustomersReportSummaryEntity {
         overCreditLimitCount = 0,
         creditInvoicesCount = 0,
         partialPaymentInvoicesCount = 0,
+        overdueInvoicesCount = 0,
+        overdueAmountMinor = 0,
+        dueTodayInvoicesCount = 0,
         totalCreditAndPartialSalesMinor = 0,
         totalInitialPaidOnPartialMinor = 0,
         totalReceiptsCollectedMinor = 0,

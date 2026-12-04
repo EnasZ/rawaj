@@ -143,6 +143,7 @@ class ManageCatalogUseCases {
     String? nameAr,
     String? nameEn,
     String? description,
+    String? imagePath,
     bool trackInventory = true,
     bool hasVariants = false,
     bool trackExpiry = false,
@@ -162,6 +163,7 @@ class ManageCatalogUseCases {
     final effectiveNameAr = input?.nameAr ?? nameAr ?? '';
     final effectiveNameEn = input?.nameEn ?? nameEn;
     final effectiveDescription = input?.description ?? description;
+    final effectiveImagePath = input?.imagePath ?? imagePath;
     final effectiveTrackInventory = input?.trackInventory ?? trackInventory;
     final effectiveHasVariants = input?.hasVariants ?? hasVariants;
     final effectiveTrackExpiry = input?.trackExpiry ?? trackExpiry;
@@ -248,6 +250,9 @@ class ManageCatalogUseCases {
       nameAr: effectiveNameAr.trim(),
       nameEn: effectiveNameEn?.trim(),
       description: effectiveDescription?.trim(),
+      imagePath: effectiveImagePath?.trim().isEmpty == true
+          ? null
+          : effectiveImagePath?.trim(),
       trackInventory: effectiveTrackInventory,
       hasVariants: effectiveHasVariants,
       trackExpiry: effectiveTrackExpiry,

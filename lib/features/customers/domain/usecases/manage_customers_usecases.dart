@@ -173,4 +173,70 @@ class ManageCustomersUseCases {
       customerId: customerId,
     );
   }
+
+  Future<Either<Failure, List<CustomerCreditInvoiceEntity>>> listCreditInvoices({
+    required AccessContext accessContext,
+    required String companyId,
+    String? branchId,
+    String? customerId,
+    bool openOnly = true,
+    bool overdueOnly = false,
+  }) {
+    return _repository.listCreditInvoices(
+      accessContext: accessContext,
+      companyId: companyId,
+      branchId: branchId,
+      customerId: customerId,
+      openOnly: openOnly,
+      overdueOnly: overdueOnly,
+    );
+  }
+
+  Future<Either<Failure, List<CustomerBranchCreditLimitEntity>>>
+      getCustomerBranchCreditLimits({
+    required AccessContext accessContext,
+    required String companyId,
+    required String customerId,
+  }) {
+    return _repository.getCustomerBranchCreditLimits(
+      accessContext: accessContext,
+      companyId: companyId,
+      customerId: customerId,
+    );
+  }
+
+  Future<Either<Failure, CustomerBranchCreditLimitEntity>>
+      upsertCustomerBranchCreditLimit({
+    required AccessContext accessContext,
+    required String companyId,
+    required String branchId,
+    required String customerId,
+    required bool isCreditAllowed,
+    required int creditLimitMinor,
+    required int paymentTermsDays,
+  }) {
+    return _repository.upsertCustomerBranchCreditLimit(
+      accessContext: accessContext,
+      companyId: companyId,
+      branchId: branchId,
+      customerId: customerId,
+      isCreditAllowed: isCreditAllowed,
+      creditLimitMinor: creditLimitMinor,
+      paymentTermsDays: paymentTermsDays,
+    );
+  }
+
+  Future<Either<Failure, OwnerConsolidatedReceivablesSummaryEntity>>
+      getConsolidatedReceivablesSummary({
+    required AccessContext accessContext,
+    required String companyId,
+    String? branchId,
+  }) {
+    return _repository.getConsolidatedReceivablesSummary(
+      accessContext: accessContext,
+      companyId: companyId,
+      branchId: branchId,
+    );
+  }
 }
+

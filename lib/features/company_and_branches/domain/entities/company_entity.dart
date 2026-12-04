@@ -150,3 +150,40 @@ class AuditLogEntity {
     required this.createdAt,
   });
 }
+
+/// Per-branch configuration governing Credit / Partial payment sales,
+/// default due-term days, and manager approval policies.
+class BranchCreditSettingsEntity {
+  final String branchId;
+  final String companyId;
+  final bool creditEnabled;
+  final int defaultDueDays;
+  final bool requireManagerApprovalOverLimit;
+  final int updatedAt;
+
+  const BranchCreditSettingsEntity({
+    required this.branchId,
+    required this.companyId,
+    this.creditEnabled = true,
+    this.defaultDueDays = 30,
+    this.requireManagerApprovalOverLimit = false,
+    this.updatedAt = 0,
+  });
+
+  BranchCreditSettingsEntity copyWith({
+    bool? creditEnabled,
+    int? defaultDueDays,
+    bool? requireManagerApprovalOverLimit,
+    int? updatedAt,
+  }) {
+    return BranchCreditSettingsEntity(
+      branchId: branchId,
+      companyId: companyId,
+      creditEnabled: creditEnabled ?? this.creditEnabled,
+      defaultDueDays: defaultDueDays ?? this.defaultDueDays,
+      requireManagerApprovalOverLimit:
+          requireManagerApprovalOverLimit ?? this.requireManagerApprovalOverLimit,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+}

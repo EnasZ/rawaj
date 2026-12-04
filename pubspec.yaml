@@ -50,6 +50,11 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.4
 
+  # Cross-Platform Product Image Picking & Local Compression (Android Gallery + Windows File Picker)
+  image_picker: ^1.1.2
+  file_selector: ^1.0.3
+  image: ^4.3.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

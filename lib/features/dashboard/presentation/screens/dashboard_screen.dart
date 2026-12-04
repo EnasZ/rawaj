@@ -6,6 +6,7 @@ import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
 import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
@@ -70,7 +71,7 @@ class DashboardScreen extends ConsumerWidget {
     return '$dayName، ${now.day} $monthName ${now.year}  |  $hour12:$minStr ${isAm ? 'ص' : 'م'}';
   }
 
-  List<({String title, String subtitle, IconData icon, String route})>
+  List<({String title, String subtitle, IconData icon, String route, RawajModule module})>
       _primaryEightModules(AccessContext? ctx, BizStrings strings) {
     final isAr = strings.isAr;
     final all = <({
@@ -78,6 +79,7 @@ class DashboardScreen extends ConsumerWidget {
       String subtitle,
       IconData icon,
       String route,
+      RawajModule module,
       String? requiredPerm,
     })>[
       (
@@ -85,6 +87,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'الأرصدة والجرد والتحويلات' : 'Balances & Transfers',
         icon: Icons.warehouse_rounded,
         route: RouteNames.inventory,
+        module: RawajModule.warehouses,
         requiredPerm: PermissionKeys.inventoryOperate,
       ),
       (
@@ -92,6 +95,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'نقطة البيع والفواتير' : 'POS & Invoices',
         icon: Icons.shopping_cart_rounded,
         route: RouteNames.pos,
+        module: RawajModule.sales,
         requiredPerm: PermissionKeys.posOperate,
       ),
       (
@@ -99,6 +103,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'الخزينة والورديات والمصروفات' : 'Cash & Shifts',
         icon: Icons.calculate_rounded,
         route: RouteNames.cashShifts,
+        module: RawajModule.finance,
         requiredPerm: PermissionKeys.cashOperate,
       ),
       (
@@ -106,6 +111,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'تحليلات الأداء والأرباح' : 'Analytics & Profits',
         icon: Icons.trending_up_rounded,
         route: RouteNames.reports,
+        module: RawajModule.reports,
         requiredPerm: PermissionKeys.accountingViewReports,
       ),
       (
@@ -113,6 +119,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'إدارة الفروع والمواقع' : 'Branch Locations',
         icon: Icons.groups_rounded,
         route: RouteNames.branches,
+        module: RawajModule.branches,
         requiredPerm: PermissionKeys.branchManage,
       ),
       (
@@ -120,6 +127,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'الهيكل المؤسسي والضريبي' : 'Corporate Profile',
         icon: Icons.apartment_rounded,
         route: RouteNames.branches,
+        module: RawajModule.settings,
         requiredPerm: PermissionKeys.companyManage,
       ),
       (
@@ -127,6 +135,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'الأصناف والباركود والوحدات' : 'Products & Barcodes',
         icon: Icons.storefront_rounded,
         route: RouteNames.catalog,
+        module: RawajModule.inventory,
         requiredPerm: PermissionKeys.catalogManage,
       ),
       (
@@ -134,6 +143,7 @@ class DashboardScreen extends ConsumerWidget {
         subtitle: isAr ? 'الطاولات والطلبات والمطبخ' : 'Tables, Orders & KDS',
         icon: Icons.restaurant_rounded,
         route: RouteNames.restaurant,
+        module: RawajModule.restaurant,
         requiredPerm: PermissionKeys.restaurantOperate,
       ),
     ];
@@ -149,6 +159,7 @@ class DashboardScreen extends ConsumerWidget {
             subtitle: m.subtitle,
             icon: m.icon,
             route: m.route,
+            module: m.module,
           ),
     ];
   }
@@ -277,100 +288,115 @@ class DashboardScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 1. Top RAWAJ Glass Header with Company & Branch Selector
+                  // 1. Top RAWAJ Glass Header with Company, Branch Selector & Real Refresh
                   RawajGlassHeader(
-                    userFullName: user?.fullName ??
-                        (isAr ? 'مستخدم النظام' : 'System User'),
                     roleLabel: _roleLabelAr(user?.roleCode ?? '', isAr),
                     companyName: dashboardState.companyNameAr,
                     branchName: activeBranchName,
                     formattedDateTime: nowFormatted,
                     onHomeTap: () => context.go(RouteNames.dashboard),
-                    trailingAction: PopupMenuButton<String?>(
-                      tooltip: isAr
-                          ? 'تحديد الشركة والفرع'
-                          : 'Select Company & Branch',
-                      onSelected: (branchId) {
-                        if (branchId == '__MANAGE_COMPANIES__') {
-                          context.go(RouteNames.branches);
-                        } else {
-                          ref
-                              .read(reportsDashboardControllerProvider.notifier)
-                              .setBranchFilter(branchId);
-                        }
-                      },
-                      itemBuilder: (ctx) => [
-                        PopupMenuItem<String?>(
-                          value: null,
-                          child: Row(
-                            children: [
-                              const Icon(Icons.layers_rounded, size: 18),
-                              const SizedBox(width: 8),
-                              Text(
-                                isAr
-                                    ? 'كل الفروع (${dashboardState.companyNameAr})'
-                                    : 'All Branches (${dashboardState.companyNameAr})',
+                    trailingAction: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RawajRefreshButton(
+                          compact: true,
+                          tooltip: isAr ? 'تحديث لوحة التحكم' : 'Refresh Dashboard',
+                          onRefreshWithOutcome: () => ref
+                              .read(refreshConnectivityHelperProvider)
+                              .runCheckedRefresh(
+                                localReload: () => ref
+                                    .read(reportsDashboardControllerProvider.notifier)
+                                    .refreshReports(),
                               ),
-                            ],
-                          ),
                         ),
-                        for (final b in dashboardState.branches)
-                          PopupMenuItem<String?>(
-                            value: b.id,
+                        const SizedBox(width: 8),
+                        PopupMenuButton<String?>(
+                          tooltip: isAr
+                              ? 'تحديد الشركة والفرع'
+                              : 'Select Company & Branch',
+                          onSelected: (branchId) {
+                            if (branchId == '__MANAGE_COMPANIES__') {
+                              context.go(RouteNames.branches);
+                            } else {
+                              ref
+                                  .read(reportsDashboardControllerProvider.notifier)
+                                  .setBranchFilter(branchId);
+                            }
+                          },
+                          itemBuilder: (ctx) => [
+                            PopupMenuItem<String?>(
+                              value: null,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.layers_rounded, size: 18),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    isAr
+                                        ? 'كل الفروع (${dashboardState.companyNameAr})'
+                                        : 'All Branches (${dashboardState.companyNameAr})',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            for (final b in dashboardState.branches)
+                              PopupMenuItem<String?>(
+                                value: b.id,
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.store_rounded, size: 18),
+                                    const SizedBox(width: 8),
+                                    Text(b.nameAr),
+                                  ],
+                                ),
+                              ),
+                            const PopupMenuDivider(),
+                            PopupMenuItem<String?>(
+                              value: '__MANAGE_COMPANIES__',
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.apartment_rounded, size: 18),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    isAr
+                                        ? 'إدارة الشركات والفروع...'
+                                        : 'Manage Companies & Branches...',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: RawajColors.blue.withValues(alpha: 0.12),
+                              borderRadius: RawajRadius.circularSm,
+                            ),
                             child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.store_rounded, size: 18),
-                                const SizedBox(width: 8),
-                                Text(b.nameAr),
+                                const Icon(
+                                  Icons.apartment_rounded,
+                                  size: 16,
+                                  color: RawajColors.blue,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  activeBranchName,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(Icons.arrow_drop_down_rounded, size: 18),
                               ],
                             ),
                           ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem<String?>(
-                          value: '__MANAGE_COMPANIES__',
-                          child: Row(
-                            children: [
-                              const Icon(Icons.apartment_rounded, size: 18),
-                              const SizedBox(width: 8),
-                              Text(
-                                isAr
-                                    ? 'إدارة الشركات والفروع...'
-                                    : 'Manage Companies & Branches...',
-                              ),
-                            ],
-                          ),
                         ),
                       ],
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: RawajColors.blue.withValues(alpha: 0.12),
-                          borderRadius: RawajRadius.circularSm,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.apartment_rounded,
-                              size: 16,
-                              color: RawajColors.blue,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              activeBranchName,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.arrow_drop_down_rounded, size: 18),
-                          ],
-                        ),
-                      ),
                     ),
                     onLogoutTap: () {
                       ref.read(authControllerProvider.notifier).logout();
@@ -403,6 +429,7 @@ class DashboardScreen extends ConsumerWidget {
                             title: item.title,
                             subtitle: item.subtitle,
                             icon: item.icon,
+                            module: item.module,
                             onTap: () => context.go(item.route),
                           );
                         },
@@ -624,6 +651,7 @@ class DashboardScreen extends ConsumerWidget {
     final chartPoints = _extractPerformanceSeries(bundle);
 
     return RawajGlassCard(
+      module: RawajModule.reports,
       borderRadius: RawajRadius.lg,
       padding: const EdgeInsets.all(RawajSpacing.lg),
       child: LayoutBuilder(

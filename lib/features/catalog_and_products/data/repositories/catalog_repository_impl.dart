@@ -230,7 +230,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
 
       final buffer = StringBuffer('''
         SELECT DISTINCT p.id, p.company_id, p.category_id, p.base_unit_id,
-               p.sku, p.name_ar, p.name_en, p.description, p.track_inventory,
+               p.sku, p.name_ar, p.name_en, p.description, p.image_path, p.track_inventory,
                p.has_variants, p.track_expiry, p.tax_rate_bps, p.is_tax_inclusive,
                p.reorder_level_scaled, p.is_active, p.created_at
         FROM products p
@@ -352,6 +352,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           nameAr: r.read<String>('name_ar'),
           nameEn: r.readNullable<String>('name_en'),
           description: r.readNullable<String>('description'),
+          imagePath: r.readNullable<String>('image_path'),
           trackInventory: r.read<int>('track_inventory') == 1,
           hasVariants: r.read<int>('has_variants') == 1,
           trackExpiry: r.read<int>('track_expiry') == 1,
@@ -406,10 +407,10 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           '''
           INSERT INTO products (
             id, company_id, category_id, base_unit_id, sku, name_ar, name_en,
-            description, track_inventory, has_variants, track_expiry,
+            description, image_path, track_inventory, has_variants, track_expiry,
             tax_rate_bps, is_tax_inclusive, reorder_level_scaled, is_active,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
           ''',
           [
             product.id,
@@ -420,6 +421,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
             product.nameAr,
             product.nameEn,
             product.description,
+            product.imagePath,
             product.trackInventory ? 1 : 0,
             product.hasVariants ? 1 : 0,
             product.trackExpiry ? 1 : 0,
@@ -599,7 +601,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           '''
           UPDATE products
           SET category_id = ?, sku = ?, name_ar = ?, name_en = ?, description = ?,
-              track_inventory = ?, has_variants = ?, track_expiry = ?,
+              image_path = ?, track_inventory = ?, has_variants = ?, track_expiry = ?,
               tax_rate_bps = ?, is_tax_inclusive = ?, reorder_level_scaled = ?,
               is_active = ?, updated_at = ?, sync_version = sync_version + 1
           WHERE company_id = ? AND id = ?;
@@ -610,6 +612,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
             product.nameAr.trim(),
             product.nameEn?.trim(),
             product.description?.trim(),
+            product.imagePath,
             product.trackInventory ? 1 : 0,
             product.hasVariants ? 1 : 0,
             product.trackExpiry ? 1 : 0,
@@ -891,7 +894,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           b.id AS b_id, b.unit_id, b.barcode, b.conversion_factor_scaled,
           b.unit_purchase_price_minor, b.unit_sale_price_minor, b.is_primary, b.is_active AS b_active,
           p.id AS p_id, p.category_id, p.base_unit_id, p.sku, p.name_ar AS p_name_ar,
-          p.name_en AS p_name_en, p.description, p.track_inventory, p.has_variants,
+          p.name_en AS p_name_en, p.description, p.image_path, p.track_inventory, p.has_variants,
           p.track_expiry, p.tax_rate_bps, p.is_tax_inclusive, p.reorder_level_scaled AS p_reorder,
           p.is_active AS p_active, p.created_at AS p_created,
           v.id AS v_id, v.variant_code, v.name_ar AS v_name_ar, v.name_en AS v_name_en,
@@ -926,6 +929,7 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         nameAr: r.read<String>('p_name_ar'),
         nameEn: r.readNullable<String>('p_name_en'),
         description: r.readNullable<String>('description'),
+        imagePath: r.readNullable<String>('image_path'),
         trackInventory: r.read<int>('track_inventory') == 1,
         hasVariants: r.read<int>('has_variants') == 1,
         trackExpiry: r.read<int>('track_expiry') == 1,

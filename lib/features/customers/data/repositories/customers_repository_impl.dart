@@ -572,7 +572,7 @@ class CustomersRepositoryImpl implements ICustomersRepository {
         if (salesInvoiceId != null && salesInvoiceId.trim().isNotEmpty) {
           final invRow = await _db.customSelect(
             '''
-            SELECT id, invoice_number, customer_id, status, net_total_minor,
+            SELECT id, branch_id, invoice_number, customer_id, status, net_total_minor,
                    paid_amount_minor, remaining_amount_minor
             FROM sales_invoices
             WHERE company_id = ? AND id = ?
@@ -592,6 +592,9 @@ class CustomersRepositoryImpl implements ICustomersRepository {
                 messageEn: 'Linked sales invoice not found.',
               ),
             );
+          }
+          if (!accessContext.canAccessBranch(invRow.read<String>('branch_id'))) {
+            return const Left(TenantIsolationFailure());
           }
           if (invRow.readNullable<String>('customer_id') != customerId) {
             return const Left(
@@ -1211,11 +1214,20 @@ class CustomersRepositoryImpl implements ICustomersRepository {
         ],
       ).get();
 
+      final mappedReceipts = receiptRows
+          .where((r) => accessContext.canAccessBranch(r.read<String>('branch_id')))
+          .map(_mapReceipt)
+          .toList(growable: false);
+      final mappedLedger = ledgerRows
+          .where((r) => accessContext.canAccessBranch(r.read<String>('branch_id')))
+          .map(_mapLedgerEntry)
+          .toList(growable: false);
+
       return Right(
         CustomerAccountStatement(
           customer: _mapCustomer(customerRow),
-          entries: ledgerRows.map(_mapLedgerEntry).toList(growable: false),
-          receipts: receiptRows.map(_mapReceipt).toList(growable: false),
+          entries: mappedLedger,
+          receipts: mappedReceipts,
         ),
       );
     } catch (e) {
@@ -1247,6 +1259,11 @@ class CustomersRepositoryImpl implements ICustomersRepository {
     if (accessContext.actorCompanyId != companyId) {
       return const Left(TenantIsolationFailure());
     }
+    if (branchId != null &&
+        branchId.trim().isNotEmpty &&
+        !accessContext.canAccessBranch(branchId.trim())) {
+      return const Left(TenantIsolationFailure());
+    }
 
     try {
       final where = StringBuffer('r.company_id = ?');
@@ -1272,7 +1289,12 @@ class CustomersRepositoryImpl implements ICustomersRepository {
         variables: vars,
       ).get();
 
-      return Right(rows.map(_mapReceipt).toList(growable: false));
+      return Right(
+        rows
+            .where((r) => accessContext.canAccessBranch(r.read<String>('branch_id')))
+            .map(_mapReceipt)
+            .toList(growable: false),
+      );
     } catch (e) {
       return Left(
         DatabaseFailure(
@@ -1282,6 +1304,384 @@ class CustomersRepositoryImpl implements ICustomersRepository {
         ),
       );
     }
+  }
+
+  @override
+  Future<Either<Failure, List<CustomerCreditInvoiceEntity>>> listCreditInvoices({
+    required AccessContext accessContext,
+    required String companyId,
+    String? branchId,
+    String? customerId,
+    bool openOnly = true,
+    bool overdueOnly = false,
+  }) async {
+    final canView = accessContext.hasPermission(PermissionKeys.customersOperate) ||
+        accessContext.hasPermission(PermissionKeys.customersManage) ||
+        accessContext.hasPermission(PermissionKeys.posOperate) ||
+        accessContext.hasPermission(PermissionKeys.accountingViewReports);
+    if (!accessContext.isActorActive || !canView) {
+      return const Left(
+        AuthorizationFailure(requiredPermission: PermissionKeys.customersOperate),
+      );
+    }
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+    if (branchId != null &&
+        branchId.trim().isNotEmpty &&
+        !accessContext.canAccessBranch(branchId.trim())) {
+      return const Left(TenantIsolationFailure());
+    }
+
+    try {
+      final where = StringBuffer(
+        "i.company_id = ? AND i.invoice_type = 'SALE' AND i.status != 'VOIDED' AND i.customer_id IS NOT NULL",
+      );
+      final vars = <Variable<Object>>[Variable.withString(companyId)];
+
+      if (openOnly) {
+        where.write(
+          " AND (i.remaining_amount_minor > 0 OR i.payment_status IN ('UNPAID', 'PARTIALLY_PAID'))",
+        );
+      } else {
+        where.write(
+          " AND (i.remaining_amount_minor > 0 OR i.due_date IS NOT NULL OR i.payment_status IN ('UNPAID', 'PARTIALLY_PAID'))",
+        );
+      }
+
+      if (branchId != null && branchId.trim().isNotEmpty) {
+        where.write(' AND i.branch_id = ?');
+        vars.add(Variable.withString(branchId.trim()));
+      }
+      if (customerId != null && customerId.trim().isNotEmpty) {
+        where.write(' AND i.customer_id = ?');
+        vars.add(Variable.withString(customerId.trim()));
+      }
+
+      final rows = await _db.customSelect(
+        '''
+        SELECT
+          i.id AS invoice_id,
+          i.invoice_number,
+          i.company_id,
+          i.branch_id,
+          b.name_ar AS branch_name_ar,
+          i.customer_id,
+          COALESCE(c.name_ar, i.customer_name_snapshot, '') AS customer_name_ar,
+          i.currency_code,
+          i.net_total_minor,
+          i.paid_amount_minor,
+          i.remaining_amount_minor,
+          i.payment_status,
+          i.due_date,
+          i.created_at,
+          i.notes
+        FROM sales_invoices i
+        INNER JOIN branches b ON b.company_id = i.company_id AND b.id = i.branch_id
+        LEFT JOIN customers c ON c.company_id = i.company_id AND c.id = i.customer_id
+        WHERE $where
+        ORDER BY
+          CASE WHEN i.due_date IS NULL THEN 1 ELSE 0 END ASC,
+          i.due_date ASC,
+          i.created_at DESC;
+        ''',
+        variables: vars,
+      ).get();
+
+      final list = <CustomerCreditInvoiceEntity>[];
+      for (final r in rows) {
+        final bId = r.read<String>('branch_id');
+        if (!accessContext.canAccessBranch(bId)) continue;
+        final entity = CustomerCreditInvoiceEntity(
+          invoiceId: r.read<String>('invoice_id'),
+          invoiceNumber: r.read<String>('invoice_number'),
+          companyId: r.read<String>('company_id'),
+          branchId: bId,
+          branchNameAr: r.read<String>('branch_name_ar'),
+          customerId: r.read<String>('customer_id'),
+          customerNameAr: r.read<String>('customer_name_ar'),
+          currencyCode: r.read<String>('currency_code'),
+          netTotalMinor: r.read<int>('net_total_minor'),
+          paidAmountMinor: r.readNullable<int>('paid_amount_minor') ?? 0,
+          remainingAmountMinor:
+              r.readNullable<int>('remaining_amount_minor') ?? 0,
+          paymentStatus: r.readNullable<String>('payment_status') ?? 'UNPAID',
+          dueDate: r.readNullable<int>('due_date'),
+          createdAt: r.read<int>('created_at'),
+          notes: r.readNullable<String>('notes'),
+        );
+        if (overdueOnly && !entity.isOverdue) continue;
+        list.add(entity);
+      }
+
+      return Right(list);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_CREDIT_INVOICES_LIST',
+          messageAr: 'تعذر تحميل قائمة فواتير الآجل.',
+          messageEn: 'Failed to list credit invoices: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<CustomerBranchCreditLimitEntity>>>
+      getCustomerBranchCreditLimits({
+    required AccessContext accessContext,
+    required String companyId,
+    required String customerId,
+  }) async {
+    final canView = accessContext.hasPermission(PermissionKeys.customersOperate) ||
+        accessContext.hasPermission(PermissionKeys.customersManage) ||
+        accessContext.hasPermission(PermissionKeys.posOperate);
+    if (!accessContext.isActorActive || !canView) {
+      return const Left(
+        AuthorizationFailure(requiredPermission: PermissionKeys.customersOperate),
+      );
+    }
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+
+    try {
+      final rows = await _db.customSelect(
+        '''
+        SELECT
+          l.id, l.company_id, l.branch_id, b.name_ar AS branch_name_ar,
+          l.customer_id, l.is_credit_allowed, l.credit_limit_minor,
+          l.payment_terms_days, l.updated_at
+        FROM customer_branch_credit_limits l
+        INNER JOIN branches b ON b.company_id = l.company_id AND b.id = l.branch_id
+        WHERE l.company_id = ? AND l.customer_id = ? AND b.deleted_at IS NULL
+        ORDER BY b.name_ar ASC;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(customerId),
+        ],
+      ).get();
+
+      return Right(
+        rows
+            .where((r) => accessContext.canAccessBranch(r.read<String>('branch_id')))
+            .map(
+              (r) => CustomerBranchCreditLimitEntity(
+                id: r.read<String>('id'),
+                companyId: r.read<String>('company_id'),
+                branchId: r.read<String>('branch_id'),
+                branchNameAr: r.read<String>('branch_name_ar'),
+                customerId: r.read<String>('customer_id'),
+                isCreditAllowed: r.read<int>('is_credit_allowed') == 1,
+                creditLimitMinor: r.read<int>('credit_limit_minor'),
+                paymentTermsDays: r.read<int>('payment_terms_days'),
+                updatedAt: r.read<int>('updated_at'),
+              ),
+            )
+            .toList(growable: false),
+      );
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_CUST_BRANCH_LIMITS_LOAD',
+          messageAr: 'تعذر تحميل حدود الائتمان للعميل حسب الفروع.',
+          messageEn: 'Failed to load customer branch credit limits: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, CustomerBranchCreditLimitEntity>>
+      upsertCustomerBranchCreditLimit({
+    required AccessContext accessContext,
+    required String companyId,
+    required String branchId,
+    required String customerId,
+    required bool isCreditAllowed,
+    required int creditLimitMinor,
+    required int paymentTermsDays,
+  }) async {
+    final permCheck = AuthorizationGuard.checkBranchPermission(
+      context: accessContext,
+      targetCompanyId: companyId,
+      targetBranchId: branchId,
+      requiredPermission: PermissionKeys.customersManage,
+    );
+    if (permCheck.isLeft()) {
+      return Left(permCheck.getLeft().toNullable()!);
+    }
+    if (creditLimitMinor < 0 || paymentTermsDays <= 0 || paymentTermsDays > 3650) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_INVALID_BRANCH_CREDIT_LIMIT',
+          messageAr: 'حد الائتمان ومدة السداد يجب أن تكون قيماً موجبة صحيحة.',
+          messageEn: 'Invalid credit limit or payment terms days.',
+        ),
+      );
+    }
+
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final existing = await _db.customSelect(
+        '''
+        SELECT id FROM customer_branch_credit_limits
+        WHERE company_id = ? AND branch_id = ? AND customer_id = ?
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(branchId),
+          Variable.withString(customerId),
+        ],
+      ).getSingleOrNull();
+
+      final rowId = existing?.read<String>('id') ?? IdGenerator.newUuidV7();
+      if (existing == null) {
+        await _db.customStatement(
+          '''
+          INSERT INTO customer_branch_credit_limits (
+            id, company_id, branch_id, customer_id,
+            is_credit_allowed, credit_limit_minor, payment_terms_days,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+          ''',
+          [
+            rowId,
+            companyId,
+            branchId,
+            customerId,
+            isCreditAllowed ? 1 : 0,
+            creditLimitMinor,
+            paymentTermsDays,
+            now,
+            now,
+          ],
+        );
+      } else {
+        await _db.customStatement(
+          '''
+          UPDATE customer_branch_credit_limits
+          SET is_credit_allowed = ?,
+              credit_limit_minor = ?,
+              payment_terms_days = ?,
+              updated_at = ?
+          WHERE company_id = ? AND id = ?;
+          ''',
+          [
+            isCreditAllowed ? 1 : 0,
+            creditLimitMinor,
+            paymentTermsDays,
+            now,
+            companyId,
+            rowId,
+          ],
+        );
+      }
+
+      final branchRow = await _db.customSelect(
+        'SELECT name_ar FROM branches WHERE company_id = ? AND id = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(branchId),
+        ],
+      ).getSingleOrNull();
+
+      await _insertAuditLog(
+        companyId: companyId,
+        branchId: branchId,
+        actorUserId: accessContext.actorUserId,
+        action: 'CUSTOMER_BRANCH_CREDIT_LIMIT_UPDATED',
+        entityType: 'customer_branch_credit_limits',
+        entityId: rowId,
+        detailsJson: jsonEncode({
+          'customer_id': customerId,
+          'branch_id': branchId,
+          'is_credit_allowed': isCreditAllowed,
+          'credit_limit_minor': creditLimitMinor,
+          'payment_terms_days': paymentTermsDays,
+        }),
+        timestampMs: now,
+      );
+
+      return Right(
+        CustomerBranchCreditLimitEntity(
+          id: rowId,
+          companyId: companyId,
+          branchId: branchId,
+          branchNameAr: branchRow?.read<String>('name_ar') ?? branchId,
+          customerId: customerId,
+          isCreditAllowed: isCreditAllowed,
+          creditLimitMinor: creditLimitMinor,
+          paymentTermsDays: paymentTermsDays,
+          updatedAt: now,
+        ),
+      );
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_CUST_BRANCH_LIMIT_UPSERT',
+          messageAr: 'تعذر حفظ حد الائتمان الخاص بالفرع.',
+          messageEn: 'Failed to save customer branch credit limit: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, OwnerConsolidatedReceivablesSummaryEntity>>
+      getConsolidatedReceivablesSummary({
+    required AccessContext accessContext,
+    required String companyId,
+    String? branchId,
+  }) async {
+    final invoicesRes = await listCreditInvoices(
+      accessContext: accessContext,
+      companyId: companyId,
+      branchId: branchId,
+      openOnly: true,
+    );
+    return invoicesRes.map((invoices) {
+      int totalOpenMinor = 0;
+      int overdueCount = 0;
+      int overdueMinor = 0;
+      int dueTodayCount = 0;
+      int dueTodayMinor = 0;
+
+      final branchBuckets = <String, _MutableBranchReceivables>{};
+      for (final inv in invoices) {
+        totalOpenMinor += inv.remainingAmountMinor;
+        final bucket = branchBuckets.putIfAbsent(
+          inv.branchId,
+          () => _MutableBranchReceivables(inv.branchId, inv.branchNameAr),
+        );
+        bucket.openCount += 1;
+        bucket.remainingMinor += inv.remainingAmountMinor;
+        if (inv.isOverdue) {
+          overdueCount += 1;
+          overdueMinor += inv.remainingAmountMinor;
+          bucket.overdueCount += 1;
+          bucket.overdueMinor += inv.remainingAmountMinor;
+        } else if (inv.isDueToday) {
+          dueTodayCount += 1;
+          dueTodayMinor += inv.remainingAmountMinor;
+          bucket.dueTodayCount += 1;
+        }
+      }
+
+      return OwnerConsolidatedReceivablesSummaryEntity(
+        totalOpenMinor: totalOpenMinor,
+        openCreditInvoicesCount: invoices.length,
+        overdueInvoicesCount: overdueCount,
+        overdueAmountMinor: overdueMinor,
+        dueTodayInvoicesCount: dueTodayCount,
+        dueTodayAmountMinor: dueTodayMinor,
+        byBranch: branchBuckets.values
+            .map((b) => b.toEntity())
+            .toList(growable: false),
+      );
+    });
   }
 
   Future<String?> _resolveDefaultBranchId(String companyId) async {
@@ -1487,3 +1887,27 @@ class CustomersRepositoryImpl implements ICustomersRepository {
     );
   }
 }
+
+class _MutableBranchReceivables {
+  final String branchId;
+  final String branchNameAr;
+  int openCount = 0;
+  int remainingMinor = 0;
+  int overdueCount = 0;
+  int overdueMinor = 0;
+  int dueTodayCount = 0;
+
+  _MutableBranchReceivables(this.branchId, this.branchNameAr);
+
+  BranchReceivablesBreakdownEntity toEntity() =>
+      BranchReceivablesBreakdownEntity(
+        branchId: branchId,
+        branchNameAr: branchNameAr,
+        openInvoicesCount: openCount,
+        remainingMinor: remainingMinor,
+        overdueCount: overdueCount,
+        overdueMinor: overdueMinor,
+        dueTodayCount: dueTodayCount,
+      );
+}
+

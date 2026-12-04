@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
@@ -209,7 +210,17 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
                 RawajAppBar(
                   title: 'النسخ الاحتياطي والمزامنة (Backup & Sync)',
                   icon: Icons.cloud_sync_rounded,
+                  module: RawajModule.settings,
                   onHomeTap: () => context.go(RouteNames.dashboard),
+                  onRefreshWithOutcome: () => ref
+                      .read(refreshConnectivityHelperProvider)
+                      .runCheckedRefresh(
+                        localReload: () async {
+                          ref.invalidate(backupControllerProvider);
+                          ref.invalidate(syncControllerProvider);
+                          await ref.read(backupControllerProvider.future);
+                        },
+                      ),
                   actions: [
                     RawajCategoryPill(
                       label: 'النسخ الاحتياطي والاستعادة',
@@ -268,6 +279,7 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
       children: [
         if (backupState.activeProgress != null) ...[
           RawajGlassCard(
+            module: RawajModule.settings,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -311,6 +323,7 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
           const SizedBox(height: RawajSpacing.md),
         ],
         RawajGlassCard(
+          module: RawajModule.settings,
           padding: const EdgeInsets.all(RawajSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,6 +412,7 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
         ),
         const SizedBox(height: RawajSpacing.lg),
         RawajGlassCard(
+          module: RawajModule.settings,
           padding: const EdgeInsets.all(RawajSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -439,6 +453,7 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
         ),
         const SizedBox(height: RawajSpacing.lg),
         RawajGlassCard(
+          module: RawajModule.settings,
           padding: const EdgeInsets.all(RawajSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,6 +542,7 @@ class _BackupAndSyncScreenState extends ConsumerState<BackupAndSyncScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         RawajGlassCard(
+          module: RawajModule.settings,
           padding: const EdgeInsets.all(RawajSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

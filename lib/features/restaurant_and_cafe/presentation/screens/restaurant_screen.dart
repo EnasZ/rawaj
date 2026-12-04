@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
@@ -152,95 +153,67 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
         BizDesignTokens.spaceLg,
         BizDesignTokens.spaceSm,
       ),
-      child: RawajGlassCard(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Wrap(
-          spacing: BizDesignTokens.spaceMd,
-          runSpacing: BizDesignTokens.spaceSm,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const RawajLogo(size: 38, showTagline: false, horizontal: true),
-                const SizedBox(width: 16),
-                const Icon(
-                  Icons.restaurant_menu_rounded,
-                  color: RawajColors.royalBlue,
-                  size: 26,
-                ),
-                const SizedBox(width: BizDesignTokens.spaceSm),
-                Text(
-                  'المطاعم والكافيهات وشاشة المطبخ (KDS)',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ],
+      child: RawajAppBar(
+        title: 'المطاعم والكافيهات وشاشة المطبخ (KDS)',
+        icon: Icons.restaurant_menu_rounded,
+        module: RawajModule.restaurant,
+        onHomeTap: () => context.go(RouteNames.dashboardPath),
+        onRefreshWithOutcome: () => ref
+            .read(refreshConnectivityHelperProvider)
+            .runCheckedRefresh(
+              localReload: () async {
+                ref.invalidate(restaurantControllerProvider);
+                await ref.read(restaurantControllerProvider.future);
+              },
             ),
-            Wrap(
-              spacing: BizDesignTokens.spaceSm,
-              runSpacing: BizDesignTokens.spaceSm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (ws.branches.isNotEmpty)
-                  SizedBox(
-                    width: 200,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: ws.selectedBranchId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'الفرع النشط',
-                        isDense: true,
+        actions: [
+          if (ws.branches.isNotEmpty) ...[
+            SizedBox(
+              width: 185,
+              child: DropdownButtonFormField<String>(
+                initialValue: ws.selectedBranchId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'الفرع النشط',
+                  isDense: true,
+                ),
+                items: ws.branches
+                    .map(
+                      (b) => DropdownMenuItem(
+                        value: b.id,
+                        child: Text(b.nameAr),
                       ),
-                      items: ws.branches
-                          .map(
-                            (b) => DropdownMenuItem(
-                              value: b.id,
-                              child: Text(b.nameAr),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) controller.selectBranch(val);
-                      },
-                    ),
-                  ),
-                FilledButton.icon(
-                  onPressed: () {
-                    controller.openNewOrder(
-                      orderType: RestaurantOrderType.takeaway,
-                    );
-                    _tabController.animateTo(1);
-                  },
-                  icon: const Icon(Icons.takeout_dining_rounded, size: 18),
-                  label: const Text('طلب سفري سريع'),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    controller.openNewOrder(
-                      orderType: RestaurantOrderType.delivery,
-                    );
-                    _tabController.animateTo(1);
-                  },
-                  icon: const Icon(Icons.delivery_dining_rounded, size: 18),
-                  label: const Text('طلب توصيل'),
-                ),
-                IconButton(
-                  tooltip: 'تحديث البيانات',
-                  onPressed: () => ref.invalidate(restaurantControllerProvider),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-                IconButton(
-                  tooltip: 'العودة للرئيسية',
-                  onPressed: () => context.go(RouteNames.dashboardPath),
-                  icon: const Icon(Icons.home_outlined),
-                ),
-              ],
+                    )
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) controller.selectBranch(val);
+                },
+              ),
             ),
+            const SizedBox(width: 8),
           ],
-        ),
+          FilledButton.icon(
+            onPressed: () {
+              controller.openNewOrder(
+                orderType: RestaurantOrderType.takeaway,
+              );
+              _tabController.animateTo(1);
+            },
+            icon: const Icon(Icons.takeout_dining_rounded, size: 18),
+            label: const Text('طلب سفري سريع'),
+          ),
+          const SizedBox(width: 6),
+          FilledButton.tonalIcon(
+            onPressed: () {
+              controller.openNewOrder(
+                orderType: RestaurantOrderType.delivery,
+              );
+              _tabController.animateTo(1);
+            },
+            icon: const Icon(Icons.delivery_dining_rounded, size: 18),
+            label: const Text('طلب توصيل'),
+          ),
+        ],
       ),
     );
   }
@@ -415,14 +388,13 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
     final controller = ref.read(restaurantControllerProvider.notifier);
     final selectedOrder = ws.selectedOrder;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Left / Start pane: Active Orders List + Menu Item Picker
-        Expanded(
-          flex: 5,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 860;
+        final menuPane = RawajGlassCard(
+          module: RawajModule.restaurant,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
           child: ListView(
-            padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
             children: [
               Text(
                 'الطلبات المفتوحة حالياً (${ws.activeOrders.length})',
@@ -504,18 +476,16 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
               ),
             ],
           ),
-        ),
-        const VerticalDivider(width: 1),
-        // Right / End pane: Selected Order Ticket, KDS Fire, Bill Split, Merge & Cancel
-        Expanded(
-          flex: 6,
+        );
+
+        final ticketPane = RawajGlassCard(
+          module: RawajModule.restaurant,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
           child: selectedOrder == null
               ? const Center(
                   child: Text('اختر طلباً نشطاً أو افتح طلباً جديداً للبدء.'),
                 )
-              : Padding(
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-                  child: Column(
+              : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
@@ -728,9 +698,33 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                       ),
                     ],
                   ),
-                ),
-        ),
-      ],
+        );
+
+        if (isWide) {
+          return Padding(
+            padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 5, child: menuPane),
+                const SizedBox(width: BizDesignTokens.spaceSm),
+                Expanded(flex: 6, child: ticketPane),
+              ],
+            ),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
+          child: Column(
+            children: [
+              Expanded(flex: 4, child: menuPane),
+              const SizedBox(height: BizDesignTokens.spaceSm),
+              Expanded(flex: 6, child: ticketPane),
+            ],
+          ),
+        );
+      },
     );
   }
 

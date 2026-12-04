@@ -161,4 +161,46 @@ abstract interface class ICashRepository {
     String? shiftId,
     int limit = 300,
   });
+
+  // ---------------------------------------------------------------------------
+  // 5. SHIFT NOTES & IMMUTABLE AUDIT HISTORY
+  // ---------------------------------------------------------------------------
+
+  Future<Either<Failure, List<ShiftNoteEntity>>> getShiftNotes({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+    bool includeDeleted = false,
+  });
+
+  Future<Either<Failure, List<ShiftNoteAuditEntryEntity>>>
+      getShiftNoteAuditLogs({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+  });
+
+  Future<Either<Failure, ShiftNoteEntity>> addShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+    required String authorNameSnapshot,
+    required String noteText,
+  });
+
+  Future<Either<Failure, ShiftNoteEntity>> updateShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String noteId,
+    required String actorNameSnapshot,
+    required String newNoteText,
+  });
+
+  Future<Either<Failure, Unit>> deleteShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String noteId,
+    required String actorNameSnapshot,
+  });
 }
+

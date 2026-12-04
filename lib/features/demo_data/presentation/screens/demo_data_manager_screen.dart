@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
+import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/features/demo_data/application/demo_data_manager_service.dart';
 
@@ -25,28 +27,19 @@ class DemoDataManagerScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'مدير البيانات التجريبية الشاملة (RAWAJ Demo Data Manager)',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'توليد وإعادة تعيين وحذف بيانات الشركة التجريبية المعزولة (${stats.demoCompanyId}) دون المساس بأي بيانات شركات حقيقية',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
+              RawajAppBar(
+                title: 'مدير البيانات التجريبية الشاملة (Demo Data Manager)',
+                icon: Icons.dataset_rounded,
+                module: RawajModule.settings,
+                onHomeTap: () => context.go(RouteNames.dashboard),
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload: () async {
+                        ref.invalidate(demoDataManagerControllerProvider);
+                      },
                     ),
-                  ),
+                actions: [
                   BizButton(
                     label: 'العودة إلى لوحة التحكم',
                     icon: Icons.dashboard_rounded,
@@ -57,9 +50,9 @@ class DemoDataManagerScreen extends ConsumerWidget {
               const SizedBox(height: BizDesignTokens.spaceLg),
 
               // Safety Isolation Banner
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+              RawajGlassCard(
+                module: RawajModule.settings,
+                padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -144,7 +137,6 @@ class DemoDataManagerScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
               const SizedBox(height: BizDesignTokens.spaceLg),
 
               // Statistics Grid
@@ -239,10 +231,10 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 250,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-          child: Column(
+      child: RawajGlassCard(
+        module: RawajModule.settings,
+        padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -278,7 +270,6 @@ class _StatCard extends StatelessWidget {
               ),
             ],
           ),
-        ),
       ),
     );
   }

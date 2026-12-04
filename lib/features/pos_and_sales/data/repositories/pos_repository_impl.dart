@@ -89,6 +89,21 @@ class PosRepositoryImpl implements IPosRepository {
       return permCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
     }
 
+    if (paymentMode != PosPaymentMode.cash) {
+      final creditPermCheck = AuthorizationGuard.checkBranchPermission(
+        context: accessContext,
+        targetCompanyId: companyId,
+        targetBranchId: branchId,
+        requiredPermission: PermissionKeys.posCreditSale,
+      );
+      if (creditPermCheck.isLeft()) {
+        return creditPermCheck.fold(
+          Left.new,
+          (_) => throw StateError('Unreachable'),
+        );
+      }
+    }
+
     try {
       // 1. Fast Idempotency Check: if sale with (companyId, idempotencyKey) already exists, return it!
       final existingRows = await _db.customSelect(
@@ -183,6 +198,39 @@ class PosRepositoryImpl implements IPosRepository {
           );
         }
 
+        // 2a. Check per-branch credit settings
+        final branchCreditRow = await _db.customSelect(
+          '''
+          SELECT credit_enabled, default_due_days, require_manager_approval
+          FROM branch_credit_settings
+          WHERE company_id = ? AND branch_id = ?
+          LIMIT 1;
+          ''',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(branchId),
+          ],
+        ).getSingleOrNull();
+
+        final branchCreditEnabled = branchCreditRow == null
+            ? true
+            : branchCreditRow.read<int>('credit_enabled') == 1;
+        final branchDefaultDueDays = branchCreditRow == null
+            ? 30
+            : branchCreditRow.read<int>('default_due_days');
+
+        if (paymentMode != PosPaymentMode.cash && !branchCreditEnabled) {
+          throw const _PosTxException(
+            ValidationFailure(
+              code: 'ERR_BRANCH_CREDIT_DISABLED',
+              messageAr:
+                  'البيع الآجل والدفع الجزئي معطل حالياً في إعدادات هذا الفرع.',
+              messageEn:
+                  'Credit and partial payment sales are disabled for this branch.',
+            ),
+          );
+        }
+
         // 2b. Validate Customer & Credit Limit if customerId is provided or required
         String? resolvedCustomerId =
             (customerId != null && customerId.trim().isNotEmpty)
@@ -227,26 +275,71 @@ class PosRepositoryImpl implements IPosRepository {
             );
           }
 
+          final branchCustLimitRow = await _db.customSelect(
+            '''
+            SELECT is_credit_allowed, credit_limit_minor, payment_terms_days
+            FROM customer_branch_credit_limits
+            WHERE company_id = ? AND branch_id = ? AND customer_id = ?
+            LIMIT 1;
+            ''',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(branchId),
+              Variable.withString(resolvedCustomerId),
+            ],
+          ).getSingleOrNull();
+
           customerNameSnapshot = custRow.read<String>('name_ar');
           customerBalanceBeforeMinor = custRow.read<int>('current_balance_minor');
-          final creditLimitMinor = custRow.read<int>('credit_limit_minor');
-          final termsDays = custRow.read<int>('payment_terms_days');
+          final masterLimitMinor = custRow.read<int>('credit_limit_minor');
+          final masterTermsDays = custRow.read<int>('payment_terms_days');
+
+          final branchAllowsCustomerCredit = branchCustLimitRow == null
+              ? true
+              : branchCustLimitRow.read<int>('is_credit_allowed') == 1;
+          final branchLimitOverride = branchCustLimitRow == null
+              ? 0
+              : branchCustLimitRow.read<int>('credit_limit_minor');
+          final branchTermsOverride = branchCustLimitRow == null
+              ? 0
+              : branchCustLimitRow.read<int>('payment_terms_days');
+
+          final effectiveCreditLimitMinor = branchLimitOverride > 0
+              ? branchLimitOverride
+              : masterLimitMinor;
+          final effectiveTermsDays = branchTermsOverride > 0
+              ? branchTermsOverride
+              : (masterTermsDays > 0
+                  ? masterTermsDays
+                  : (branchDefaultDueDays > 0 ? branchDefaultDueDays : 30));
+
           if (remainingAmountMinor > 0) {
-            if (creditLimitMinor <= 0 ||
+            if (!branchAllowsCustomerCredit) {
+              throw _PosTxException(
+                ValidationFailure(
+                  code: 'ERR_CUSTOMER_BRANCH_CREDIT_BLOCKED',
+                  messageAr:
+                      'البيع الآجل موقوف للعميل ($customerNameSnapshot) في هذا الفرع.',
+                  messageEn:
+                      'Credit sales are disabled for $customerNameSnapshot in this branch.',
+                ),
+              );
+            }
+            if (effectiveCreditLimitMinor <= 0 ||
                 (customerBalanceBeforeMinor + remainingAmountMinor) >
-                    creditLimitMinor) {
+                    effectiveCreditLimitMinor) {
               throw _PosTxException(
                 ValidationFailure(
                   code: 'ERR_CREDIT_LIMIT_EXCEEDED',
                   messageAr:
-                      'تم تجاوز حد الائتمان المسموح للعميل ($customerNameSnapshot). الرصيد الحالي + المتبقي يتجاوز الحد (${(creditLimitMinor / 100).toStringAsFixed(2)}).',
+                      'تم تجاوز حد الائتمان المسموح للعميل ($customerNameSnapshot). الرصيد الحالي + المتبقي يتجاوز الحد (${(effectiveCreditLimitMinor / 100).toStringAsFixed(2)}).',
                   messageEn:
                       'Customer credit limit exceeded for $customerNameSnapshot.',
                 ),
               );
             }
             resolvedDueDate ??=
-                now + Duration(days: termsDays > 0 ? termsDays : 30).inMilliseconds;
+                now + Duration(days: effectiveTermsDays).inMilliseconds;
           }
         }
 
@@ -475,6 +568,7 @@ class PosRepositoryImpl implements IPosRepository {
             'netTotalMinor': totals.netTotalMinor,
             'paidAmountMinor': paidAmountMinor,
             'remainingAmountMinor': remainingAmountMinor,
+            'dueDate': resolvedDueDate,
             'paidCashMinor': effectivePaidCashMinor,
             'changeDueMinor': changeDueMinor,
             'lineCount': cartItems.length,

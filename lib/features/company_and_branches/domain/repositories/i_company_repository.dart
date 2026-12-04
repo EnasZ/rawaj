@@ -93,4 +93,21 @@ abstract interface class ICompanyRepository {
     required String warehouseId,
     required bool isActive,
   });
+
+  Future<Either<Failure, BranchCreditSettingsEntity>> getBranchCreditSettings({
+    required AccessContext accessContext,
+    required String companyId,
+    required String branchId,
+  });
+
+  Future<Either<Failure, List<BranchCreditSettingsEntity>>>
+      listCompanyBranchCreditSettings({
+    required AccessContext accessContext,
+    required String companyId,
+  });
+
+  Future<Either<Failure, BranchCreditSettingsEntity>> updateBranchCreditSettings({
+    required AccessContext accessContext,
+    required BranchCreditSettingsEntity settings,
+  });
 }

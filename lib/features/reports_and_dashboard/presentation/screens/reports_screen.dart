@@ -4,10 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
+import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
 import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
 import 'package:bizflow/features/reports_and_dashboard/domain/services/i_report_export_service.dart';
 import 'package:bizflow/features/reports_and_dashboard/presentation/controllers/reports_controller.dart';
@@ -348,7 +349,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
   @override
   Widget build(BuildContext context) {
     final asyncReports = ref.watch(reportsDashboardControllerProvider);
-    final authSession = ref.watch(authControllerProvider).valueOrNull;
 
     return asyncReports.when(
       loading: () => const BizLoadingView(
@@ -405,7 +405,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
             _buildTopFilterHeader(
               context,
               dashboardState,
-              authSession?.fullName,
               bundle,
             ),
             Container(
@@ -508,11 +507,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
   Widget _buildTopFilterHeader(
     BuildContext context,
     ReportsDashboardState dashboardState,
-    String? userNameAr,
     ComprehensiveBusinessReportBundle? bundle,
   ) {
     final controller = ref.read(reportsDashboardControllerProvider.notifier);
     final isReconciled = bundle?.reconciliationCheck.isFullyReconciled ?? true;
+    final reportsPalette = RawajModulePalette.of(
+      RawajModule.reports,
+      isDark: Theme.of(context).brightness == Brightness.dark,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -522,7 +524,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         border: Border(
-          bottom: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
+          bottom: BorderSide(color: reportsPalette.border, width: 1.5),
         ),
       ),
       child: Wrap(
@@ -531,68 +533,62 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'التقارير المالية ولوحة المؤشرات — ${dashboardState.companyNameAr}',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+              const RawajLogo(size: 32, showWordmark: false),
+              const SizedBox(width: BizDesignTokens.spaceSm),
+              Flexible(
+                child: Text(
+                  'التقارير المالية ولوحة المؤشرات — ${dashboardState.companyNameAr}',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+              const SizedBox(width: BizDesignTokens.spaceSm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: BizDesignTokens.spaceSm,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: (isReconciled
+                          ? BizDesignTokens.successGreen
+                          : BizDesignTokens.warningAmber)
+                      .withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(
+                    BizDesignTokens.radiusSm,
                   ),
-                  const SizedBox(width: BizDesignTokens.spaceSm),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: BizDesignTokens.spaceSm,
-                      vertical: 3,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isReconciled
+                          ? Icons.verified_rounded
+                          : Icons.warning_amber_rounded,
+                      size: 15,
+                      color: isReconciled
+                          ? BizDesignTokens.successGreen
+                          : BizDesignTokens.warningAmber,
                     ),
-                    decoration: BoxDecoration(
-                      color: (isReconciled
-                              ? BizDesignTokens.successGreen
-                              : BizDesignTokens.warningAmber)
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(
-                        BizDesignTokens.radiusSm,
+                    const SizedBox(width: 4),
+                    Text(
+                      isReconciled
+                          ? 'متطابق مع السجلات 100%'
+                          : 'تنبيه مطابقة',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isReconciled
+                            ? BizDesignTokens.successGreen
+                            : BizDesignTokens.warningAmber,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isReconciled
-                              ? Icons.verified_rounded
-                              : Icons.warning_amber_rounded,
-                          size: 15,
-                          color: isReconciled
-                              ? BizDesignTokens.successGreen
-                              : BizDesignTokens.warningAmber,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          isReconciled
-                              ? 'متطابق مع السجلات 100%'
-                              : 'تنبيه مطابقة',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: isReconciled
-                                ? BizDesignTokens.successGreen
-                                : BizDesignTokens.warningAmber,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (userNameAr != null)
-                Text(
-                  'المستخدم النشط: $userNameAr',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  ],
                 ),
+              ),
             ],
           ),
           Wrap(
@@ -601,7 +597,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(
-                width: 210,
+                width: 195,
                 child: DropdownButtonFormField<String>(
                   initialValue: dashboardState.filter.branchId ?? '',
                   isExpanded: true,
@@ -630,6 +626,37 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                   ),
                 ),
               ),
+              if (dashboardState.suppliers.isNotEmpty)
+                SizedBox(
+                  width: 195,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: dashboardState.filter.supplierId ?? '',
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'تصفية حسب المورد',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: BizDesignTokens.spaceSm,
+                        vertical: 8,
+                      ),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('جميع الموردين'),
+                      ),
+                      ...dashboardState.suppliers.map(
+                        (s) => DropdownMenuItem<String>(
+                          value: s.id,
+                          child: Text(s.nameAr),
+                        ),
+                      ),
+                    ],
+                    onChanged: (val) => controller.setSupplierFilter(
+                      (val == null || val.isEmpty) ? null : val,
+                    ),
+                  ),
+                ),
               ChoiceChip(
                 label: const Text('كل الأوقات'),
                 selected:
@@ -668,10 +695,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                 ),
                 onPressed: () => _pickCustomDateRange(context, dashboardState),
               ),
-              IconButton(
+              RawajRefreshButton(
+                compact: true,
+                accentColor: reportsPalette.accent,
                 tooltip: 'تحديث التقارير',
-                onPressed: () => controller.refreshReports(),
-                icon: const Icon(Icons.refresh_rounded),
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload: () => controller.refreshReports(),
+                    ),
               ),
               if (bundle != null)
                 FilledButton.tonalIcon(
@@ -1960,6 +1992,20 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
                 _fmtMoney(cust.totalReceiptsCollectedMinor),
                 valueColor: BizDesignTokens.successGreen,
               ),
+              _buildWaterfallRow(
+                'فواتير متأخرة السداد (تجاوزت تاريخ الاستحقاق)',
+                '${cust.overdueInvoicesCount} فاتورة (${_fmtMoney(cust.overdueAmountMinor)})',
+                valueColor: cust.overdueInvoicesCount > 0
+                    ? BizDesignTokens.dangerCrimson
+                    : BizDesignTokens.successGreen,
+              ),
+              _buildWaterfallRow(
+                'فواتير مستحقة اليوم',
+                '${cust.dueTodayInvoicesCount} فاتورة',
+                valueColor: cust.dueTodayInvoicesCount > 0
+                    ? BizDesignTokens.warningAmber
+                    : BizDesignTokens.successGreen,
+              ),
               const Divider(),
               _buildWaterfallRow(
                 'إجمالي الذمم المدينة القائمة على العملاء حالياً',
@@ -2218,11 +2264,15 @@ class _ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final border = RawajModulePalette.of(
+      RawajModule.reports,
+      isDark: Theme.of(context).brightness == Brightness.dark,
+    ).border;
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(BizDesignTokens.radiusMd),
-        side: const BorderSide(color: BizDesignTokens.borderLight),
+        side: BorderSide(color: border, width: 1.5),
       ),
       child: Padding(
         padding: const EdgeInsets.all(BizDesignTokens.spaceMd),

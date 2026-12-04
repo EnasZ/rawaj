@@ -14,6 +14,7 @@ abstract interface class IPurchasesRepository {
   Future<Either<Failure, List<SupplierEntity>>> getSuppliers({
     required AccessContext accessContext,
     required String companyId,
+    String? branchId,
     bool activeOnly = false,
     String searchQuery = '',
   });
@@ -22,6 +23,7 @@ abstract interface class IPurchasesRepository {
     required AccessContext accessContext,
     required String companyId,
     required String supplierId,
+    String? branchId,
   });
 
   Future<Either<Failure, SupplierEntity>> createSupplier({
@@ -37,6 +39,7 @@ abstract interface class IPurchasesRepository {
     String currencyCode = 'SAR',
     int openingBalanceMinor = 0,
     String? notes,
+    List<String>? branchIds,
   });
 
   Future<Either<Failure, SupplierEntity>> updateSupplier({
@@ -51,6 +54,14 @@ abstract interface class IPurchasesRepository {
     String? address,
     String? notes,
     required bool isActive,
+    List<String>? branchIds,
+  });
+
+  Future<Either<Failure, SupplierEntity>> setSupplierBranches({
+    required AccessContext accessContext,
+    required String companyId,
+    required String supplierId,
+    required List<String> branchIds,
   });
 
   // ===========================================================================

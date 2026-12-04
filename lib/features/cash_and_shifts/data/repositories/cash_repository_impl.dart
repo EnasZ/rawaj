@@ -483,7 +483,10 @@ class CashRepositoryImpl implements ICashRepository {
 
       final rows = await _db.customSelect(
         '''
-        SELECT cs.*, b.name_ar AS branch_name_ar
+        SELECT cs.*,
+               b.name_ar AS branch_name_ar,
+               (SELECT COUNT(*) FROM shift_notes sn
+                WHERE sn.company_id = cs.company_id AND sn.shift_id = cs.id AND sn.is_deleted = 0) AS notes_count
         FROM cash_shifts cs
         INNER JOIN branches b ON b.company_id = cs.company_id AND b.id = cs.branch_id
         $where
@@ -863,6 +866,28 @@ class CashRepositoryImpl implements ICashRepository {
     final netExpensesOut = grossExpensesOut - reversedExpensesIn;
     final activeExpenseCount = expenses.where((e) => !e.isReversed).length;
 
+    final notesRes = await getShiftNotes(
+      accessContext: accessContext,
+      companyId: companyId,
+      shiftId: shift.id,
+      includeDeleted: false,
+    );
+    final shiftNotes = notesRes.fold((_) => <ShiftNoteEntity>[], (r) => r);
+
+    final canViewAudit = accessContext.isOwner ||
+        accessContext.hasPermission(PermissionKeys.cashTreasuryManage) ||
+        accessContext.hasPermission(PermissionKeys.branchManage);
+    List<ShiftNoteAuditEntryEntity> noteAuditLogs = const [];
+    if (canViewAudit) {
+      final auditRes = await getShiftNoteAuditLogs(
+        accessContext: accessContext,
+        companyId: companyId,
+        shiftId: shift.id,
+      );
+      noteAuditLogs =
+          auditRes.fold((_) => <ShiftNoteAuditEntryEntity>[], (r) => r);
+    }
+
     return Right(
       EmployeeShiftSummaryEntity(
         shift: shift,
@@ -884,6 +909,8 @@ class CashRepositoryImpl implements ICashRepository {
         treasuryMovementCount: treasuryMovementCount,
         movements: movements,
         expenses: expenses,
+        shiftNotes: shiftNotes,
+        shiftNoteAuditLogs: noteAuditLogs,
       ),
     );
   }
@@ -927,7 +954,10 @@ class CashRepositoryImpl implements ICashRepository {
 
       final rows = await _db.customSelect(
         '''
-        SELECT cs.*, b.name_ar AS branch_name_ar
+        SELECT cs.*,
+               b.name_ar AS branch_name_ar,
+               (SELECT COUNT(*) FROM shift_notes sn
+                WHERE sn.company_id = cs.company_id AND sn.shift_id = cs.id AND sn.is_deleted = 0) AS notes_count
         FROM cash_shifts cs
         INNER JOIN branches b ON b.company_id = cs.company_id AND b.id = cs.branch_id
         $where
@@ -1663,6 +1693,536 @@ class CashRepositoryImpl implements ICashRepository {
   }
 
   // ===========================================================================
+  // 5. SHIFT NOTES & IMMUTABLE AUDIT HISTORY
+  // ===========================================================================
+
+  @override
+  Future<Either<Failure, List<ShiftNoteEntity>>> getShiftNotes({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+    bool includeDeleted = false,
+  }) async {
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+
+    try {
+      final shiftCheck = await _getShiftByIdInternal(
+        accessContext: accessContext,
+        companyId: companyId,
+        shiftId: shiftId,
+      );
+      if (shiftCheck.isLeft()) {
+        return shiftCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      }
+
+      final filter = includeDeleted ? '' : 'AND is_deleted = 0';
+      final rows = await _db.customSelect(
+        '''
+        SELECT * FROM shift_notes
+        WHERE company_id = ? AND shift_id = ? $filter
+        ORDER BY created_at DESC;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(shiftId),
+        ],
+      ).get();
+
+      return Right(rows.map(_mapShiftNoteRow).toList(growable: false));
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_GET_SHIFT_NOTES',
+          messageAr: 'تعذر تحميل ملاحظات الوردية.',
+          messageEn: 'Failed to load shift notes: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<ShiftNoteAuditEntryEntity>>>
+      getShiftNoteAuditLogs({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+  }) async {
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+    final canAudit = accessContext.isOwner ||
+        accessContext.hasPermission(PermissionKeys.cashTreasuryManage) ||
+        accessContext.hasPermission(PermissionKeys.branchManage);
+    if (!accessContext.isActorActive || !canAudit) {
+      return const Left(
+        AuthorizationFailure(
+          requiredPermission: PermissionKeys.cashTreasuryManage,
+        ),
+      );
+    }
+
+    try {
+      final shiftCheck = await _getShiftByIdInternal(
+        accessContext: accessContext,
+        companyId: companyId,
+        shiftId: shiftId,
+      );
+      if (shiftCheck.isLeft()) {
+        return shiftCheck.fold(Left.new, (_) => throw StateError('Unreachable'));
+      }
+
+      final rows = await _db.customSelect(
+        '''
+        SELECT * FROM shift_note_audit_logs
+        WHERE company_id = ? AND shift_id = ?
+        ORDER BY created_at DESC;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(shiftId),
+        ],
+      ).get();
+
+      return Right(
+        rows
+            .map(
+              (r) => ShiftNoteAuditEntryEntity(
+                id: r.read<String>('id'),
+                companyId: r.read<String>('company_id'),
+                branchId: r.read<String>('branch_id'),
+                shiftNoteId: r.read<String>('shift_note_id'),
+                shiftId: r.read<String>('shift_id'),
+                actionType: r.read<String>('action_type'),
+                actorUserId: r.read<String>('actor_user_id'),
+                actorNameSnapshot: r.read<String>('actor_name_snapshot'),
+                previousText: r.readNullable<String>('previous_text'),
+                newText: r.readNullable<String>('new_text'),
+                createdAt: r.read<int>('created_at'),
+              ),
+            )
+            .toList(growable: false),
+      );
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_GET_SHIFT_NOTE_AUDIT_LOGS',
+          messageAr: 'تعذر تحميل سجل مراجعة ملاحظات الوردية.',
+          messageEn: 'Failed to load shift note audit logs: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, ShiftNoteEntity>> addShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String shiftId,
+    required String authorNameSnapshot,
+    required String noteText,
+  }) async {
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+    if (noteText.trim().isEmpty) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_EMPTY_SHIFT_NOTE',
+          messageAr: 'يرجى كتابة نص الملاحظة.',
+          messageEn: 'Shift note text cannot be empty.',
+        ),
+      );
+    }
+
+    try {
+      final shiftRow = await _db.customSelect(
+        'SELECT id, branch_id FROM cash_shifts WHERE company_id = ? AND id = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(shiftId),
+        ],
+      ).getSingleOrNull();
+
+      if (shiftRow == null) {
+        return const Left(
+          ValidationFailure(
+            code: 'ERR_CASH_SHIFT_NOT_FOUND',
+            messageAr: 'الوردية المطلوبة غير موجودة.',
+            messageEn: 'Cash shift not found.',
+          ),
+        );
+      }
+
+      final branchId = shiftRow.read<String>('branch_id');
+      final canOperate = accessContext.canAccessBranch(branchId) &&
+          (accessContext.hasPermission(PermissionKeys.cashOperate) ||
+              accessContext.hasPermission(PermissionKeys.cashTreasuryManage) ||
+              accessContext.hasPermission(PermissionKeys.branchManage));
+      if (!accessContext.isActorActive || !canOperate) {
+        return const Left(
+          AuthorizationFailure(requiredPermission: PermissionKeys.cashOperate),
+        );
+      }
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final noteId = IdGenerator.newUuidV7();
+      final cleanText = noteText.trim();
+      final cleanAuthor = authorNameSnapshot.trim().isEmpty
+          ? 'موظف النظام'
+          : authorNameSnapshot.trim();
+
+      await _db.transaction(() async {
+        await _db.customStatement(
+          '''
+          INSERT INTO shift_notes (
+            id, company_id, branch_id, shift_id, author_user_id,
+            author_name_snapshot, note_text, is_deleted,
+            created_at, updated_at, sync_version, sync_status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, 'PENDING');
+          ''',
+          [
+            noteId,
+            companyId,
+            branchId,
+            shiftId,
+            accessContext.actorUserId,
+            cleanAuthor,
+            cleanText,
+            now,
+            now,
+          ],
+        );
+
+        await _db.customStatement(
+          '''
+          INSERT INTO shift_note_audit_logs (
+            id, company_id, branch_id, shift_note_id, shift_id,
+            action_type, actor_user_id, actor_name_snapshot,
+            previous_text, new_text, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'CREATED', ?, ?, NULL, ?, ?);
+          ''',
+          [
+            IdGenerator.newUuidV7(),
+            companyId,
+            branchId,
+            noteId,
+            shiftId,
+            accessContext.actorUserId,
+            cleanAuthor,
+            cleanText,
+            now,
+          ],
+        );
+
+        await _insertAuditLogInTx(
+          companyId: companyId,
+          branchId: branchId,
+          actorUserId: accessContext.actorUserId,
+          actionKey: 'SHIFT_NOTE_CREATED',
+          entityType: 'SHIFT_NOTE',
+          entityId: noteId,
+          details: {
+            'shiftId': shiftId,
+            'authorName': cleanAuthor,
+          },
+          timestamp: now,
+        );
+      });
+
+      final created = await _db.customSelect(
+        'SELECT * FROM shift_notes WHERE company_id = ? AND id = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(noteId),
+        ],
+      ).getSingle();
+
+      return Right(_mapShiftNoteRow(created));
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_ADD_SHIFT_NOTE',
+          messageAr: 'تعذر حفظ ملاحظة الوردية.',
+          messageEn: 'Failed to add shift note: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, ShiftNoteEntity>> updateShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String noteId,
+    required String actorNameSnapshot,
+    required String newNoteText,
+  }) async {
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+    if (newNoteText.trim().isEmpty) {
+      return const Left(
+        ValidationFailure(
+          code: 'ERR_EMPTY_SHIFT_NOTE',
+          messageAr: 'نص الملاحظة لا يمكن أن يكون فارغاً.',
+          messageEn: 'Shift note text cannot be empty.',
+        ),
+      );
+    }
+
+    try {
+      final noteRow = await _db.customSelect(
+        '''
+        SELECT sn.*, cs.status AS shift_status
+        FROM shift_notes sn
+        INNER JOIN cash_shifts cs ON cs.company_id = sn.company_id AND cs.id = sn.shift_id
+        WHERE sn.company_id = ? AND sn.id = ? AND sn.is_deleted = 0
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(noteId),
+        ],
+      ).getSingleOrNull();
+
+      if (noteRow == null) {
+        return const Left(
+          ValidationFailure(
+            code: 'ERR_SHIFT_NOTE_NOT_FOUND',
+            messageAr: 'ملاحظة الوردية غير موجودة.',
+            messageEn: 'Shift note not found.',
+          ),
+        );
+      }
+
+      final branchId = noteRow.read<String>('branch_id');
+      if (!accessContext.canAccessBranch(branchId)) {
+        return const Left(BranchAccessDeniedFailure());
+      }
+
+      final isManager = accessContext.isOwner ||
+          accessContext.hasPermission(PermissionKeys.cashTreasuryManage) ||
+          accessContext.hasPermission(PermissionKeys.branchManage);
+      final isAuthorOpenShift =
+          noteRow.read<String>('author_user_id') == accessContext.actorUserId &&
+              noteRow.read<String>('shift_status') == CashShiftStatus.open.code;
+
+      if (!isManager && !isAuthorOpenShift) {
+        return const Left(
+          AuthorizationFailure(
+            requiredPermission: PermissionKeys.cashTreasuryManage,
+          ),
+        );
+      }
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final previousText = noteRow.read<String>('note_text');
+      final cleanNew = newNoteText.trim();
+      final shiftId = noteRow.read<String>('shift_id');
+      final cleanActor = actorNameSnapshot.trim().isEmpty
+          ? 'موظف النظام'
+          : actorNameSnapshot.trim();
+
+      await _db.transaction(() async {
+        await _db.customStatement(
+          '''
+          UPDATE shift_notes
+          SET note_text = ?,
+              updated_at = ?,
+              sync_version = sync_version + 1,
+              sync_status = 'PENDING'
+          WHERE company_id = ? AND id = ?;
+          ''',
+          [cleanNew, now, companyId, noteId],
+        );
+
+        await _db.customStatement(
+          '''
+          INSERT INTO shift_note_audit_logs (
+            id, company_id, branch_id, shift_note_id, shift_id,
+            action_type, actor_user_id, actor_name_snapshot,
+            previous_text, new_text, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'EDITED', ?, ?, ?, ?, ?);
+          ''',
+          [
+            IdGenerator.newUuidV7(),
+            companyId,
+            branchId,
+            noteId,
+            shiftId,
+            accessContext.actorUserId,
+            cleanActor,
+            previousText,
+            cleanNew,
+            now,
+          ],
+        );
+
+        await _insertAuditLogInTx(
+          companyId: companyId,
+          branchId: branchId,
+          actorUserId: accessContext.actorUserId,
+          actionKey: 'SHIFT_NOTE_EDITED',
+          entityType: 'SHIFT_NOTE',
+          entityId: noteId,
+          details: {
+            'shiftId': shiftId,
+            'previousText': previousText,
+            'newText': cleanNew,
+          },
+          timestamp: now,
+        );
+      });
+
+      final updated = await _db.customSelect(
+        'SELECT * FROM shift_notes WHERE company_id = ? AND id = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(noteId),
+        ],
+      ).getSingle();
+
+      return Right(_mapShiftNoteRow(updated));
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_UPDATE_SHIFT_NOTE',
+          messageAr: 'تعذر تعديل ملاحظة الوردية.',
+          messageEn: 'Failed to update shift note: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> deleteShiftNote({
+    required AccessContext accessContext,
+    required String companyId,
+    required String noteId,
+    required String actorNameSnapshot,
+  }) async {
+    if (accessContext.actorCompanyId != companyId) {
+      return const Left(TenantIsolationFailure());
+    }
+
+    try {
+      final noteRow = await _db.customSelect(
+        '''
+        SELECT sn.*, cs.status AS shift_status
+        FROM shift_notes sn
+        INNER JOIN cash_shifts cs ON cs.company_id = sn.company_id AND cs.id = sn.shift_id
+        WHERE sn.company_id = ? AND sn.id = ? AND sn.is_deleted = 0
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(noteId),
+        ],
+      ).getSingleOrNull();
+
+      if (noteRow == null) {
+        return const Left(
+          ValidationFailure(
+            code: 'ERR_SHIFT_NOTE_NOT_FOUND',
+            messageAr: 'ملاحظة الوردية غير موجودة.',
+            messageEn: 'Shift note not found.',
+          ),
+        );
+      }
+
+      final branchId = noteRow.read<String>('branch_id');
+      if (!accessContext.canAccessBranch(branchId)) {
+        return const Left(BranchAccessDeniedFailure());
+      }
+
+      final isManager = accessContext.isOwner ||
+          accessContext.hasPermission(PermissionKeys.cashTreasuryManage) ||
+          accessContext.hasPermission(PermissionKeys.branchManage);
+      final isAuthorOpenShift =
+          noteRow.read<String>('author_user_id') == accessContext.actorUserId &&
+              noteRow.read<String>('shift_status') == CashShiftStatus.open.code;
+
+      if (!isManager && !isAuthorOpenShift) {
+        return const Left(
+          AuthorizationFailure(
+            requiredPermission: PermissionKeys.cashTreasuryManage,
+          ),
+        );
+      }
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final previousText = noteRow.read<String>('note_text');
+      final shiftId = noteRow.read<String>('shift_id');
+      final cleanActor = actorNameSnapshot.trim().isEmpty
+          ? 'موظف النظام'
+          : actorNameSnapshot.trim();
+
+      await _db.transaction(() async {
+        await _db.customStatement(
+          '''
+          UPDATE shift_notes
+          SET is_deleted = 1,
+              deleted_by_user_id = ?,
+              deleted_at = ?,
+              updated_at = ?,
+              sync_version = sync_version + 1,
+              sync_status = 'PENDING'
+          WHERE company_id = ? AND id = ?;
+          ''',
+          [accessContext.actorUserId, now, now, companyId, noteId],
+        );
+
+        await _db.customStatement(
+          '''
+          INSERT INTO shift_note_audit_logs (
+            id, company_id, branch_id, shift_note_id, shift_id,
+            action_type, actor_user_id, actor_name_snapshot,
+            previous_text, new_text, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'DELETED', ?, ?, ?, NULL, ?);
+          ''',
+          [
+            IdGenerator.newUuidV7(),
+            companyId,
+            branchId,
+            noteId,
+            shiftId,
+            accessContext.actorUserId,
+            cleanActor,
+            previousText,
+            now,
+          ],
+        );
+
+        await _insertAuditLogInTx(
+          companyId: companyId,
+          branchId: branchId,
+          actorUserId: accessContext.actorUserId,
+          actionKey: 'SHIFT_NOTE_DELETED',
+          entityType: 'SHIFT_NOTE',
+          entityId: noteId,
+          details: {
+            'shiftId': shiftId,
+            'deletedText': previousText,
+          },
+          timestamp: now,
+        );
+      });
+
+      return const Right(unit);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_DELETE_SHIFT_NOTE',
+          messageAr: 'تعذر حذف ملاحظة الوردية.',
+          messageEn: 'Failed to delete shift note: $e',
+        ),
+      );
+    }
+  }
+
+  // ===========================================================================
   // INTERNAL HELPERS & MAPPERS
   // ===========================================================================
 
@@ -1673,7 +2233,10 @@ class CashRepositoryImpl implements ICashRepository {
   }) async {
     final rows = await _db.customSelect(
       '''
-      SELECT cs.*, b.name_ar AS branch_name_ar
+      SELECT cs.*,
+             b.name_ar AS branch_name_ar,
+             (SELECT COUNT(*) FROM shift_notes sn
+              WHERE sn.company_id = cs.company_id AND sn.shift_id = cs.id AND sn.is_deleted = 0) AS notes_count
       FROM cash_shifts cs
       INNER JOIN branches b ON b.company_id = cs.company_id AND b.id = cs.branch_id
       WHERE cs.company_id = ? AND cs.id = ?
@@ -1829,6 +2392,24 @@ class CashRepositoryImpl implements ICashRepository {
       closeIdempotencyKey: r.readNullable<String>('close_idempotency_key'),
       openedAt: r.read<int>('opened_at'),
       closedAt: r.readNullable<int>('closed_at'),
+      notesCount: r.readNullable<int>('notes_count') ?? 0,
+    );
+  }
+
+  ShiftNoteEntity _mapShiftNoteRow(QueryRow r) {
+    return ShiftNoteEntity(
+      id: r.read<String>('id'),
+      companyId: r.read<String>('company_id'),
+      branchId: r.read<String>('branch_id'),
+      shiftId: r.read<String>('shift_id'),
+      authorUserId: r.read<String>('author_user_id'),
+      authorNameSnapshot: r.read<String>('author_name_snapshot'),
+      noteText: r.read<String>('note_text'),
+      isDeleted: r.read<int>('is_deleted') == 1,
+      deletedByUserId: r.readNullable<String>('deleted_by_user_id'),
+      deletedAt: r.readNullable<int>('deleted_at'),
+      createdAt: r.read<int>('created_at'),
+      updatedAt: r.read<int>('updated_at'),
     );
   }
 

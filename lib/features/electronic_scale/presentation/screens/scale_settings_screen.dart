@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
+import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/features/electronic_scale/application/scale_service.dart';
 import 'package:bizflow/features/electronic_scale/domain/entities/scale_entities.dart';
@@ -60,47 +62,33 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'إعدادات الميزان الإلكتروني والربط المباشر مع نقطة البيع (POS)',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'دعم موازين CAS و Mettler Toledo و Dibal و Avery Berkel عبر منافذ COM / RS232 / TCP-IP / Bluetooth SPP',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
+              RawajAppBar(
+                title: 'إعدادات الميزان الإلكتروني والربط مع نقطة البيع',
+                icon: Icons.scale_rounded,
+                module: RawajModule.settings,
+                onHomeTap: () => context.go(RouteNames.dashboard),
+                onRefreshWithOutcome: () => ref
+                    .read(refreshConnectivityHelperProvider)
+                    .runCheckedRefresh(
+                      localReload: () async {
+                        ref.invalidate(scaleControllerProvider);
+                      },
                     ),
-                  ),
-                  Wrap(
-                    spacing: BizDesignTokens.spaceSm,
-                    children: [
-                      BizButton(
-                        label: 'الانتقال إلى نقطة البيع (POS)',
-                        icon: Icons.point_of_sale_rounded,
-                        onPressed: () => context.go(RouteNames.pos),
-                      ),
-                    ],
+                actions: [
+                  BizButton(
+                    label: 'الانتقال إلى نقطة البيع (POS)',
+                    icon: Icons.point_of_sale_rounded,
+                    onPressed: () => context.go(RouteNames.pos),
                   ),
                 ],
               ),
               const SizedBox(height: BizDesignTokens.spaceLg),
 
               // Live Weight LCD Display & Zero/Tare Bar
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
-                  child: Column(
+              RawajGlassCard(
+                module: RawajModule.settings,
+                padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+                child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
@@ -334,15 +322,14 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                       ),
                     ],
                   ),
-                ),
               ),
               const SizedBox(height: BizDesignTokens.spaceLg),
 
               // Hardware Configuration Form Card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
-                  child: Column(
+              RawajGlassCard(
+                module: RawajModule.settings,
+                padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+                child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -562,15 +549,14 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                       ),
                     ],
                   ),
-                ),
               ),
               const SizedBox(height: BizDesignTokens.spaceLg),
 
               // Troubleshooting & Hardware Compatibility Guide Card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
-                  child: Column(
+              RawajGlassCard(
+                module: RawajModule.settings,
+                padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
+                child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -605,7 +591,6 @@ class _ScaleSettingsScreenState extends ConsumerState<ScaleSettingsScreen> {
                           ),
                     ],
                   ),
-                ),
               ),
             ],
           ),

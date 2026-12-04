@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
+import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
@@ -168,48 +171,83 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     BizStrings strings,
     PurchasesState state,
   ) {
-    return RawajGlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: BizDesignTokens.spaceMd,
-        runSpacing: BizDesignTokens.spaceSm,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+    final activeBranchName = state.branches
+            .where((b) => b.id == state.selectedBranchId)
+            .firstOrNull
+            ?.nameAr ??
+        '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RawajAppBar(
+          title: strings.purchasesTitle,
+          icon: Icons.shopping_cart_checkout_rounded,
+          module: RawajModule.purchases,
+          onHomeTap: () => context.go(RouteNames.dashboard),
+          onRefreshWithOutcome: () => ref
+              .read(refreshConnectivityHelperProvider)
+              .runCheckedRefresh(
+                localReload: ref
+                    .read(purchasesControllerProvider.notifier)
+                    .refreshWorkspace,
+              ),
+          actions: [
+            BizButton(
+              label: 'إضافة مورد جديد',
+              icon: Icons.person_add_alt_1_outlined,
+              onPressed: () => _showAddSupplierDialog(context, state),
+            ),
+          ],
+        ),
+        const SizedBox(height: BizDesignTokens.spaceSm),
+        RawajGlassCard(
+          module: RawajModule.suppliers,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: BizDesignTokens.spaceMd,
+            runSpacing: BizDesignTokens.spaceSm,
             children: [
-              const RawajLogo(size: 36, showTagline: false, horizontal: true),
-              const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.purchasesTitle,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+              if (state.branches.isNotEmpty)
+                SizedBox(
+                  width: 240,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: state.selectedBranchId,
+                    decoration: const InputDecoration(
+                      labelText: 'الفرع النشط للمشتريات والموردين',
+                      prefixIcon: Icon(Icons.store_mall_directory_outlined),
+                      isDense: true,
+                    ),
+                    items: state.branches
+                        .map(
+                          (b) => DropdownMenuItem(
+                            value: b.id,
+                            child: Text(b.nameAr),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (branchId) {
+                      if (branchId != null) {
+                        ref
+                            .read(purchasesControllerProvider.notifier)
+                            .selectBranch(branchId);
+                      }
+                    },
                   ),
-                  Text(
-                    'إجمالي مديونية الموردين المستحقة: ${_formatMoney(state.totalSuppliersOutstandingMinor)} ${state.currencyCode} | فواتير بانتظار الاستلام: ${state.pendingDraftInvoicesCount}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+                ),
+              Text(
+                'رصيد الموردين (${activeBranchName.isNotEmpty ? activeBranchName : "الفرع"}): ${_formatMoney(state.branchSuppliersOutstandingMinor)} ${state.currencyCode} | '
+                'إجمالي الشركة: ${_formatMoney(state.totalSuppliersOutstandingMinor)} ${state.currencyCode} | '
+                'بانتظار الاستلام: ${state.pendingDraftInvoicesCount}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
             ],
           ),
-          Wrap(
-            spacing: BizDesignTokens.spaceSm,
-            children: [
-              BizButton(
-                label: 'إضافة مورد جديد',
-                icon: Icons.person_add_alt_1_outlined,
-                onPressed: () => _showAddSupplierDialog(context),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -221,145 +259,152 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     BuildContext context,
     PurchasesState state,
   ) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 7,
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'دليل الموردين وأرصدتهم المالية (${state.suppliers.length})',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 860;
+        final suppliersCard = RawajGlassCard(
+          module: RawajModule.suppliers,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'موردو الفرع وأرصدتهم المالية (${state.suppliers.length})',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const Divider(),
+              Expanded(
+                child: state.suppliers.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'لا يوجد موردون مرتبطون بهذا الفرع بعد. أضف مورداً أو اربط مورداً حالياً بالفرع.',
                         ),
-                  ),
-                  const Divider(),
-                  Expanded(
-                    child: state.suppliers.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'لا يوجد موردون مسجلون بعد. اضغط على (إضافة مورد جديد) للبدء.',
+                      )
+                    : ListView.separated(
+                        itemCount: state.suppliers.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
+                          final sup = state.suppliers[idx];
+                          final branchNames = sup.assignedBranchIds
+                              .map((bid) => state.branches
+                                  .where((b) => b.id == bid)
+                                  .firstOrNull
+                                  ?.nameAr)
+                              .whereType<String>()
+                              .toList();
+                          return ListTile(
+                            leading: CircleAvatar(
+                              child: Text(sup.code),
                             ),
-                          )
-                        : ListView.separated(
-                            itemCount: state.suppliers.length,
-                            separatorBuilder: (_, __) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, idx) {
-                              final sup = state.suppliers[idx];
-                              return ListTile(
-                                leading: CircleAvatar(
-                                  child: Text(sup.code),
+                            title: Text(
+                              '${sup.nameAr} (${sup.code})',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              'فروع المورد: ${branchNames.isEmpty ? "الكل (${sup.assignedBranchIds.length})" : branchNames.join("، ")}\n'
+                              'رصيد الفرع: ${_formatMoney(sup.branchBalanceMinor)} ${sup.currencyCode} (مشتريات: ${_formatMoney(sup.branchInvoicedMinor)} | مدفوع: ${_formatMoney(sup.branchPaidMinor)}) | إجمالي الشركة: ${_formatMoney(sup.currentBalanceMinor)}',
+                            ),
+                            trailing: Wrap(
+                              spacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                IconButton(
+                                  tooltip: 'تحديد فروع المورد',
+                                  icon: const Icon(
+                                    Icons.account_tree_outlined,
+                                    color: RawajColors.navy,
+                                  ),
+                                  onPressed: () =>
+                                      _showManageSupplierBranchesDialog(
+                                    context,
+                                    state,
+                                    sup,
+                                  ),
                                 ),
-                                title: Text(
-                                  '${sup.nameAr} (${sup.code})',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
+                                OutlinedButton.icon(
+                                  onPressed: () => _showSupplierPaymentDialog(
+                                      context, sup),
+                                  icon: const Icon(Icons.payments_outlined,
+                                      size: 16),
+                                  label: const Text('سداد دفعة'),
                                 ),
-                                subtitle: Text(
-                                  'افتتاحي: ${_formatMoney(sup.openingBalanceMinor)} | مشتريات مستلمة: ${_formatMoney(sup.totalInvoicedMinor)} | مرتجعات: ${_formatMoney(sup.totalReturnedMinor)} | مدفوعات: ${_formatMoney(sup.totalPaidMinor)}',
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        const Text(
-                                          'الرصيد المستحق للمورد',
-                                          style: TextStyle(fontSize: 11),
-                                        ),
-                                        Text(
-                                          '${_formatMoney(sup.currentBalanceMinor)} ${sup.currencyCode}',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: sup.currentBalanceMinor > 0
-                                                ? Colors.red.shade700
-                                                : Colors.green.shade700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(
-                                        width: BizDesignTokens.spaceSm),
-                                    OutlinedButton.icon(
-                                      onPressed: () =>
-                                          _showSupplierPaymentDialog(
-                                              context, sup),
-                                      icon: const Icon(Icons.payments_outlined,
-                                          size: 16),
-                                      label: const Text('سداد دفعة'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
               ),
-            ),
+            ],
           ),
-        ),
-        const SizedBox(width: BizDesignTokens.spaceMd),
-        Expanded(
-          flex: 4,
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'سجل سندات الصرف للموردين (${state.supplierPayments.length})',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const Divider(),
-                  Expanded(
-                    child: state.supplierPayments.isEmpty
-                        ? const Center(
-                            child: Text('لا توجد سندات صرف مسجلة للموردين.'),
-                          )
-                        : ListView.separated(
-                            itemCount: state.supplierPayments.length,
-                            separatorBuilder: (_, __) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, idx) {
-                              final pay = state.supplierPayments[idx];
-                              return ListTile(
-                                dense: true,
-                                leading: const Icon(
-                                  Icons.outbound_outlined,
-                                  color: Colors.blue,
-                                ),
-                                title: Text(
-                                  '${pay.paymentNumber} — ${_formatMoney(pay.amountMinor)} ${pay.currencyCode}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
-                                ),
-                                subtitle: Text(
-                                  'المورد: ${pay.supplierNameAr} | الطريقة: ${pay.paymentMethod.labelAr()}',
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
+        );
+
+        final paymentsCard = RawajGlassCard(
+          module: RawajModule.suppliers,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'سجل سندات الصرف للموردين (${state.supplierPayments.length})',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
               ),
-            ),
+              const Divider(),
+              Expanded(
+                child: state.supplierPayments.isEmpty
+                    ? const Center(
+                        child: Text('لا توجد سندات صرف مسجلة للموردين.'),
+                      )
+                    : ListView.separated(
+                        itemCount: state.supplierPayments.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
+                          final pay = state.supplierPayments[idx];
+                          return ListTile(
+                            dense: true,
+                            leading: const Icon(
+                              Icons.outbound_outlined,
+                              color: Colors.blue,
+                            ),
+                            title: Text(
+                              '${pay.paymentNumber} — ${_formatMoney(pay.amountMinor)} ${pay.currencyCode}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              'المورد: ${pay.supplierNameAr} | الطريقة: ${pay.paymentMethod.labelAr()}',
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 7, child: suppliersCard),
+              const SizedBox(width: BizDesignTokens.spaceMd),
+              Expanded(flex: 4, child: paymentsCard),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            Expanded(flex: 6, child: suppliersCard),
+            const SizedBox(height: BizDesignTokens.spaceSm),
+            Expanded(flex: 4, child: paymentsCard),
+          ],
+        );
+      },
     );
   }
 
@@ -380,16 +425,13 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
 
     final totals = state.draftTotals;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Left pane: Select items to purchase
-        Expanded(
-          flex: 5,
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-              child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 860;
+        final productsPane = RawajGlassCard(
+          module: RawajModule.purchases,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
@@ -438,17 +480,12 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   ),
                 ],
               ),
-            ),
-          ),
-        ),
-        const SizedBox(width: BizDesignTokens.spaceMd),
-        // Right pane: Invoice Header, Draft Lines, Landed Costs & Save Actions
-        Expanded(
-          flex: 7,
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-              child: Column(
+        );
+
+        final invoiceEditorPane = RawajGlassCard(
+          module: RawajModule.purchases,
+          padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+          child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
@@ -721,10 +758,27 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ],
+        );
+
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 5, child: productsPane),
+              const SizedBox(width: BizDesignTokens.spaceMd),
+              Expanded(flex: 7, child: invoiceEditorPane),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            Expanded(flex: 4, child: productsPane),
+            const SizedBox(height: BizDesignTokens.spaceSm),
+            Expanded(flex: 6, child: invoiceEditorPane),
+          ],
+        );
+      },
     );
   }
 
@@ -736,73 +790,139 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     BuildContext context,
     PurchasesState state,
   ) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _historySearchCtrl,
-                    decoration: const InputDecoration(
-                      labelText:
-                          'بحث برقم الفاتورة، اسم المورد، أو مرجع الفاتورة...',
-                      prefixIcon: Icon(Icons.search),
-                      isDense: true,
-                      border: OutlineInputBorder(),
+    final notifier = ref.read(purchasesControllerProvider.notifier);
+    return RawajGlassCard(
+      module: RawajModule.purchases,
+      padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: BizDesignTokens.spaceSm,
+            runSpacing: BizDesignTokens.spaceSm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  controller: _historySearchCtrl,
+                  decoration: const InputDecoration(
+                    labelText:
+                        'بحث برقم الفاتورة، المورد، أو المرجع...',
+                    prefixIcon: Icon(Icons.search),
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (v) => notifier.updateHistoryFilter(
+                    PurchaseFilterQuery(
+                      branchId: state.historyFilter.branchId,
+                      supplierId: state.historyFilter.supplierId,
+                      warehouseId: state.historyFilter.warehouseId,
+                      status: state.historyFilter.status,
+                      searchQuery: v,
                     ),
-                    onChanged: (v) => ref
-                        .read(purchasesControllerProvider.notifier)
-                        .updateHistoryFilter(
-                          PurchaseFilterQuery(
-                            supplierId: state.historyFilter.supplierId,
-                            warehouseId: state.historyFilter.warehouseId,
-                            status: state.historyFilter.status,
-                            searchQuery: v,
-                          ),
-                        ),
                   ),
                 ),
-                const SizedBox(width: BizDesignTokens.spaceSm),
-                SizedBox(
-                  width: 220,
-                  child: DropdownButtonFormField<PurchaseInvoiceStatus?>(
-                    initialValue: state.historyFilter.status,
-                    decoration: const InputDecoration(
-                      labelText: 'تصفية حسب الحالة',
-                      isDense: true,
-                      border: OutlineInputBorder(),
+              ),
+              SizedBox(
+                width: 210,
+                child: DropdownButtonFormField<String?>(
+                  initialValue: state.historyFilter.branchId,
+                  decoration: const InputDecoration(
+                    labelText: 'تصفية حسب الفرع',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('جميع الفروع'),
                     ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: null,
-                        child: Text('جميع الحالات'),
+                    ...state.branches.map(
+                      (b) => DropdownMenuItem(
+                        value: b.id,
+                        child: Text(b.nameAr),
                       ),
-                      ...PurchaseInvoiceStatus.values.map(
-                        (s) => DropdownMenuItem(
-                          value: s,
-                          child: Text(s.labelAr()),
-                        ),
-                      ),
-                    ],
-                    onChanged: (st) => ref
-                        .read(purchasesControllerProvider.notifier)
-                        .updateHistoryFilter(
-                          PurchaseFilterQuery(
-                            supplierId: state.historyFilter.supplierId,
-                            warehouseId: state.historyFilter.warehouseId,
-                            status: st,
-                            searchQuery: _historySearchCtrl.text,
-                          ),
-                        ),
+                    ),
+                  ],
+                  onChanged: (bId) => notifier.updateHistoryFilter(
+                    PurchaseFilterQuery(
+                      branchId: bId,
+                      supplierId: state.historyFilter.supplierId,
+                      warehouseId: state.historyFilter.warehouseId,
+                      status: state.historyFilter.status,
+                      searchQuery: _historySearchCtrl.text,
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const Divider(),
+              ),
+              SizedBox(
+                width: 210,
+                child: DropdownButtonFormField<String?>(
+                  initialValue: state.historyFilter.supplierId,
+                  decoration: const InputDecoration(
+                    labelText: 'تصفية حسب المورد',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('جميع الموردين'),
+                    ),
+                    ...state.allAccessibleSuppliers.map(
+                      (s) => DropdownMenuItem(
+                        value: s.id,
+                        child: Text('${s.nameAr} (${s.code})'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (supId) => notifier.updateHistoryFilter(
+                    PurchaseFilterQuery(
+                      branchId: state.historyFilter.branchId,
+                      supplierId: supId,
+                      warehouseId: state.historyFilter.warehouseId,
+                      status: state.historyFilter.status,
+                      searchQuery: _historySearchCtrl.text,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 200,
+                child: DropdownButtonFormField<PurchaseInvoiceStatus?>(
+                  initialValue: state.historyFilter.status,
+                  decoration: const InputDecoration(
+                    labelText: 'تصفية حسب الحالة',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('جميع الحالات'),
+                    ),
+                    ...PurchaseInvoiceStatus.values.map(
+                      (s) => DropdownMenuItem(
+                        value: s,
+                        child: Text(s.labelAr()),
+                      ),
+                    ),
+                  ],
+                  onChanged: (st) => notifier.updateHistoryFilter(
+                    PurchaseFilterQuery(
+                      branchId: state.historyFilter.branchId,
+                      supplierId: state.historyFilter.supplierId,
+                      warehouseId: state.historyFilter.warehouseId,
+                      status: st,
+                      searchQuery: _historySearchCtrl.text,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(),
             Expanded(
               child: state.purchaseHistory.isEmpty
                   ? const Center(
@@ -864,74 +984,178 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
             ),
           ],
         ),
-      ),
     );
   }
 
-  void _showAddSupplierDialog(BuildContext context) {
+  void _showAddSupplierDialog(BuildContext context, PurchasesState state) {
     final codeCtrl = TextEditingController();
     final nameArCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final taxCtrl = TextEditingController();
     final openingCtrl = TextEditingController(text: '0');
+    final selectedBranches = <String>{
+      if (state.selectedBranchId != null)
+        state.selectedBranchId!
+      else if (state.branches.isNotEmpty)
+        state.branches.first.id,
+    };
 
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إضافة مورد جديد'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: codeCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'رمز المورد (مثل SUP-01)'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('إضافة مورد جديد'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: codeCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'رمز المورد (مثل SUP-01)'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: nameArCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'اسم المورد (بالعربية)'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: phoneCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'رقم الهاتف (اختياري)'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: taxCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'الرقم الضريبي (اختياري)'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: openingCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                        labelText: 'الرصيد الافتتاحي المستحق'),
+                  ),
+                  if (state.branches.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'الفروع المرتبط بها المورد:',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    for (final b in state.branches)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(b.nameAr),
+                        value: selectedBranches.contains(b.id),
+                        onChanged: (checked) {
+                          setDialogState(() {
+                            if (checked == true) {
+                              selectedBranches.add(b.id);
+                            } else if (selectedBranches.length > 1) {
+                              selectedBranches.remove(b.id);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ],
               ),
-              TextField(
-                controller: nameArCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'اسم المورد (بالعربية)'),
-              ),
-              TextField(
-                controller: phoneCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'رقم الهاتف (اختياري)'),
-              ),
-              TextField(
-                controller: taxCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'الرقم الضريبي (اختياري)'),
-              ),
-              TextField(
-                controller: openingCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration:
-                    const InputDecoration(labelText: 'الرصيد الافتتاحي المستحق'),
-              ),
-            ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                ref.read(purchasesControllerProvider.notifier).createSupplier(
+                      code: codeCtrl.text,
+                      nameAr: nameArCtrl.text,
+                      phone: phoneCtrl.text,
+                      taxNumber: taxCtrl.text,
+                      openingBalanceMinor: _parseMajorToMinor(openingCtrl.text),
+                      branchIds: selectedBranches.toList(),
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ المورد'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
+      ),
+    );
+  }
+
+  void _showManageSupplierBranchesDialog(
+    BuildContext context,
+    PurchasesState state,
+    SupplierEntity supplier,
+  ) {
+    final selected = supplier.assignedBranchIds.toSet();
+    if (selected.isEmpty && state.selectedBranchId != null) {
+      selected.add(state.selectedBranchId!);
+    }
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('تحديد فروع المورد: ${supplier.nameAr}'),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final b in state.branches)
+                    CheckboxListTile(
+                      dense: true,
+                      title: Text('${b.nameAr} (${b.code})'),
+                      value: selected.contains(b.id),
+                      onChanged: (checked) {
+                        setDialogState(() {
+                          if (checked == true) {
+                            selected.add(b.id);
+                          } else {
+                            selected.remove(b.id);
+                          }
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ),
           ),
-          ElevatedButton(
-            onPressed: () {
-              ref.read(purchasesControllerProvider.notifier).createSupplier(
-                    code: codeCtrl.text,
-                    nameAr: nameArCtrl.text,
-                    phone: phoneCtrl.text,
-                    taxNumber: taxCtrl.text,
-                    openingBalanceMinor: _parseMajorToMinor(openingCtrl.text),
-                  );
-              Navigator.pop(ctx);
-            },
-            child: const Text('حفظ المورد'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () {
+                      ref
+                          .read(purchasesControllerProvider.notifier)
+                          .setSupplierBranches(
+                            supplierId: supplier.id,
+                            branchIds: selected.toList(),
+                          );
+                      Navigator.pop(ctx);
+                    },
+              child: const Text('حفظ الفروع'),
+            ),
+          ],
+        ),
       ),
     );
   }

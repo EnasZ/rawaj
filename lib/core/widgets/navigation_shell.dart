@@ -15,6 +15,7 @@ class BizNavigationShell extends StatefulWidget {
   final Widget child;
   final String currentLocation;
   final String companyName;
+  final String branchName;
   final String currentUsername;
   final AccessContext? accessContext;
   final VoidCallback onLogout;
@@ -24,7 +25,8 @@ class BizNavigationShell extends StatefulWidget {
     required this.child,
     required this.currentLocation,
     required this.companyName,
-    required this.currentUsername,
+    this.branchName = '',
+    this.currentUsername = '',
     this.accessContext,
     required this.onLogout,
   });
@@ -221,7 +223,7 @@ class _BizNavigationShellState extends State<BizNavigationShell> {
                       selectedIndex: selectedSidebarIndex,
                       extended: isDesktop && !_isSidebarCollapsed,
                       companyName: widget.companyName,
-                      branchName: widget.currentUsername,
+                      branchName: widget.branchName,
                       onToggleExtended: isDesktop
                           ? () => setState(
                                 () => _isSidebarCollapsed =

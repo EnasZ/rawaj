@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
+
 /// Official RAWAJ Brand & Enterprise ERP Color Palette.
 /// Brand: RAWAJ — Tagline: كل أعمالك في مكان واحد
 abstract final class RawajColors {
@@ -70,6 +72,52 @@ abstract final class RawajColors {
       Color(0xFF1B2E4B),
     ],
   );
+}
+
+/// Distinct semantic ERP module identifiers for consistent 1.5px accent borders & icon tinting.
+enum RawajModule {
+  sales,
+  purchases,
+  inventory,
+  warehouses,
+  customers,
+  suppliers,
+  restaurant,
+  employees,
+  finance,
+  reports,
+  branches,
+  settings,
+}
+
+/// Resolves a restrained, high-contrast accent border & surface tint per [RawajModule].
+abstract final class RawajModulePalette {
+  static ({Color accent, Color border, Color tint, Color darkAccent}) of(
+    RawajModule module, {
+    bool isDark = false,
+  }) {
+    final (lightAccent, darkAccent) = switch (module) {
+      RawajModule.sales => (const Color(0xFF1769AA), const Color(0xFF60A5FA)),
+      RawajModule.purchases => (const Color(0xFF0F766E), const Color(0xFF2DD4BF)),
+      RawajModule.inventory => (const Color(0xFF4F46E5), const Color(0xFF818CF8)),
+      RawajModule.warehouses => (const Color(0xFF0284C7), const Color(0xFF38BDF8)),
+      RawajModule.customers => (const Color(0xFF7C3AED), const Color(0xFFA78BFA)),
+      RawajModule.suppliers => (const Color(0xFFB45309), const Color(0xFFFBBF24)),
+      RawajModule.restaurant => (const Color(0xFFBE123C), const Color(0xFFFB7185)),
+      RawajModule.employees => (const Color(0xFF0891B2), const Color(0xFF22D3EE)),
+      RawajModule.finance => (const Color(0xFF15803D), const Color(0xFF4ADE80)),
+      RawajModule.reports => (const Color(0xFF6D28D9), const Color(0xFFC084FC)),
+      RawajModule.branches => (const Color(0xFF1D4ED8), const Color(0xFF60A5FA)),
+      RawajModule.settings => (const Color(0xFF475569), const Color(0xFF94A3B8)),
+    };
+    final effective = isDark ? darkAccent : lightAccent;
+    return (
+      accent: effective,
+      border: effective.withValues(alpha: isDark ? 0.55 : 0.42),
+      tint: effective.withValues(alpha: isDark ? 0.14 : 0.06),
+      darkAccent: darkAccent,
+    );
+  }
 }
 
 /// Consistent 4px-grid Spacing Scale for RAWAJ ERP.
@@ -569,6 +617,8 @@ class RawajGlassCard extends StatelessWidget {
   final Color? tintColor;
   final Color? backgroundColor;
   final Color? borderColor;
+  final RawajModule? module;
+  final Color? accentColor;
   final VoidCallback? onTap;
   final Border? customBorder;
 
@@ -582,6 +632,8 @@ class RawajGlassCard extends StatelessWidget {
     this.tintColor,
     this.backgroundColor,
     this.borderColor,
+    this.module,
+    this.accentColor,
     this.onTap,
     this.customBorder,
   });
@@ -590,10 +642,20 @@ class RawajGlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
+    final moduleColors =
+        module != null ? RawajModulePalette.of(module!, isDark: isDark) : null;
+    final effectiveAccent = accentColor ?? moduleColors?.accent;
 
     final effectiveTint = backgroundColor ?? tintColor;
     final baseFill = effectiveTint ??
         (isDark ? RawajColors.darkSurfaceGlass : RawajColors.lightSurfaceGlass);
+
+    final resolvedBorderColor = borderColor ??
+        (effectiveAccent != null
+            ? effectiveAccent.withValues(alpha: isDark ? 0.55 : 0.42)
+            : (isDark
+                ? RawajColors.darkSpecularBorder
+                : RawajColors.lightSpecularBorder));
 
     final decoration = BoxDecoration(
       color: baseFill,
@@ -607,7 +669,7 @@ class RawajGlassCard extends StatelessWidget {
                       const Color(0xCC18263B),
                     ]
                   : [
-                      Colors.white.withValues(alpha: 0.92),
+                      Colors.white.withValues(alpha: 0.94),
                       const Color(0xE6F3F7FC),
                     ],
             )
@@ -615,15 +677,13 @@ class RawajGlassCard extends StatelessWidget {
       borderRadius: radius,
       border: customBorder ??
           Border.all(
-            color: borderColor ??
-                (isDark
-                    ? RawajColors.darkSpecularBorder
-                    : RawajColors.lightSpecularBorder),
-            width: 1.2,
+            color: resolvedBorderColor,
+            width: effectiveAccent != null ? 1.5 : 1.2,
           ),
       boxShadow: [
         BoxShadow(
-          color: RawajColors.navy.withValues(alpha: isDark ? 0.24 : 0.06),
+          color: (effectiveAccent ?? RawajColors.navy)
+              .withValues(alpha: isDark ? 0.22 : 0.07),
           blurRadius: 14,
           offset: const Offset(0, 4),
         ),
@@ -678,7 +738,7 @@ class RawajGlassHeader extends StatelessWidget {
 
   const RawajGlassHeader({
     super.key,
-    required this.userFullName,
+    this.userFullName = '',
     required this.roleLabel,
     required this.companyName,
     required this.branchName,
@@ -698,8 +758,17 @@ class RawajGlassHeader extends StatelessWidget {
         final isCompact = maxW < 520;
         final isVeryCompact = maxW < 360;
 
+        final primaryTitle = companyName.isNotEmpty
+            ? companyName
+            : (branchName.isNotEmpty ? branchName : 'RAWAJ ERP');
+        final subtitleParts = [
+          if (branchName.isNotEmpty) branchName,
+          if (roleLabel.isNotEmpty) roleLabel,
+        ].join(' · ');
+
         return RawajGlassCard(
           useBlur: true,
+          module: RawajModule.branches,
           borderRadius: RawajRadius.lg,
           padding: EdgeInsets.symmetric(
             horizontal: isCompact ? RawajSpacing.sm : RawajSpacing.md,
@@ -707,13 +776,12 @@ class RawajGlassHeader extends StatelessWidget {
           ),
           child: Row(
             children: [
-              // Zone 1: User Profile & Active Role
               if (!isVeryCompact) ...[
                 CircleAvatar(
                   radius: isCompact ? 16 : 20,
-                  backgroundColor: RawajColors.blue.withValues(alpha: 0.15),
+                  backgroundColor: RawajColors.blue.withValues(alpha: 0.14),
                   child: Icon(
-                    Icons.person_rounded,
+                    Icons.apartment_rounded,
                     color: isDark ? RawajColors.cyan : RawajColors.navy,
                     size: isCompact ? 18 : 22,
                   ),
@@ -726,7 +794,7 @@ class RawajGlassHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      userFullName,
+                      primaryTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -734,18 +802,15 @@ class RawajGlassHeader extends StatelessWidget {
                             fontSize: isCompact ? 13.5 : null,
                           ),
                     ),
-                    Text(
-                      [
-                        if (roleLabel.isNotEmpty) roleLabel,
-                        if (companyName.isNotEmpty) companyName,
-                        if (branchName.isNotEmpty) branchName,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: isCompact ? 11 : null,
-                          ),
-                    ),
+                    if (subtitleParts.isNotEmpty)
+                      Text(
+                        subtitleParts,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: isCompact ? 11 : null,
+                            ),
+                      ),
                   ],
                 ),
               ),
@@ -1104,6 +1169,7 @@ class RawajDashboardCard extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final Color? iconColor;
+  final RawajModule? module;
 
   const RawajDashboardCard({
     super.key,
@@ -1112,16 +1178,21 @@ class RawajDashboardCard extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.iconColor,
+    this.module,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette =
+        module != null ? RawajModulePalette.of(module!, isDark: isDark) : null;
     final effectiveIconColor =
-        iconColor ?? (isDark ? RawajColors.cyan : RawajColors.navy);
+        iconColor ?? palette?.accent ?? (isDark ? RawajColors.cyan : RawajColors.navy);
 
     return RawajGlassCard(
       onTap: onTap,
+      module: module,
+      accentColor: iconColor,
       borderRadius: RawajRadius.lg,
       padding: const EdgeInsets.symmetric(
         horizontal: RawajSpacing.sm,
@@ -1558,12 +1629,186 @@ abstract final class RawajBottomSheet {
   }
 }
 
+/// Connectivity-aware, double-tap-locked refresh button for RAWAJ headers & TopBars.
+class RawajRefreshButton extends StatefulWidget {
+  final Future<RefreshOutcome> Function()? onRefreshWithOutcome;
+  final Future<void> Function()? onRefresh;
+  final String tooltip;
+  final String label;
+  final bool compact;
+  final Color? accentColor;
+
+  const RawajRefreshButton({
+    super.key,
+    this.onRefreshWithOutcome,
+    this.onRefresh,
+    this.tooltip = 'تحديث بيانات الصفحة',
+    this.label = 'تحديث',
+    this.compact = false,
+    this.accentColor,
+  }) : assert(
+          onRefreshWithOutcome != null || onRefresh != null,
+          'Provide either onRefreshWithOutcome or onRefresh.',
+        );
+
+  @override
+  State<RawajRefreshButton> createState() => _RawajRefreshButtonState();
+}
+
+class _RawajRefreshButtonState extends State<RawajRefreshButton> {
+  bool _isRefreshing = false;
+
+  Future<void> _handlePressed() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      RefreshOutcome outcome;
+      if (widget.onRefreshWithOutcome != null) {
+        outcome = await widget.onRefreshWithOutcome!();
+      } else {
+        await widget.onRefresh!();
+        outcome = const RefreshOutcome(
+          localReloadSucceeded: true,
+          connectivityStatus: RefreshConnectivityStatus.onlineLocalOnly,
+          messageAr: 'تم تحديث بيانات الصفحة بنجاح.',
+        );
+      }
+
+      if (!mounted) return;
+      final bg = !outcome.localReloadSucceeded
+          ? RawajColors.danger
+          : (outcome.isOffline ? RawajColors.warning : RawajColors.success);
+      final icon = !outcome.localReloadSucceeded
+          ? Icons.error_outline_rounded
+          : (outcome.isOffline
+              ? Icons.cloud_off_rounded
+              : Icons.check_circle_outline_rounded);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: bg,
+            duration: const Duration(seconds: 3),
+            content: Row(
+              children: [
+                Icon(icon, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    outcome.messageAr,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: RawajColors.danger,
+            content: Text('تعذر تحديث البيانات: $e'),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = widget.accentColor ??
+        (isDark ? RawajColors.cyan : RawajColors.navy);
+
+    if (widget.compact) {
+      return Tooltip(
+        message: _isRefreshing ? 'جاري التحديث...' : widget.tooltip,
+        child: Material(
+          color: fg.withValues(alpha: isDark ? 0.16 : 0.09),
+          borderRadius: RawajRadius.circularSm,
+          child: InkWell(
+            onTap: _isRefreshing ? null : _handlePressed,
+            borderRadius: RawajRadius.circularSm,
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: RawajRadius.circularSm,
+                border: Border.all(
+                  color: fg.withValues(alpha: 0.35),
+                ),
+              ),
+              child: _isRefreshing
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: fg,
+                      ),
+                    )
+                  : Icon(Icons.refresh_rounded, size: 19, color: fg),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Tooltip(
+      message: _isRefreshing ? 'جاري التحديث...' : widget.tooltip,
+      child: OutlinedButton.icon(
+        onPressed: _isRefreshing ? null : _handlePressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: fg,
+          backgroundColor: fg.withValues(alpha: isDark ? 0.14 : 0.07),
+          side: BorderSide(color: fg.withValues(alpha: 0.38)),
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          shape: RoundedRectangleBorder(
+            borderRadius: RawajRadius.circularSm,
+          ),
+        ),
+        icon: _isRefreshing
+            ? SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: fg,
+                ),
+              )
+            : const Icon(Icons.refresh_rounded, size: 18),
+        label: Text(
+          _isRefreshing ? 'جاري التحديث...' : widget.label,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+}
+
 /// Module-level Header Bar matching the top bars in the RAWAJ POS, Warehouse, and Restaurant views.
 class RawajAppBar extends StatelessWidget {
   final String title;
   final IconData icon;
   final VoidCallback? onHomeTap;
   final List<Widget> actions;
+  final RawajModule? module;
+  final Future<RefreshOutcome> Function()? onRefreshWithOutcome;
+  final Future<void> Function()? onRefresh;
 
   const RawajAppBar({
     super.key,
@@ -1571,11 +1816,31 @@ class RawajAppBar extends StatelessWidget {
     required this.icon,
     this.onHomeTap,
     this.actions = const [],
+    this.module,
+    this.onRefreshWithOutcome,
+    this.onRefresh,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette =
+        module != null ? RawajModulePalette.of(module!, isDark: isDark) : null;
+    final effectiveAccent =
+        palette?.accent ?? (isDark ? RawajColors.cyan : RawajColors.navy);
+
+    final effectiveActions = <Widget>[
+      if (onRefreshWithOutcome != null || onRefresh != null) ...[
+        RawajRefreshButton(
+          onRefreshWithOutcome: onRefreshWithOutcome,
+          onRefresh: onRefresh,
+          accentColor: effectiveAccent,
+        ),
+        if (actions.isNotEmpty) const SizedBox(width: 6),
+      ],
+      ...actions,
+    ];
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;
@@ -1597,24 +1862,29 @@ class RawajAppBar extends StatelessWidget {
                         : Colors.white,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: isDark
-                          ? RawajColors.darkBorder
-                          : RawajColors.lightBorder,
+                      color: effectiveAccent.withValues(alpha: 0.35),
                     ),
                   ),
                   child: Icon(
                     Icons.home_outlined,
                     size: 19,
-                    color: isDark ? RawajColors.cyan : RawajColors.navy,
+                    color: effectiveAccent,
                   ),
                 ),
               ),
               const SizedBox(width: RawajSpacing.sm),
             ],
-            Icon(
-              icon,
-              size: 22,
-              color: isDark ? RawajColors.cyan : RawajColors.navy,
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: effectiveAccent.withValues(alpha: 0.12),
+                borderRadius: RawajRadius.circularSm,
+              ),
+              child: Icon(
+                icon,
+                size: 20,
+                color: effectiveAccent,
+              ),
             ),
             const SizedBox(width: RawajSpacing.xs),
             Flexible(
@@ -1633,12 +1903,13 @@ class RawajAppBar extends StatelessWidget {
 
         return RawajGlassCard(
           useBlur: true,
+          module: module,
           borderRadius: RawajRadius.lg,
           padding: EdgeInsets.symmetric(
             horizontal: isCompact ? RawajSpacing.sm : RawajSpacing.md,
             vertical: RawajSpacing.xs,
           ),
-          child: isCompact && actions.isNotEmpty
+          child: isCompact && effectiveActions.isNotEmpty
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -1655,9 +1926,9 @@ class RawajAppBar extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (int i = 0; i < actions.length; i++) ...[
+                          for (int i = 0; i < effectiveActions.length; i++) ...[
                             if (i > 0) const SizedBox(width: 6),
-                            actions[i],
+                            effectiveActions[i],
                           ],
                         ],
                       ),
@@ -1667,14 +1938,14 @@ class RawajAppBar extends StatelessWidget {
               : Row(
                   children: [
                     Expanded(child: titleRow),
-                    if (actions.isNotEmpty)
+                    if (effectiveActions.isNotEmpty)
                       Flexible(
                         flex: 0,
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
-                            children: actions,
+                            children: effectiveActions,
                           ),
                         ),
                       ),

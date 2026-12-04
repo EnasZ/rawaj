@@ -1,9 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
+import 'package:bizflow/core/router/route_names.dart';
+import 'package:bizflow/core/services/product_image_storage_service.dart';
+import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
@@ -153,94 +159,72 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     BizStrings strings,
     CatalogState state,
   ) {
-    return RawajGlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Wrap(
-        spacing: BizDesignTokens.spaceSm,
-        runSpacing: BizDesignTokens.spaceSm,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const RawajLogo(size: 36, showTagline: false, horizontal: true),
-              const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.catalogTitle,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  Text(
-                    '${state.products.length} ${strings.productsCountSuffix} • ${state.categories.length} ${strings.categoriesCountSuffix}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ],
+    return RawajAppBar(
+      title:
+          '${strings.catalogTitle} (${state.products.length} • ${state.categories.length} تصنيف)',
+      icon: Icons.inventory_2_rounded,
+      module: RawajModule.inventory,
+      onHomeTap: () => context.go(RouteNames.dashboard),
+      onRefreshWithOutcome: () => ref
+          .read(refreshConnectivityHelperProvider)
+          .runCheckedRefresh(
+            localReload:
+                ref.read(catalogControllerProvider.notifier).refreshCatalog,
           ),
-        Wrap(
-          spacing: BizDesignTokens.spaceSm,
-          runSpacing: BizDesignTokens.spaceSm,
-          children: [
-            BizButton(
-              label: strings.manageCategoriesButton,
-              icon: Icons.category_outlined,
-              variant: BizButtonVariant.secondary,
-              onPressed: () => _showCategoriesDialog(context, strings, state),
-            ),
-            BizButton(
-              label: strings.exportCatalogButton,
-              icon: Icons.download_outlined,
-              variant: BizButtonVariant.secondary,
-              onPressed: () async {
-                final jsonPayload = await ref
-                    .read(catalogControllerProvider.notifier)
-                    .exportCatalogJson();
-                if (!context.mounted) return;
-                await Clipboard.setData(ClipboardData(text: jsonPayload));
-                if (!context.mounted) return;
-                await BizDialogs.showInfo(
-                  context: context,
-                  title: strings.exportCatalogButton,
-                  message:
-                      'تم نسخ بيانات الكتالوج بصيغة JSON القياسية إلى الحافظة (${jsonPayload.length} حرف).',
-                );
-              },
-            ),
-            BizButton(
-              label: 'تحميل ديمو البن والأصناف الكبير (30 لكل صنف)',
-              icon: Icons.coffee_rounded,
-              variant: BizButtonVariant.secondary,
-              onPressed: () async {
-                final count = await ref
-                    .read(catalogControllerProvider.notifier)
-                    .seedLargeCoffeeAndRetailDemo(stockPerItem: 30);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'تم تجهيز ديمو البن والأصناف الكبير بنجاح ($count صنف جديد) وتعبئة رصيد 30 لكل صنف في المخازن.',
-                    ),
-                    backgroundColor: RawajColors.successEmerald,
-                  ),
-                );
-              },
-            ),
-            BizButton(
-              label: strings.addProductButton,
-              icon: Icons.add_box_outlined,
-              onPressed: () =>
-                  _showProductEditorDialog(context, strings, state),
-            ),
-          ],
+      actions: [
+        BizButton(
+          label: strings.manageCategoriesButton,
+          icon: Icons.category_outlined,
+          variant: BizButtonVariant.secondary,
+          onPressed: () => _showCategoriesDialog(context, strings, state),
+        ),
+        const SizedBox(width: 6),
+        BizButton(
+          label: strings.exportCatalogButton,
+          icon: Icons.download_outlined,
+          variant: BizButtonVariant.secondary,
+          onPressed: () async {
+            final jsonPayload = await ref
+                .read(catalogControllerProvider.notifier)
+                .exportCatalogJson();
+            if (!context.mounted) return;
+            await Clipboard.setData(ClipboardData(text: jsonPayload));
+            if (!context.mounted) return;
+            await BizDialogs.showInfo(
+              context: context,
+              title: strings.exportCatalogButton,
+              message:
+                  'تم نسخ بيانات الكتالوج بصيغة JSON القياسية إلى الحافظة (${jsonPayload.length} حرف).',
+            );
+          },
+        ),
+        const SizedBox(width: 6),
+        BizButton(
+          label: 'ديمو البن (30)',
+          icon: Icons.coffee_rounded,
+          variant: BizButtonVariant.secondary,
+          onPressed: () async {
+            final count = await ref
+                .read(catalogControllerProvider.notifier)
+                .seedLargeCoffeeAndRetailDemo(stockPerItem: 30);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'تم تجهيز ديمو البن والأصناف الكبير بنجاح ($count صنف جديد) وتعبئة رصيد 30 لكل صنف في المخازن.',
+                ),
+                backgroundColor: RawajColors.successEmerald,
+              ),
+            );
+          },
+        ),
+        const SizedBox(width: 6),
+        BizButton(
+          label: strings.addProductButton,
+          icon: Icons.add_box_outlined,
+          onPressed: () => _showProductEditorDialog(context, strings, state),
         ),
       ],
-    ),
     );
   }
 
@@ -249,10 +233,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     BizStrings strings,
     CatalogState state,
   ) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
-        child: Wrap(
+    return RawajGlassCard(
+      module: RawajModule.inventory,
+      padding: const EdgeInsets.all(BizDesignTokens.spaceMd),
+      child: Wrap(
           spacing: BizDesignTokens.spaceMd,
           runSpacing: BizDesignTokens.spaceMd,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -358,7 +342,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -395,6 +378,47 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     );
   }
 
+  Widget _buildProductThumbnail(
+    ProductEntity p, {
+    double size = 44,
+  }) {
+    final hasFile = ProductImageStorageService.fileExistsSync(p.imagePath);
+    if (hasFile) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.file(
+          File(p.imagePath!),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _buildPlaceholderAvatar(p, size: size),
+        ),
+      );
+    }
+    return _buildPlaceholderAvatar(p, size: size);
+  }
+
+  Widget _buildPlaceholderAvatar(ProductEntity p, {double size = 44}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: p.isActive
+            ? BizDesignTokens.primaryBlue.withValues(alpha: 0.12)
+            : BizDesignTokens.slate400.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        p.hasVariants ? Icons.style : Icons.inventory_2_outlined,
+        size: size * 0.52,
+        color: p.isActive
+            ? BizDesignTokens.primaryBlue
+            : BizDesignTokens.slate500,
+      ),
+    );
+  }
+
   Widget _buildProductListCard(
     BuildContext context,
     BizStrings strings,
@@ -402,7 +426,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     String? selectedProductId, {
     bool showInlineDetails = false,
   }) {
-    return Card(
+    return RawajGlassCard(
+      module: RawajModule.inventory,
+      padding: EdgeInsets.zero,
       child: ListView.separated(
         padding: const EdgeInsets.all(BizDesignTokens.spaceSm),
         itemCount: state.products.length,
@@ -423,17 +449,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             children: [
               ListTile(
                 selected: isSelected,
-                leading: CircleAvatar(
-                  backgroundColor: p.isActive
-                      ? BizDesignTokens.primaryBlue.withValues(alpha: 0.12)
-                      : BizDesignTokens.slate400.withValues(alpha: 0.2),
-                  child: Icon(
-                    p.hasVariants ? Icons.style : Icons.inventory_2_outlined,
-                    color: p.isActive
-                        ? BizDesignTokens.primaryBlue
-                        : BizDesignTokens.slate500,
-                  ),
-                ),
+                leading: _buildProductThumbnail(p, size: 46),
                 title: Row(
                   children: [
                     Expanded(
@@ -517,7 +533,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final defaultVariant = aggregate.variants.firstOrNull;
     final baseUnit = state.units.where((u) => u.id == p.baseUnitId).firstOrNull;
 
-    return Card(
+    return RawajGlassCard(
+      module: RawajModule.inventory,
+      padding: EdgeInsets.zero,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(BizDesignTokens.spaceLg),
         child: Column(
@@ -526,6 +544,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                _buildProductThumbnail(p, size: 60),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,17 +853,22 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         (kgUnit?.id ?? (state.units.isNotEmpty ? state.units.first.id : ''));
     bool trackInventory = p?.trackInventory ?? true;
     bool hasVariants = p?.hasVariants ?? false;
+    String? selectedImagePath = p?.imagePath;
+    bool clearImage = false;
+    bool isPickingImage = false;
 
     await showDialog<void>(
       context: context,
       builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
+            final hasLocalFile =
+                ProductImageStorageService.fileExistsSync(selectedImagePath);
             return AlertDialog(
               title: Text(
                 existing == null
-                    ? '${strings.addProductButton} (مع السعر والرصيد)'
-                    : '${strings.editProductButton} والسعر',
+                    ? '${strings.addProductButton} (مع السعر والرصيد والصورة)'
+                    : '${strings.editProductButton} والسعر والصورة',
               ),
               content: SizedBox(
                 width: 520,
@@ -877,6 +902,139 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                   fontWeight: FontWeight.w700,
                                   color: RawajColors.navy,
                                 ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Device Image Picker (Gallery on Android / File Picker on Windows)
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(ctx).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Theme.of(ctx).dividerColor,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                width: 64,
+                                height: 64,
+                                color: RawajColors.infoSoft,
+                                alignment: Alignment.center,
+                                child: hasLocalFile
+                                    ? Image.file(
+                                        File(selectedImagePath!),
+                                        width: 64,
+                                        height: 64,
+                                        fit: BoxFit.cover,
+                                      )
+                                    : const Icon(
+                                        Icons.image_outlined,
+                                        size: 30,
+                                        color: RawajColors.navy,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'صورة المنتج (تُحفظ مضغوطة محلياً)',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        onPressed: isPickingImage
+                                            ? null
+                                            : () async {
+                                                setDialogState(
+                                                    () => isPickingImage = true);
+                                                try {
+                                                  final picked = await ref
+                                                      .read(
+                                                        productImageStorageServiceProvider,
+                                                      )
+                                                      .pickAndSaveProductImage(
+                                                        productHintId: skuCtrl
+                                                                .text
+                                                                .trim()
+                                                                .isEmpty
+                                                            ? 'prod'
+                                                            : skuCtrl.text
+                                                                .trim(),
+                                                        previousImagePath:
+                                                            selectedImagePath,
+                                                      );
+                                                  if (picked != null &&
+                                                      ctx.mounted) {
+                                                    setDialogState(() {
+                                                      selectedImagePath =
+                                                          picked;
+                                                      clearImage = false;
+                                                    });
+                                                  }
+                                                } finally {
+                                                  if (ctx.mounted) {
+                                                    setDialogState(() =>
+                                                        isPickingImage = false);
+                                                  }
+                                                }
+                                              },
+                                        icon: isPickingImage
+                                            ? const SizedBox(
+                                                width: 14,
+                                                height: 14,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.photo_library_outlined,
+                                                size: 16,
+                                              ),
+                                        label: Text(hasLocalFile
+                                            ? 'تغيير الصورة'
+                                            : 'اختيار من الجهاز'),
+                                      ),
+                                      if (selectedImagePath != null)
+                                        TextButton.icon(
+                                          onPressed: () {
+                                            setDialogState(() {
+                                              selectedImagePath = null;
+                                              clearImage = true;
+                                            });
+                                          },
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            size: 16,
+                                            color: RawajColors.danger,
+                                          ),
+                                          label: const Text(
+                                            'إزالة',
+                                            style: TextStyle(
+                                              color: RawajColors.danger,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -1088,6 +1246,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                               trackInventory: trackInventory,
                               hasVariants: hasVariants,
                               primaryBarcode: barcodeCtrl.text,
+                              imagePath: selectedImagePath,
                               initialStockScaled: initialStockScaled > 0
                                   ? initialStockScaled
                                   : 300000,
@@ -1101,6 +1260,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                 sku: skuCtrl.text,
                                 nameAr: nameArCtrl.text,
                                 nameEn: nameEnCtrl.text,
+                                imagePath: selectedImagePath,
+                                clearImagePath: clearImage,
                                 reorderLevelScaled: reorderScaled,
                                 trackInventory: trackInventory,
                               ),

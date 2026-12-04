@@ -279,6 +279,11 @@ class DemoDataManagerService {
         'supplier_payments',
         'purchase_invoice_items',
         'purchase_invoices',
+        'shift_note_audit_logs',
+        'shift_notes',
+        'branch_suppliers',
+        'customer_branch_credit_limits',
+        'branch_credit_settings',
         'suppliers',
         'cash_movements',
         'expenses',
@@ -416,6 +421,22 @@ class DemoDataManagerService {
             br['code'],
             br['city'],
             br['is_main'],
+            now - 180 * dayMs,
+            now,
+          ],
+        );
+
+        raw.execute(
+          '''
+          INSERT OR IGNORE INTO branch_credit_settings (
+            id, company_id, branch_id, credit_enabled, default_due_days,
+            require_manager_approval, created_at, updated_at
+          ) VALUES (?, ?, ?, 1, 30, 0, ?, ?)
+          ''',
+          [
+            'bcs-${br['id']}',
+            demoCompanyId,
+            br['id'],
             now - 180 * dayMs,
             now,
           ],
@@ -738,6 +759,29 @@ class DemoDataManagerService {
             now,
           ],
         );
+
+        // Assign each demo supplier to its primary demo branch + main HQ branch
+        final primaryBr = demoBranchesSpec[(s - 1) % demoBranchesSpec.length];
+        final assignedIds = <String>{
+          primaryBr['id'] as String,
+          demoBranchesSpec.first['id'] as String,
+        };
+        for (final bId in assignedIds) {
+          raw.execute(
+            '''
+            INSERT OR IGNORE INTO branch_suppliers (
+              id, company_id, branch_id, supplier_id, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ''',
+            [
+              'bs-$supId-$bId',
+              demoCompanyId,
+              bId,
+              supId,
+              now - 120 * dayMs,
+            ],
+          );
+        }
       }
 
       for (var p = 1; p <= 55; p++) {

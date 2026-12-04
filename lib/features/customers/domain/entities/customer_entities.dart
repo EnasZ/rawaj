@@ -165,3 +165,142 @@ class CustomerAccountStatement {
     required this.receipts,
   });
 }
+
+class CustomerCreditInvoiceEntity {
+  final String invoiceId;
+  final String invoiceNumber;
+  final String companyId;
+  final String branchId;
+  final String branchNameAr;
+  final String customerId;
+  final String customerNameAr;
+  final String currencyCode;
+  final int netTotalMinor;
+  final int paidAmountMinor;
+  final int remainingAmountMinor;
+  final String paymentStatus;
+  final int? dueDate;
+  final int createdAt;
+  final String? notes;
+
+  const CustomerCreditInvoiceEntity({
+    required this.invoiceId,
+    required this.invoiceNumber,
+    required this.companyId,
+    required this.branchId,
+    required this.branchNameAr,
+    required this.customerId,
+    required this.customerNameAr,
+    this.currencyCode = 'SAR',
+    required this.netTotalMinor,
+    required this.paidAmountMinor,
+    required this.remainingAmountMinor,
+    required this.paymentStatus,
+    this.dueDate,
+    required this.createdAt,
+    this.notes,
+  });
+
+  bool get isPaid => paymentStatus == 'PAID' || remainingAmountMinor <= 0;
+
+  bool get isOverdue {
+    if (isPaid || dueDate == null) return false;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final dueDt = DateTime.fromMillisecondsSinceEpoch(dueDate!);
+    final dueDay = DateTime(dueDt.year, dueDt.month, dueDt.day);
+    return dueDay.isBefore(todayStart);
+  }
+
+  bool get isDueToday {
+    if (isPaid || dueDate == null) return false;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final dueDt = DateTime.fromMillisecondsSinceEpoch(dueDate!);
+    final dueDay = DateTime(dueDt.year, dueDt.month, dueDt.day);
+    return dueDay == todayStart;
+  }
+
+  int get daysOverdue {
+    if (!isOverdue || dueDate == null) return 0;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final dueDt = DateTime.fromMillisecondsSinceEpoch(dueDate!);
+    final dueDay = DateTime(dueDt.year, dueDt.month, dueDt.day);
+    return todayStart.difference(dueDay).inDays;
+  }
+
+  int get daysUntilDue {
+    if (isPaid || dueDate == null) return 0;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final dueDt = DateTime.fromMillisecondsSinceEpoch(dueDate!);
+    final dueDay = DateTime(dueDt.year, dueDt.month, dueDt.day);
+    return dueDay.difference(todayStart).inDays;
+  }
+}
+
+class CustomerBranchCreditLimitEntity {
+  final String id;
+  final String companyId;
+  final String branchId;
+  final String branchNameAr;
+  final String customerId;
+  final bool isCreditAllowed;
+  final int creditLimitMinor;
+  final int paymentTermsDays;
+  final int updatedAt;
+
+  const CustomerBranchCreditLimitEntity({
+    required this.id,
+    required this.companyId,
+    required this.branchId,
+    required this.branchNameAr,
+    required this.customerId,
+    this.isCreditAllowed = true,
+    this.creditLimitMinor = 0,
+    this.paymentTermsDays = 30,
+    required this.updatedAt,
+  });
+}
+
+class BranchReceivablesBreakdownEntity {
+  final String branchId;
+  final String branchNameAr;
+  final int openInvoicesCount;
+  final int remainingMinor;
+  final int overdueCount;
+  final int overdueMinor;
+  final int dueTodayCount;
+
+  const BranchReceivablesBreakdownEntity({
+    required this.branchId,
+    required this.branchNameAr,
+    this.openInvoicesCount = 0,
+    this.remainingMinor = 0,
+    this.overdueCount = 0,
+    this.overdueMinor = 0,
+    this.dueTodayCount = 0,
+  });
+}
+
+class OwnerConsolidatedReceivablesSummaryEntity {
+  final int totalOpenMinor;
+  final int openCreditInvoicesCount;
+  final int overdueInvoicesCount;
+  final int overdueAmountMinor;
+  final int dueTodayInvoicesCount;
+  final int dueTodayAmountMinor;
+  final List<BranchReceivablesBreakdownEntity> byBranch;
+
+  const OwnerConsolidatedReceivablesSummaryEntity({
+    this.totalOpenMinor = 0,
+    this.openCreditInvoicesCount = 0,
+    this.overdueInvoicesCount = 0,
+    this.overdueAmountMinor = 0,
+    this.dueTodayInvoicesCount = 0,
+    this.dueTodayAmountMinor = 0,
+    this.byBranch = const [],
+  });
+}
+

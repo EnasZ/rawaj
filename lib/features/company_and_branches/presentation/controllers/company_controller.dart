@@ -38,13 +38,25 @@ class CompanyWorkspaceState {
   final CompanyEntity? activeCompany;
   final List<BranchEntity> branches;
   final List<WarehouseEntity> warehouses;
+  final List<BranchCreditSettingsEntity> branchCreditSettings;
 
   const CompanyWorkspaceState({
     this.companies = const [],
     this.activeCompany,
     this.branches = const [],
     this.warehouses = const [],
+    this.branchCreditSettings = const [],
   });
+
+  BranchCreditSettingsEntity creditSettingsForBranch(String branchId) {
+    return branchCreditSettings
+            .where((s) => s.branchId == branchId)
+            .firstOrNull ??
+        BranchCreditSettingsEntity(
+          branchId: branchId,
+          companyId: activeCompany?.id ?? '',
+        );
+  }
 }
 
 final companyControllerProvider =
@@ -82,11 +94,24 @@ final companyControllerProvider =
   final warehouses =
       warehousesRes.fold((_) => const <WarehouseEntity>[], (w) => w);
 
+  final creditSettingsRes = authUser != null
+      ? await repo.listCompanyBranchCreditSettings(
+          accessContext: authUser.toAccessContext(),
+          companyId: activeCompany.id,
+        )
+      : null;
+  final creditSettings = creditSettingsRes?.fold(
+        (_) => const <BranchCreditSettingsEntity>[],
+        (s) => s,
+      ) ??
+      const <BranchCreditSettingsEntity>[];
+
   return CompanyWorkspaceState(
     companies: companies,
     activeCompany: activeCompany,
     branches: branches,
     warehouses: warehouses,
+    branchCreditSettings: creditSettings,
   );
 });
 
@@ -265,6 +290,27 @@ class CompaniesController extends AsyncNotifier<List<CompanyEntity>> {
       (f) => f.messageAr,
       (_) {
         ref.invalidateSelf();
+        return null;
+      },
+    );
+  }
+
+  Future<String?> updateBranchCreditSettings(
+    BranchCreditSettingsEntity settings,
+  ) async {
+    final currentUser = ref.read(authControllerProvider).valueOrNull;
+    if (currentUser == null) return 'Unauthenticated';
+
+    final useCases = ref.read(manageBusinessStructureUseCasesProvider);
+    final res = await useCases.updateBranchCreditSettings(
+      accessContext: currentUser.toAccessContext(),
+      settings: settings,
+    );
+    return res.fold(
+      (f) => f.messageAr,
+      (_) {
+        ref.invalidateSelf();
+        ref.invalidate(companyControllerProvider);
         return null;
       },
     );

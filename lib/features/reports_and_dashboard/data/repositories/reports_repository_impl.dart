@@ -589,6 +589,10 @@ class ReportsRepositoryImpl implements IReportsRepository {
         purchaseWhere.write(' AND pi.warehouse_id = ? ');
         purchaseVars.add(Variable<String>(filter.warehouseId!.trim()));
       }
+      if (filter.supplierId != null && filter.supplierId!.trim().isNotEmpty) {
+        purchaseWhere.write(' AND pi.supplier_id = ? ');
+        purchaseVars.add(Variable<String>(filter.supplierId!.trim()));
+      }
       if (filter.fromEpochMs != null) {
         purchaseWhere.write(' AND pi.created_at >= ? ');
         purchaseVars.add(Variable<int>(filter.fromEpochMs!));
@@ -1340,12 +1344,44 @@ class ReportsRepositoryImpl implements IReportsRepository {
         );
       }
 
+      final nowDt = DateTime.now();
+      final todayStartMs =
+          DateTime(nowDt.year, nowDt.month, nowDt.day).millisecondsSinceEpoch;
+      final todayEndMs = DateTime(nowDt.year, nowDt.month, nowDt.day, 23, 59, 59, 999)
+          .millisecondsSinceEpoch;
+
+      final dueRows = await _db.customSelect(
+        '''
+        SELECT
+          COUNT(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN 1 END) AS overdue_cnt,
+          COALESCE(SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN remaining_amount_minor ELSE 0 END), 0) AS overdue_amt,
+          COUNT(CASE WHEN due_date IS NOT NULL AND due_date >= ? AND due_date <= ? THEN 1 END) AS due_today_cnt
+        FROM sales_invoices
+        WHERE company_id = ?
+          ${genericBranchFilter.sqlClause}
+          AND status != 'VOIDED'
+          AND invoice_type = 'SALE'
+          AND remaining_amount_minor > 0
+        ''',
+        variables: [
+          Variable.withInt(todayStartMs),
+          Variable.withInt(todayStartMs),
+          Variable.withInt(todayStartMs),
+          Variable.withInt(todayEndMs),
+          Variable.withString(companyId),
+          ...genericBranchFilter.vars,
+        ],
+      ).getSingle();
+
       final customersReport = CustomersReportSummaryEntity(
         totalActiveCustomersCount: activeCustomersCount,
         customersWithBalanceCount: customersWithBalanceCount,
         overCreditLimitCount: overCreditLimitCount,
         creditInvoicesCount: creditInvoicesCount,
         partialPaymentInvoicesCount: partialPaymentInvoicesCount,
+        overdueInvoicesCount: dueRows.read<int>('overdue_cnt'),
+        overdueAmountMinor: dueRows.read<int>('overdue_amt'),
+        dueTodayInvoicesCount: dueRows.read<int>('due_today_cnt'),
         totalCreditAndPartialSalesMinor: totalCreditAndPartialSalesMinor,
         totalInitialPaidOnPartialMinor: totalInitialPaidOnPartialMinor,
         totalReceiptsCollectedMinor: totalReceiptsCollectedMinor,
