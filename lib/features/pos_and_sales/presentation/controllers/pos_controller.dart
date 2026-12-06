@@ -11,6 +11,8 @@ import 'package:bizflow/features/company_and_branches/domain/entities/company_en
 import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
 import 'package:bizflow/features/customers/domain/entities/customer_entities.dart';
 import 'package:bizflow/features/customers/presentation/controllers/customers_controller.dart';
+import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart'
+    show WarehouseStockBalanceEntity;
 import 'package:bizflow/features/inventory/presentation/controllers/inventory_controller.dart';
 import 'package:bizflow/features/pos_and_sales/data/repositories/pos_repository_impl.dart';
 import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
@@ -292,7 +294,10 @@ class PosController extends AsyncNotifier<PosState> {
         warehouseId: resolvedWhId,
         onlyRegisteredInWarehouse: true,
       );
-      final balances = balancesRes.fold((_) => const [], (r) => r);
+      final balances = balancesRes.fold(
+        (_) => const <WarehouseStockBalanceEntity>[],
+        (r) => r,
+      );
       for (final b in balances) {
         stockByProduct[b.productId] =
             (stockByProduct[b.productId] ?? 0) + b.quantityOnHandScaled;
@@ -696,6 +701,29 @@ class PosController extends AsyncNotifier<PosState> {
     );
   }
 
+  Future<void> scanBarcodeToCart(String rawBarcode) async {
+    final current = state.valueOrNull;
+    if (current == null || rawBarcode.trim().isEmpty) return;
+
+    final ctx = _resolveAccessContext();
+    final catalogRepo = ref.read(catalogRepositoryProvider);
+    final res = await catalogRepo.resolveBarcode(
+      accessContext: ctx,
+      companyId: current.companyId,
+      scannedBarcode: rawBarcode.trim(),
+    );
+
+    res.fold(
+      (failure) {
+        _lastErrorMessage = failure.messageAr;
+        _lastSuccessMessage = null;
+        state = AsyncData(
+          current.copyWith(
+            errorMessage: failure.messageAr,
+            successMessage: null,
+          ),
+        );
+      },
       (resolved) {
         if (resolved == null) {
           final msg =
