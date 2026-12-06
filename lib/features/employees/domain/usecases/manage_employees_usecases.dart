@@ -62,6 +62,40 @@ class ManageEmployeesUseCases {
     );
   }
 
+  Future<Either<Failure, EmployeeEntity>> updateEmployee({
+    required AccessContext accessContext,
+    required String companyId,
+    required String employeeId,
+    required String branchId,
+    required String fullNameAr,
+    String? fullNameEn,
+    String? phone,
+    String? nationalId,
+    required String jobTitleAr,
+    String? departmentAr,
+    String employmentType = 'FULL_TIME',
+    required int baseSalaryMinor,
+    required bool isActive,
+    String? notes,
+  }) {
+    return _repository.updateEmployee(
+      accessContext: accessContext,
+      companyId: companyId,
+      employeeId: employeeId,
+      branchId: branchId,
+      fullNameAr: fullNameAr,
+      fullNameEn: fullNameEn,
+      phone: phone,
+      nationalId: nationalId,
+      jobTitleAr: jobTitleAr,
+      departmentAr: departmentAr,
+      employmentType: employmentType,
+      baseSalaryMinor: baseSalaryMinor,
+      isActive: isActive,
+      notes: notes,
+    );
+  }
+
   Future<Either<Failure, EmployeeAttendanceEntity>> recordAttendance({
     required AccessContext accessContext,
     required String companyId,

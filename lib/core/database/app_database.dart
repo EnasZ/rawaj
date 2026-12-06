@@ -44,15 +44,22 @@ class AppDatabase extends GeneratedDatabase {
     return instance;
   }
 
-  /// Opens a file-backed SQLite database at [filePath] with WAL & foreign keys enabled.
+  /// Opens a file-backed SQLite database at [filePath] with resilient WAL & foreign keys enabled.
   factory AppDatabase.openFileAt(String filePath) {
     late final AppDatabase instance;
     instance = AppDatabase(
       NativeDatabase(
         File(filePath),
         setup: (rawDb) {
-          rawDb.execute('PRAGMA journal_mode = WAL;');
+          rawDb.execute('PRAGMA busy_timeout = 5000;');
+          try {
+            rawDb.execute('PRAGMA journal_mode = WAL;');
+          } catch (_) {
+            // Fallback gracefully on filesystems without WAL support.
+          }
           rawDb.execute('PRAGMA synchronous = NORMAL;');
+          rawDb.execute('PRAGMA temp_store = MEMORY;');
+          rawDb.execute('PRAGMA cache_size = -16000;');
           rawDb.execute('PRAGMA foreign_keys = ON;');
           instance._rawSqliteDb = rawDb;
         },
@@ -593,8 +600,40 @@ class AppDatabase extends GeneratedDatabase {
           await customStatement('PRAGMA foreign_keys = ON;');
           await _createAllTables();
           await _ensureCoreSoftDeleteColumns();
+          await _upgradeCatalogAndErpToV12IfNeeded();
         },
       );
+
+  /// Permanently wipes all saved business, demo, and settings records and
+  /// restores clean empty schema + immutability triggers for a fresh start.
+  Future<void> wipeAllSavedDataToCleanStart() async {
+    await customStatement('PRAGMA foreign_keys = OFF;');
+    try {
+      final triggerRows = await customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name NOT LIKE 'sqlite_%';",
+      ).get();
+      for (final row in triggerRows) {
+        final trgName = row.read<String>('name');
+        await customStatement('DROP TRIGGER IF EXISTS "$trgName";');
+      }
+
+      final tableRows = await customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';",
+      ).get();
+      for (final row in tableRows) {
+        final tableName = row.read<String>('name');
+        await customStatement('DELETE FROM "$tableName";');
+      }
+    } finally {
+      await customStatement('PRAGMA foreign_keys = ON;');
+    }
+    await _createAllTables();
+    await _ensureCoreSoftDeleteColumns();
+    await _upgradeCatalogAndErpToV12IfNeeded();
+    try {
+      await customStatement('VACUUM;');
+    } catch (_) {}
+  }
 
   Future<void> _ensureCoreSoftDeleteColumns() async {
     const tablesNeedingDeletedAt = [

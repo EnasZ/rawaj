@@ -48,6 +48,7 @@ class PosState {
   final List<WarehouseEntity> warehouses;
   final List<CategoryEntity> categories;
   final List<ProductAggregate> products;
+  final Map<String, int> warehouseStockByProductId;
   final List<UnitOfMeasureEntity> units;
   final List<CustomerEntity> customers;
   final String? selectedCustomerId;
@@ -77,6 +78,7 @@ class PosState {
     this.warehouses = const [],
     this.categories = const [],
     this.products = const [],
+    this.warehouseStockByProductId = const {},
     this.units = const [],
     this.customers = const [],
     this.selectedCustomerId,
@@ -109,6 +111,7 @@ class PosState {
     List<WarehouseEntity>? warehouses,
     List<CategoryEntity>? categories,
     List<ProductAggregate>? products,
+    Map<String, int>? warehouseStockByProductId,
     List<UnitOfMeasureEntity>? units,
     List<CustomerEntity>? customers,
     String? selectedCustomerId,
@@ -141,6 +144,8 @@ class PosState {
       warehouses: warehouses ?? this.warehouses,
       categories: categories ?? this.categories,
       products: products ?? this.products,
+      warehouseStockByProductId:
+          warehouseStockByProductId ?? this.warehouseStockByProductId,
       units: units ?? this.units,
       customers: customers ?? this.customers,
       selectedCustomerId: clearSelectedCustomer
@@ -199,8 +204,6 @@ class PosController extends AsyncNotifier<PosState> {
     return _loadWorkspace(ctx, cashierName: user?.fullName ?? 'كاشير النظام');
   }
 
-  final Set<String> _posReadyCompanies = <String>{};
-
   Future<PosState> _loadWorkspace(
     AccessContext ctx, {
     required String cashierName,
@@ -208,15 +211,11 @@ class PosController extends AsyncNotifier<PosState> {
     final companyId = ctx.actorCompanyId;
     final companyRepo = ref.read(companyRepositoryProvider);
     final catalogRepo = ref.read(catalogRepositoryProvider);
+    final inventoryRepo = ref.read(inventoryRepositoryProvider);
     final posRepo = ref.read(posRepositoryProvider);
     final customersRepo = ref.read(customersRepositoryProvider);
 
-    // Ensure all existing products in this company have at least 30 stock (300,000 scaled)
-    // and decimal quantities enabled on KG/GRM units once per company session.
-    if (!_posReadyCompanies.contains(companyId)) {
-      await _ensurePosProductsReadyForGramSalesAndThirtyStock(companyId);
-      _posReadyCompanies.add(companyId);
-    }
+    await _ensureWeightUnitsAllowDecimals(companyId);
 
     // Run independent SQLite queries concurrently for instant POS opening
     final companiesFuture = companyRepo.getAllCompanies();
@@ -232,11 +231,6 @@ class PosController extends AsyncNotifier<PosState> {
       accessContext: ctx,
       companyId: companyId,
     );
-    final productsFuture = catalogRepo.searchProducts(
-      accessContext: ctx,
-      companyId: companyId,
-      filter: const ProductFilterQuery(activeOnly: true),
-    );
     final unitsFuture = catalogRepo.getUnits(
       accessContext: ctx,
       companyId: companyId,
@@ -250,7 +244,6 @@ class PosController extends AsyncNotifier<PosState> {
     final branchesRes = await branchesFuture;
     final warehousesRes = await warehousesFuture;
     final categoriesRes = await categoriesFuture;
-    final productsRes = await productsFuture;
     final unitsRes = await unitsFuture;
     final customersRes = await customersFuture;
 
@@ -260,16 +253,18 @@ class PosController extends AsyncNotifier<PosState> {
         branchesRes.fold((_) => <BranchEntity>[], (r) => r).where((b) => b.isActive).toList();
     final warehouses =
         warehousesRes.fold((_) => <WarehouseEntity>[], (r) => r).where((w) => w.isActive).toList();
-    final categories = categoriesRes
+    final allCategories = categoriesRes
         .fold((_) => <CategoryEntity>[], (r) => r)
         .where((c) => c.isActive)
         .toList();
-    final products = productsRes.fold((_) => <ProductAggregate>[], (r) => r);
     final units = unitsRes.fold((_) => <UnitOfMeasureEntity>[], (r) => r);
     final customers = customersRes.fold((_) => <CustomerEntity>[], (r) => r);
 
-    final resolvedWhId = _selectedWarehouseId ??
-        (warehouses.isNotEmpty ? warehouses.first.id : null);
+    final hasValidSelectedWh = _selectedWarehouseId != null &&
+        warehouses.any((w) => w.id == _selectedWarehouseId);
+    final resolvedWhId = hasValidSelectedWh
+        ? _selectedWarehouseId
+        : (warehouses.isNotEmpty ? warehouses.first.id : null);
     final selectedWh =
         warehouses.where((w) => w.id == resolvedWhId).firstOrNull;
     final resolvedBranchId =
@@ -278,10 +273,45 @@ class PosController extends AsyncNotifier<PosState> {
     _selectedWarehouseId = resolvedWhId;
     _selectedBranchId = resolvedBranchId;
 
+    final productsRes = await catalogRepo.searchProducts(
+      accessContext: ctx,
+      companyId: companyId,
+      filter: ProductFilterQuery(
+        activeOnly: true,
+        warehouseId: resolvedWhId,
+      ),
+    );
+    final scopedProducts =
+        productsRes.fold((_) => <ProductAggregate>[], (r) => r);
+
+    final stockByProduct = <String, int>{};
+    if (resolvedWhId != null) {
+      final balancesRes = await inventoryRepo.getStockBalances(
+        accessContext: ctx,
+        companyId: companyId,
+        warehouseId: resolvedWhId,
+        onlyRegisteredInWarehouse: true,
+      );
+      final balances = balancesRes.fold((_) => const [], (r) => r);
+      for (final b in balances) {
+        stockByProduct[b.productId] =
+            (stockByProduct[b.productId] ?? 0) + b.quantityOnHandScaled;
+      }
+    }
+
+    final usedCategoryIds = scopedProducts
+        .map((p) => p.product.categoryId)
+        .whereType<String>()
+        .toSet();
+    final scopedCategories = resolvedWhId == null
+        ? allCategories
+        : allCategories.where((c) => usedCategoryIds.contains(c.id)).toList();
+
     final salesFuture = posRepo.getSalesHistory(
       accessContext: ctx,
       companyId: companyId,
       branchId: resolvedBranchId,
+      warehouseId: resolvedWhId,
     );
     final cashFuture = posRepo.getCashMovements(
       accessContext: ctx,
@@ -321,8 +351,9 @@ class PosController extends AsyncNotifier<PosState> {
       selectedWarehouseId: resolvedWhId,
       branches: branches,
       warehouses: warehouses,
-      categories: categories,
-      products: products,
+      categories: scopedCategories,
+      products: scopedProducts,
+      warehouseStockByProductId: stockByProduct,
       units: units,
       customers: customers,
       selectedCustomerId: _selectedCustomerId,
@@ -341,45 +372,13 @@ class PosController extends AsyncNotifier<PosState> {
     );
   }
 
-  Future<void> _ensurePosProductsReadyForGramSalesAndThirtyStock(
-    String companyId,
-  ) async {
+  Future<void> _ensureWeightUnitsAllowDecimals(String companyId) async {
     if (companyId.trim().isEmpty) return;
     try {
       final db = ref.read(appDatabaseProvider);
-      final now = DateTime.now().millisecondsSinceEpoch;
-      // Enable decimal quantities for all units in the active company so gram fractions (e.g. 0.250 kg) never fail
       await db.customStatement(
-        'UPDATE units_of_measure SET allow_decimal_qty = 1 WHERE company_id = ?;',
+        "UPDATE units_of_measure SET allow_decimal_qty = 1 WHERE company_id = ? AND code IN ('KG', 'GRM', 'LTR', 'ML');",
         [companyId],
-      );
-      // Seed 30 units/kg (300,000 scaled) for any product variant without a stock_balances row
-      await db.customStatement(
-        '''
-        INSERT OR IGNORE INTO stock_balances (
-          id, company_id, branch_id, warehouse_id, product_id, variant_id,
-          quantity_on_hand_scaled, reserved_quantity_scaled, weighted_avg_cost_scaled,
-          last_movement_at, updated_at
-        )
-        SELECT
-          w.id || '_' || v.id,
-          w.company_id,
-          w.branch_id,
-          w.id,
-          p.id,
-          v.id,
-          300000,
-          0,
-          CASE WHEN v.purchase_price_minor > 0 THEN v.purchase_price_minor ELSE (v.sale_price_minor * 70) / 100 END,
-          ?,
-          ?
-        FROM warehouses w
-        INNER JOIN products p ON p.company_id = w.company_id
-        INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id
-        LEFT JOIN stock_balances sb ON sb.company_id = w.company_id AND sb.warehouse_id = w.id AND sb.variant_id = v.id
-        WHERE w.company_id = ? AND sb.id IS NULL;
-        ''',
-        [now, now, companyId],
       );
     } catch (_) {
       // Safe fallback
@@ -471,6 +470,11 @@ class PosController extends AsyncNotifier<PosState> {
     final wh = current.warehouses.where((w) => w.id == warehouseId).firstOrNull;
     if (wh == null) return;
 
+    if (_selectedWarehouseId != wh.id) {
+      _cartItems = const [];
+      _invoiceDiscountMinor = 0;
+      _activeCartCheckoutKey = IdGenerator.newUuidV7();
+    }
     _selectedWarehouseId = wh.id;
     _selectedBranchId = wh.branchId;
     _lastErrorMessage = null;
@@ -589,8 +593,8 @@ class PosController extends AsyncNotifier<PosState> {
     );
   }
 
-  /// Quickly creates a product with its Sale Price and 30 initial stock directly from POS,
-  /// and optionally adds it immediately to the current cart.
+  /// Quickly creates a product with its Sale Price and optional opening stock
+  /// scoped strictly to the selected POS warehouse, and adds it to the cart.
   Future<void> quickCreateProductInPos({
     required String nameAr,
     required int salePriceMinor,
@@ -599,7 +603,7 @@ class PosController extends AsyncNotifier<PosState> {
     String? imagePath,
     bool isWeighedByGrams = true,
     bool? isSoldByWeightOrGrams,
-    int initialStock = 30,
+    int initialStock = 0,
     int? initialStockCount,
     bool addToCartImmediately = true,
     int initialCartGrams = 250,
@@ -637,6 +641,7 @@ class PosController extends AsyncNotifier<PosState> {
           reorderLevelScaled: 50000,
           trackInventory: true,
           hasVariants: false,
+          targetWarehouseId: _selectedWarehouseId,
           initialStockScaled: effectiveStock * 10000,
         );
 
@@ -691,49 +696,21 @@ class PosController extends AsyncNotifier<PosState> {
     );
   }
 
-  /// Seeds the 30-item Coffee & Roastery demo with 30 stock per item directly from POS.
-  Future<int> seedLargeCoffeeDemoInPos() async {
-    final current = state.valueOrNull;
-    final count = await ref
-        .read(catalogControllerProvider.notifier)
-        .seedLargeCoffeeAndRetailDemo(stockPerItem: 30);
-    final ctx = _resolveAccessContext();
-    final refreshed = await _loadWorkspace(
-      ctx,
-      cashierName: current?.cashierName ?? 'كاشير النظام',
-    );
-    _lastSuccessMessage =
-        'تم تحميل ديمو البن والأصناف الكبير بنجاح وتعبئة رصيد 30 لكل صنف.';
-    state = AsyncData(
-      refreshed.copyWith(successMessage: _lastSuccessMessage),
-    );
-    return count;
-  }
-
-  Future<void> scanBarcodeToCart(String rawBarcode) async {
-    final current = state.valueOrNull;
-    if (current == null || rawBarcode.trim().isEmpty) return;
-
-    final ctx = _resolveAccessContext();
-    final catalogRepo = ref.read(catalogRepositoryProvider);
-    final res = await catalogRepo.resolveBarcode(
-      accessContext: ctx,
-      companyId: current.companyId,
-      scannedBarcode: rawBarcode.trim(),
-    );
-
-    res.fold(
-      (f) {
-        _lastErrorMessage = f.messageAr;
-        _lastSuccessMessage = null;
-        state = AsyncData(
-          current.copyWith(errorMessage: f.messageAr, successMessage: null),
-        );
-      },
       (resolved) {
         if (resolved == null) {
           final msg =
               'الباركود غير مسجل في دليل الأصناف (${rawBarcode.trim()}).';
+          _lastErrorMessage = msg;
+          _lastSuccessMessage = null;
+          state = AsyncData(
+            current.copyWith(errorMessage: msg, successMessage: null),
+          );
+          return;
+        }
+        if (current.selectedWarehouseId != null &&
+            !current.products.any((p) => p.product.id == resolved.product.id)) {
+          final msg =
+              'الصنف (${resolved.product.nameAr}) غير متوفر في المستودع المحدد.';
           _lastErrorMessage = msg;
           _lastSuccessMessage = null;
           state = AsyncData(

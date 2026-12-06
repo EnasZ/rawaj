@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizflow/core/database/database_provider.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
@@ -9,9 +10,14 @@ import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/core/widgets/biz_state_views.dart';
+import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
 import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
 import 'package:bizflow/features/backup_and_restore/presentation/controllers/backup_controller.dart';
+import 'package:bizflow/features/catalog_and_products/presentation/controllers/catalog_controller.dart';
 import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:bizflow/features/employees/presentation/controllers/employees_controller.dart';
+import 'package:bizflow/features/inventory/presentation/controllers/inventory_controller.dart';
+import 'package:bizflow/features/pos_and_sales/presentation/controllers/pos_controller.dart';
 import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
 import 'package:bizflow/features/sync_and_backend/presentation/controllers/sync_controller.dart';
@@ -192,6 +198,94 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Future<void> _confirmAndWipeToCleanStart(BuildContext context) async {
+    bool confirmedCheck = false;
+    bool isRunning = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(
+                Icons.cleaning_services_rounded,
+                color: BizDesignTokens.dangerCrimson,
+              ),
+              SizedBox(width: BizDesignTokens.spaceSm),
+              Expanded(
+                child: Text('مسح كافة البيانات المحفوظة (بدء نسخة نظيفة)'),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'سيتم حذف جميع الشركات، الفروع، المستودعات، الأصناف، الأرصدة، الفواتير، العملاء، والموظفين من قاعدة البيانات المحلية نهائياً لبدء تشغيل نسخة نظيفة تماماً بدون أي بيانات تجريبية أو محفوظة.',
+                  style: TextStyle(fontSize: 13.5),
+                ),
+                const SizedBox(height: BizDesignTokens.spaceMd),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: confirmedCheck,
+                  onChanged: isRunning
+                      ? null
+                      : (v) =>
+                          setModalState(() => confirmedCheck = v ?? false),
+                  title: const Text(
+                    'أؤكد رغبتي في مسح كافة البيانات المحفوظة والبدء من شاشة إعداد الشركة النظيفة.',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isRunning ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: BizDesignTokens.dangerCrimson,
+              ),
+              onPressed: (!confirmedCheck || isRunning)
+                  ? null
+                  : () async {
+                      setModalState(() => isRunning = true);
+                      await ref
+                          .read(appDatabaseProvider)
+                          .wipeAllSavedDataToCleanStart();
+                      ref.read(authControllerProvider.notifier).logout();
+                      ref.invalidate(settingsControllerProvider);
+                      ref.invalidate(companiesListProvider);
+                      ref.invalidate(companyControllerProvider);
+                      ref.invalidate(catalogControllerProvider);
+                      ref.invalidate(inventoryControllerProvider);
+                      ref.invalidate(posControllerProvider);
+                      ref.invalidate(employeesControllerProvider);
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop();
+                      }
+                      if (context.mounted) {
+                        context.go(RouteNames.companySetup);
+                      }
+                    },
+              icon: const Icon(Icons.delete_forever_rounded, size: 18),
+              label: Text(
+                isRunning ? 'جاري المسح...' : 'مسح نهائي وبدء نسخة نظيفة',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = BizStrings.of(context);
@@ -317,10 +411,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     context.go(RouteNames.electronicScale),
                               ),
                               BizButton(
-                                label: 'مدير البيانات التجريبية (Demo Data Manager)',
-                                icon: Icons.dataset_rounded,
+                                label:
+                                    'مسح كافة البيانات المحفوظة (بدء نسخة نظيفة)',
+                                icon: Icons.cleaning_services_rounded,
+                                variant: BizButtonVariant.danger,
                                 onPressed: () =>
-                                    context.go(RouteNames.demoDataManager),
+                                    _confirmAndWipeToCleanStart(context),
                               ),
                             ],
                           ),

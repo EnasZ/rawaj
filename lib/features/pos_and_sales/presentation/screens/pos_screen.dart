@@ -317,18 +317,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   onPressed: () => _showQuickAddProductInPosDialog(context, state),
                 ),
                 const SizedBox(width: 6),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  ),
-                  icon: const Icon(Icons.coffee_outlined, size: 16),
-                  label: const Text('ديمو البن', style: TextStyle(fontSize: 12)),
-                  onPressed: () {
-                    ref.read(posControllerProvider.notifier).seedLargeCoffeeDemoInPos();
-                  },
-                ),
-                const SizedBox(width: 6),
               ] else
                 PopupMenuButton<String>(
                   tooltip: 'إجراءات نقطة البيع',
@@ -336,8 +324,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   onSelected: (v) {
                     if (v == 'quick_add') {
                       _showQuickAddProductInPosDialog(context, state);
-                    } else if (v == 'demo') {
-                      ref.read(posControllerProvider.notifier).seedLargeCoffeeDemoInPos();
                     }
                   },
                   itemBuilder: (_) => const [
@@ -348,16 +334,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           Icon(Icons.add_box_outlined, size: 18),
                           SizedBox(width: 8),
                           Text('إضافة صنف + السعر'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'demo',
-                      child: Row(
-                        children: [
-                          Icon(Icons.coffee_outlined, size: 18),
-                          SizedBox(width: 8),
-                          Text('ديمو البن الكبير (30 لكل صنف)'),
                         ],
                       ),
                     ),
@@ -420,9 +396,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   Widget _buildTerminalTab(BuildContext context, PosState state) {
+    final effectiveCategoryId = (_selectedCategoryId != null &&
+            state.categories.any((c) => c.id == _selectedCategoryId))
+        ? _selectedCategoryId
+        : null;
     final filteredProducts = state.products.where((agg) {
-      if (_selectedCategoryId != null &&
-          agg.product.categoryId != _selectedCategoryId) {
+      if (effectiveCategoryId != null &&
+          agg.product.categoryId != effectiveCategoryId) {
         return false;
       }
       if (_searchQuery.trim().isEmpty) return true;
@@ -626,7 +606,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       padding: const EdgeInsetsDirectional.only(end: 6),
                       child: RawajCategoryPill(
                         label: 'الكل (${state.products.length})',
-                        selected: _selectedCategoryId == null,
+                        selected: effectiveCategoryId == null,
                         onTap: () => setState(() => _selectedCategoryId = null),
                       ),
                     ),
@@ -642,7 +622,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           label: cat.nameAr,
                           icon: catVisual.icon,
                           accentColor: catVisual.accent,
-                          selected: _selectedCategoryId == cat.id,
+                          selected: effectiveCategoryId == cat.id,
                           onTap: () =>
                               setState(() => _selectedCategoryId = cat.id),
                         ),
@@ -658,21 +638,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('لا توجد أصناف مطابقة للتصنيف أو البحث.'),
+                            const Text('لا توجد أصناف مسجلة في هذا المستودع أو مطابقة للبحث.'),
                             const SizedBox(height: 8),
                             FilledButton.tonalIcon(
-                              icon: const Icon(Icons.coffee_outlined),
-                              label: const Text('تحميل ديمو البن والأصناف (30 لكل صنف)'),
-                              onPressed: () {
-                                setState(() {
-                                  _selectedCategoryId = null;
-                                  _searchQuery = '';
-                                  _searchController.clear();
-                                });
-                                ref
-                                    .read(posControllerProvider.notifier)
-                                    .seedLargeCoffeeDemoInPos();
-                              },
+                              icon: const Icon(Icons.add_box_outlined),
+                              label: const Text('إضافة صنف جديد لهذا المستودع'),
+                              onPressed: () =>
+                                  _showQuickAddProductInPosDialog(context, state),
                             ),
                           ],
                         ),
@@ -934,6 +906,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                Text(
+                  'الرصيد بالمستودع: ${_formatQty(state.warehouseStockByProductId[agg.product.id] ?? 0)}',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: (state.warehouseStockByProductId[agg.product.id] ?? 0) > 0
+                        ? RawajColors.successEmerald
+                        : RawajColors.warningAmber,
+                  ),
+                ),
               ],
             ),
           ),
@@ -2539,13 +2521,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
-  /// Quick dialog to create a new product directly from POS with its Sale Price,
-  /// compressed local device photo, and 30 initial stock.
+  /// Quick dialog to create a new product directly from POS for the selected warehouse.
   void _showQuickAddProductInPosDialog(BuildContext context, PosState state) {
     final nameCtrl = TextEditingController();
-    final salePriceCtrl = TextEditingController(text: '800');
-    final costPriceCtrl = TextEditingController(text: '600');
-    final stockCtrl = TextEditingController(text: '30');
+    final salePriceCtrl = TextEditingController(text: '');
+    final costPriceCtrl = TextEditingController(text: '');
+    final stockCtrl = TextEditingController(text: '0');
     String? selectedCatId =
         state.categories.isNotEmpty ? state.categories.first.id : null;
     bool isSoldByGram = true;
@@ -2557,7 +2538,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
-            title: const Text('إضافة صنف جديد مع السعر والرصيد (30)'),
+            title: const Text('إضافة صنف جديد للمستودع المحدد'),
             content: SizedBox(
               width: 450,
               child: SingleChildScrollView(
@@ -2787,7 +2768,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   final saleMinor = _parseMajorToMinor(salePriceCtrl.text);
                   final costMinor = _parseMajorToMinor(costPriceCtrl.text);
                   final stockCount =
-                      int.tryParse(stockCtrl.text.trim()) ?? 30;
+                      int.tryParse(stockCtrl.text.trim()) ?? 0;
                   if (name.isEmpty || saleMinor <= 0) return;
 
                   ref.read(posControllerProvider.notifier).quickCreateProductInPos(
@@ -2798,7 +2779,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         categoryId: selectedCatId,
                         imagePath: pickedImagePath,
                         isSoldByWeightOrGrams: isSoldByGram,
-                        initialStockCount: stockCount > 0 ? stockCount : 30,
+                        initialStockCount: stockCount > 0 ? stockCount : 0,
                       );
                   Navigator.pop(ctx);
                 },

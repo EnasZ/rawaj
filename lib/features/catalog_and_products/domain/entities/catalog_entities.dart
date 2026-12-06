@@ -228,6 +228,7 @@ class ProductFilterQuery {
   final String? companyId;
   final String searchQuery;
   final String? categoryId;
+  final String? warehouseId;
   final bool activeOnly;
   final bool? hasVariantsFilter;
 
@@ -235,6 +236,7 @@ class ProductFilterQuery {
     this.companyId,
     this.searchQuery = '',
     this.categoryId,
+    this.warehouseId,
     this.activeOnly = false,
     this.hasVariantsFilter,
   });

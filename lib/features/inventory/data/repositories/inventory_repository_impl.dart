@@ -31,6 +31,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
     String? productId,
     String? variantId,
     bool onlyLowStock = false,
+    bool onlyRegisteredInWarehouse = false,
   }) async {
     if (accessContext.actorCompanyId != companyId) {
       return const Left(TenantIsolationFailure());
@@ -60,8 +61,9 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         variables.add(Variable.withString(variantId));
       }
 
-      // Join warehouses x active tracked variants with left join on stock_balances
-      // so every tracked product/variant shows its current balance (including 0) and reorder status.
+      final stockJoinType =
+          onlyRegisteredInWarehouse ? 'INNER JOIN' : 'LEFT JOIN';
+
       final rows = await _db.customSelect(
         '''
         SELECT
@@ -90,7 +92,7 @@ class InventoryRepositoryImpl implements IInventoryRepository {
         INNER JOIN products p ON p.company_id = w.company_id AND p.track_inventory = 1 AND p.is_active = 1
         INNER JOIN product_variants v ON v.company_id = p.company_id AND v.product_id = p.id AND v.is_active = 1
         INNER JOIN units_of_measure u ON u.company_id = p.company_id AND u.id = p.base_unit_id
-        LEFT JOIN stock_balances sb
+        $stockJoinType stock_balances sb
           ON sb.company_id = w.company_id AND sb.warehouse_id = w.id AND sb.variant_id = v.id
         $whereBuffer
         ORDER BY w.name_ar ASC, p.name_ar ASC, v.variant_code ASC;

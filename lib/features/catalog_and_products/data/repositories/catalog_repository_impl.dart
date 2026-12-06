@@ -224,9 +224,9 @@ class CatalogRepositoryImpl implements ICatalogRepository {
 
     try {
       final query = filter.searchQuery.trim();
-      final variables = <Variable<Object>>[
-        Variable.withString(effectiveCompanyId),
-      ];
+      final variables = <Variable<Object>>[];
+      final hasWarehouseFilter =
+          filter.warehouseId != null && filter.warehouseId!.trim().isNotEmpty;
 
       final buffer = StringBuffer('''
         SELECT DISTINCT p.id, p.company_id, p.category_id, p.base_unit_id,
@@ -236,8 +236,18 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         FROM products p
         LEFT JOIN product_barcodes b
           ON b.company_id = p.company_id AND b.product_id = p.id AND b.deleted_at IS NULL
-        WHERE p.company_id = ? AND p.deleted_at IS NULL
       ''');
+
+      if (hasWarehouseFilter) {
+        buffer.write('''
+          INNER JOIN stock_balances sb
+            ON sb.company_id = p.company_id AND sb.product_id = p.id AND sb.warehouse_id = ?
+        ''');
+        variables.add(Variable.withString(filter.warehouseId!.trim()));
+      }
+
+      buffer.write(' WHERE p.company_id = ? AND p.deleted_at IS NULL');
+      variables.add(Variable.withString(effectiveCompanyId));
 
       if (filter.activeOnly) {
         buffer.write(' AND p.is_active = 1');

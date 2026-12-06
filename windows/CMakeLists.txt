@@ -40,6 +40,8 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_options(${TARGET} PRIVATE /EHsc)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
   target_compile_definitions(${TARGET} PRIVATE "_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR")
+  target_compile_definitions(${TARGET} PRIVATE "NOMINMAX")
+  target_compile_definitions(${TARGET} PRIVATE "WINVER=0x0601" "_WIN32_WINNT=0x0601")
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()
 

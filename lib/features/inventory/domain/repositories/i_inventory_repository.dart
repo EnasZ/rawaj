@@ -15,6 +15,7 @@ abstract interface class IInventoryRepository {
     String? productId,
     String? variantId,
     bool onlyLowStock = false,
+    bool onlyRegisteredInWarehouse = false,
   });
 
   Future<Either<Failure, List<StockMovementEntity>>> getStockMovements({

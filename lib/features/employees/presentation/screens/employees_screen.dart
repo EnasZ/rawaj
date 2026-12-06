@@ -36,13 +36,72 @@ class EmployeesScreen extends ConsumerWidget {
                       localReload: controller.loadWorkspace,
                     ),
                 actions: [
+                  if (state.branches.isNotEmpty)
+                    SizedBox(
+                      width: 240,
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: state.selectedBranchId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'تصفية حسب الفرع',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('جميع الفروع المصرح بها'),
+                          ),
+                          ...state.branches.map(
+                            (b) => DropdownMenuItem<String?>(
+                              value: b.id,
+                              child: Text(
+                                b.nameAr,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (val) => controller.selectBranch(val),
+                      ),
+                    ),
                   FilledButton.icon(
-                    onPressed: () => _showAddEmployeeDialog(context, controller),
+                    onPressed: () =>
+                        _showAddEmployeeDialog(context, controller, state),
                     icon: const Icon(Icons.badge_outlined, size: 18),
                     label: const Text('موظف جديد'),
                   ),
                 ],
               ),
+              if (state.errorMessageAr != null ||
+                  state.successMessageAr != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: state.errorMessageAr != null
+                        ? RawajColors.danger.withValues(alpha: 0.1)
+                        : RawajColors.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    state.errorMessageAr ?? state.successMessageAr!,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: state.errorMessageAr != null
+                          ? RawajColors.danger
+                          : RawajColors.success,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, kpiConstraints) {
@@ -169,6 +228,8 @@ class EmployeesScreen extends ConsumerWidget {
                                               .where((a) =>
                                                   a.employeeId == emp.id)
                                               .firstOrNull;
+                                          final branchName =
+                                              state.branchNameFor(emp.branchId);
                                           return ListTile(
                                             title: Text(
                                               '${emp.fullNameAr} — ${emp.jobTitleAr} (${emp.code})',
@@ -177,11 +238,26 @@ class EmployeesScreen extends ConsumerWidget {
                                               ),
                                             ),
                                             subtitle: Text(
-                                              'الراتب: ${_formatMinor(emp.baseSalaryMinor)} | سلف قائمة: ${_formatMinor(emp.outstandingAdvancesMinor)} | حالة اليوم: ${todayAtt?.status ?? "غير مسجل"}',
+                                              'الفرع: $branchName | الراتب: ${_formatMinor(emp.baseSalaryMinor)} | سلف قائمة: ${_formatMinor(emp.outstandingAdvancesMinor)} | حالة اليوم: ${todayAtt?.status ?? "غير مسجل"}',
                                             ),
                                             trailing: Wrap(
                                               spacing: 6,
                                               children: [
+                                                IconButton(
+                                                  tooltip:
+                                                      'تعديل / نقل الفرع',
+                                                  onPressed: () =>
+                                                      _showEditEmployeeDialog(
+                                                    context,
+                                                    controller,
+                                                    state,
+                                                    emp,
+                                                  ),
+                                                  icon: const Icon(
+                                                    Icons.edit_outlined,
+                                                    size: 20,
+                                                  ),
+                                                ),
                                                 OutlinedButton(
                                                   onPressed: () =>
                                                       controller.markAttendance(
@@ -305,6 +381,7 @@ class EmployeesScreen extends ConsumerWidget {
   Future<void> _showAddEmployeeDialog(
     BuildContext context,
     EmployeesController controller,
+    EmployeesState state,
   ) async {
     final codeCtrl = TextEditingController(
       text: 'EMP-${DateTime.now().millisecondsSinceEpoch % 10000}',
@@ -313,66 +390,208 @@ class EmployeesScreen extends ConsumerWidget {
     final jobCtrl = TextEditingController(text: 'كاشير / مبيعات');
     final phoneCtrl = TextEditingController();
     final salaryCtrl = TextEditingController(text: '4500');
+    String? chosenBranchId =
+        state.selectedBranchId ?? state.branches.firstOrNull?.id;
 
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إضافة موظف جديد (بدون اشتراط حساب مستخدم)'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: codeCtrl,
-                decoration: const InputDecoration(labelText: 'كود الموظف'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('إضافة موظف جديد وتحديد الفرع'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (state.branches.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: chosenBranchId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'الفرع التابع له الموظف',
+                      ),
+                      items: state.branches
+                          .map(
+                            (b) => DropdownMenuItem<String>(
+                              value: b.id,
+                              child: Text(b.nameAr),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) =>
+                          setDialogState(() => chosenBranchId = val),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  TextField(
+                    controller: codeCtrl,
+                    decoration: const InputDecoration(labelText: 'كود الموظف'),
+                  ),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'اسم الموظف الكامل'),
+                  ),
+                  TextField(
+                    controller: jobCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'المسمى الوظيفي'),
+                  ),
+                  TextField(
+                    controller: phoneCtrl,
+                    decoration: const InputDecoration(labelText: 'رقم الجوال'),
+                  ),
+                  TextField(
+                    controller: salaryCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'الراتب الأساسي الشهري (ر.س)',
+                    ),
+                  ),
+                ],
               ),
-              TextField(
-                controller: nameCtrl,
-                decoration:
-                    const InputDecoration(labelText: 'اسم الموظف الكامل'),
-              ),
-              TextField(
-                controller: jobCtrl,
-                decoration: const InputDecoration(labelText: 'المسمى الوظيفي'),
-              ),
-              TextField(
-                controller: phoneCtrl,
-                decoration: const InputDecoration(labelText: 'رقم الجوال'),
-              ),
-              TextField(
-                controller: salaryCtrl,
-                keyboardType: TextInputType.number,
-                decoration:
-                    const InputDecoration(labelText: 'الراتب الأساسي الشهري (ر.س)'),
-              ),
-            ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final salaryMinor =
+                    ((double.tryParse(salaryCtrl.text.trim()) ?? 0) * 100)
+                        .round();
+                final ok = await controller.createEmployee(
+                  branchId: chosenBranchId,
+                  code: codeCtrl.text,
+                  fullNameAr: nameCtrl.text,
+                  jobTitleAr: jobCtrl.text,
+                  phone: phoneCtrl.text,
+                  baseSalaryMinor: salaryMinor,
+                );
+                if (ok && ctx.mounted) {
+                  Navigator.of(ctx).pop();
+                }
+              },
+              child: const Text('حفظ الموظف'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('إلغاء'),
+      ),
+    );
+  }
+
+  Future<void> _showEditEmployeeDialog(
+    BuildContext context,
+    EmployeesController controller,
+    EmployeesState state,
+    EmployeeEntity emp,
+  ) async {
+    final nameCtrl = TextEditingController(text: emp.fullNameAr);
+    final jobCtrl = TextEditingController(text: emp.jobTitleAr);
+    final phoneCtrl = TextEditingController(text: emp.phone ?? '');
+    final salaryCtrl = TextEditingController(
+      text: (emp.baseSalaryMinor / 100.0).toStringAsFixed(2),
+    );
+    String chosenBranchId = state.branches.any((b) => b.id == emp.branchId)
+        ? emp.branchId
+        : (state.branches.firstOrNull?.id ?? emp.branchId);
+    bool isActive = emp.isActive;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('تعديل بيانات الموظف: ${emp.fullNameAr}'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (state.branches.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: chosenBranchId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'الفرع التابع له الموظف',
+                      ),
+                      items: state.branches
+                          .map(
+                            (b) => DropdownMenuItem<String>(
+                              value: b.id,
+                              child: Text(b.nameAr),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() => chosenBranchId = val);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  TextField(
+                    controller: nameCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'اسم الموظف الكامل'),
+                  ),
+                  TextField(
+                    controller: jobCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'المسمى الوظيفي'),
+                  ),
+                  TextField(
+                    controller: phoneCtrl,
+                    decoration: const InputDecoration(labelText: 'رقم الجوال'),
+                  ),
+                  TextField(
+                    controller: salaryCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'الراتب الأساسي الشهري (ر.س)',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: isActive,
+                    onChanged: (val) => setDialogState(() => isActive = val),
+                    title: const Text('موظف نشط'),
+                  ),
+                ],
+              ),
+            ),
           ),
-          FilledButton(
-            onPressed: () async {
-              final salaryMinor =
-                  ((double.tryParse(salaryCtrl.text.trim()) ?? 0) * 100)
-                      .round();
-              final ok = await controller.createEmployee(
-                code: codeCtrl.text,
-                fullNameAr: nameCtrl.text,
-                jobTitleAr: jobCtrl.text,
-                phone: phoneCtrl.text,
-                baseSalaryMinor: salaryMinor,
-              );
-              if (ok && ctx.mounted) {
-                Navigator.of(ctx).pop();
-              }
-            },
-            child: const Text('حفظ الموظف'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final salaryMinor =
+                    ((double.tryParse(salaryCtrl.text.trim()) ?? 0) * 100)
+                        .round();
+                final ok = await controller.updateEmployee(
+                  existing: emp,
+                  branchId: chosenBranchId,
+                  fullNameAr: nameCtrl.text,
+                  jobTitleAr: jobCtrl.text,
+                  phone: phoneCtrl.text,
+                  baseSalaryMinor: salaryMinor,
+                  isActive: isActive,
+                );
+                if (ok && ctx.mounted) {
+                  Navigator.of(ctx).pop();
+                }
+              },
+              child: const Text('حفظ التعديلات'),
+            ),
+          ],
+        ),
       ),
     );
   }

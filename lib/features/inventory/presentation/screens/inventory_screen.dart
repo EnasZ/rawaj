@@ -287,9 +287,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
       for (final agg in state.products) agg.product.id: agg.product.categoryId,
     };
 
+    final visibleCategoryIds = state.balances
+        .map((b) => categoryByProductId[b.productId])
+        .whereType<String>()
+        .toSet();
+    final visibleCategories = state.selectedWarehouseId == null
+        ? state.categories
+        : state.categories
+            .where((c) => visibleCategoryIds.contains(c.id))
+            .toList();
+    final effectiveCategoryId = (_selectedCategoryId != null &&
+            visibleCategories.any((c) => c.id == _selectedCategoryId))
+        ? _selectedCategoryId
+        : null;
+
     final filteredBalances = state.balances.where((b) {
-      if (_selectedCategoryId != null &&
-          categoryByProductId[b.productId] != _selectedCategoryId) {
+      if (effectiveCategoryId != null &&
+          categoryByProductId[b.productId] != effectiveCategoryId) {
         return false;
       }
       if (_searchQuery.trim().isEmpty) return true;
@@ -590,13 +604,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: RawajCategoryPill(
-                                label: 'كل الأصناف',
-                                selected: _selectedCategoryId == null,
+                                label: 'كل الأصناف (${state.balances.length})',
+                                selected: effectiveCategoryId == null,
                                 onTap: () =>
                                     setState(() => _selectedCategoryId = null),
                               ),
                             ),
-                            ...state.categories.map((cat) {
+                            ...visibleCategories.map((cat) {
                               final catPalette =
                                   RawajCategoryPalette.forCategory(
                                 categoryId: cat.id,
@@ -608,7 +622,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                                 child: RawajCategoryPill(
                                   label: cat.nameAr,
                                   accentColor: catPalette.accent,
-                                  selected: _selectedCategoryId == cat.id,
+                                  selected: effectiveCategoryId == cat.id,
                                   onTap: () => setState(
                                     () => _selectedCategoryId = cat.id,
                                   ),
@@ -634,13 +648,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                       scrollDirection: Axis.horizontal,
                       children: [
                         RawajCategoryPill(
-                          label: 'كل الأصناف',
-                          selected: _selectedCategoryId == null,
+                          label: 'كل الأصناف (${state.balances.length})',
+                          selected: effectiveCategoryId == null,
                           onTap: () =>
                               setState(() => _selectedCategoryId = null),
                         ),
                         const SizedBox(width: 8),
-                        ...state.categories.map((cat) {
+                        ...visibleCategories.map((cat) {
                           final catPalette = RawajCategoryPalette.forCategory(
                             categoryId: cat.id,
                             categoryName: cat.nameAr,
@@ -651,9 +665,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             child: RawajCategoryPill(
                               label: cat.nameAr,
                               accentColor: catPalette.accent,
-                              selected: _selectedCategoryId == cat.id,
-                              onTap: () =>
-                                  setState(() => _selectedCategoryId = cat.id),
+                              selected: effectiveCategoryId == cat.id,
+                              onTap: () => setState(
+                                () => _selectedCategoryId = cat.id,
+                              ),
                             ),
                           );
                         }),

@@ -129,6 +129,7 @@ class InventoryController extends AsyncNotifier<InventoryState> {
       companyId: companyId,
       warehouseId: _selectedWarehouseId,
       onlyLowStock: _onlyLowStock,
+      onlyRegisteredInWarehouse: true,
     );
     final movementsRes = await invRepo.getStockMovements(
       accessContext: ctx,

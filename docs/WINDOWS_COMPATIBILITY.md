@@ -9,15 +9,16 @@
 1. **ملف التوافق (`windows/runner/runner.exe.manifest`):**
    - تفعيل معرفات النظام (`supportedOS`) لإصدارات Windows 7 و 8 و 8.1 و 10 و 11.
    - إضافة `dpiAware` لإصدارات Windows 7/8 بجانب `PerMonitorV2` لويندوز 10/11.
-2. **منع أخطاء المكتبات والواجهة (`windows/runner/win32_window.cpp` و `windows/CMakeLists.txt`):**
-   - استهداف واجهة `WINVER=0x0601` (`_WIN32_WINNT=0x0601`) المتوافقة مع Windows 7 SP1.
+2. **منع أخطاء المكتبات والواجهة (`windows/CMakeLists.txt` و `windows/runner/`):**
+   - تطبيق `WINVER=0x0601` (`_WIN32_WINNT=0x0601`) و `NOMINMAX` على كافة أهداف البناء عبر `APPLY_STANDARD_SETTINGS` (التطبيق والإضافات والمغلف الأصلي) لضمان التوافق الكامل مع Windows 7 SP1.
    - التحميل الديناميكي لمكتبة `dwmapi.dll` بدل الربط الثابت لتجنب أخطاء الإقلاع على Windows 7 Basic/Embedded.
+   - حماية تهيئة COM وإضافة رسالة تشخيص واضحة عند تعذر إنشاء النافذة أو نقص تحديثات Windows 7، مع فحص مؤشر الخطوط في `WM_FONTCHANGE`.
    - إضافة `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR` لتفادي تعطل `std::mutex` عند البناء بأحدث إصدارات Visual Studio 2022 على Windows 7.
    - تجميع مكتبات MSVC Runtime و Universal CRT تلقائياً مع نسخة `Release` عبر `InstallRequiredSystemLibraries`.
    - ضبط أبعاد النافذة المبدئية داخل حدود مساحة العمل الفعلية للشاشات الصغيرة (`1024x768` / `1366x768`).
 3. **الاعتماديات والمسارات (`pubspec.yaml` و `AppDatabase`):**
    - إزالة الإضافات غير المستخدمة التي تعتمد على واجهات Windows 10 الحديثة (`flutter_secure_storage`, `printing`).
-   - توفير مسارات بديلة آمنة لقاعدة البيانات والنسخ الاحتياطي والصور عبر `LOCALAPPDATA` / `APPDATA`.
+   - توفير مسارات بديلة آمنة لقاعدة البيانات والنسخ الاحتياطي والصور عبر `LOCALAPPDATA` / `APPDATA` مع تفعيل وضع SQLite المتوافق مع أنظمة الملفات القديمة (WAL Fallback).
 
 ## ملاحظة مهمة جداً عند استخراج ملف التشغيل (EXE) لويندوز 7
 لأن محرك Flutter الرسمي أوقف دعم Windows 7 في الإصدارات الأحدث من `3.27` وما بعدها، **لبناء نسخة `.exe` تشتغل على Windows 7 SP1 بالإضافة إلى Windows 8/10/11**:

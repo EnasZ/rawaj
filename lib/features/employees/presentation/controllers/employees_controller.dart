@@ -4,6 +4,8 @@ import 'package:bizflow/core/database/database_provider.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
 import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
 import 'package:bizflow/features/employees/data/repositories/employees_repository_impl.dart';
 import 'package:bizflow/features/employees/domain/entities/employee_entities.dart';
 import 'package:bizflow/features/employees/domain/repositories/i_employees_repository.dart';
@@ -20,6 +22,8 @@ final manageEmployeesUseCasesProvider = Provider<ManageEmployeesUseCases>((ref) 
 
 class EmployeesState {
   final bool isLoading;
+  final List<BranchEntity> branches;
+  final String? selectedBranchId;
   final List<EmployeeEntity> employees;
   final List<EmployeeAttendanceEntity> attendanceRecords;
   final List<EmployeeFinancialTransactionEntity> transactions;
@@ -29,6 +33,8 @@ class EmployeesState {
 
   const EmployeesState({
     this.isLoading = false,
+    this.branches = const [],
+    this.selectedBranchId,
     this.employees = const [],
     this.attendanceRecords = const [],
     this.transactions = const [],
@@ -43,8 +49,16 @@ class EmployeesState {
   int get totalOutstandingAdvancesMinor =>
       employees.fold<int>(0, (sum, e) => sum + e.outstandingAdvancesMinor);
 
+  String branchNameFor(String branchId) {
+    return branches.where((b) => b.id == branchId).firstOrNull?.nameAr ??
+        branchId;
+  }
+
   EmployeesState copyWith({
     bool? isLoading,
+    List<BranchEntity>? branches,
+    String? selectedBranchId,
+    bool clearSelectedBranch = false,
     List<EmployeeEntity>? employees,
     List<EmployeeAttendanceEntity>? attendanceRecords,
     List<EmployeeFinancialTransactionEntity>? transactions,
@@ -54,6 +68,10 @@ class EmployeesState {
   }) {
     return EmployeesState(
       isLoading: isLoading ?? this.isLoading,
+      branches: branches ?? this.branches,
+      selectedBranchId: clearSelectedBranch
+          ? null
+          : (selectedBranchId ?? this.selectedBranchId),
       employees: employees ?? this.employees,
       attendanceRecords: attendanceRecords ?? this.attendanceRecords,
       transactions: transactions ?? this.transactions,
@@ -65,11 +83,17 @@ class EmployeesState {
 }
 
 class EmployeesController extends Notifier<EmployeesState> {
+  String? _selectedBranchFilterId;
+
   @override
   EmployeesState build() {
     final today = DateTime.now().toIso8601String().substring(0, 10);
     Future.microtask(loadWorkspace);
-    return EmployeesState(isLoading: true, selectedDate: today);
+    return EmployeesState(
+      isLoading: true,
+      selectedBranchId: _selectedBranchFilterId,
+      selectedDate: today,
+    );
   }
 
   AccessContext _resolveAccessContext(String companyId) {
@@ -81,10 +105,35 @@ class EmployeesController extends Notifier<EmployeesState> {
   }
 
   String _resolveBranchId() {
+    if (_selectedBranchFilterId != null && _selectedBranchFilterId!.isNotEmpty) {
+      return _selectedBranchFilterId!;
+    }
+    if (state.branches.isNotEmpty) {
+      return state.branches.first.id;
+    }
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return '';
     return user.defaultBranchId ??
         (user.assignedBranchIds.isNotEmpty ? user.assignedBranchIds.first : '');
+  }
+
+  String _resolveBranchForEmployee(String employeeId) {
+    final matched =
+        state.employees.where((e) => e.id == employeeId).firstOrNull;
+    if (matched != null && matched.branchId.isNotEmpty) {
+      return matched.branchId;
+    }
+    return _resolveBranchId();
+  }
+
+  Future<void> selectBranch(String? branchId) async {
+    _selectedBranchFilterId =
+        (branchId == null || branchId.trim().isEmpty) ? null : branchId;
+    state = state.copyWith(
+      selectedBranchId: _selectedBranchFilterId,
+      clearSelectedBranch: _selectedBranchFilterId == null,
+    );
+    await loadWorkspace();
   }
 
   Future<void> loadWorkspace() async {
@@ -96,32 +145,59 @@ class EmployeesController extends Notifier<EmployeesState> {
     final companyId = user.companyId;
     final ctx = _resolveAccessContext(companyId);
     final useCases = ref.read(manageEmployeesUseCasesProvider);
+    final companyRepo = ref.read(companyRepositoryProvider);
 
     state = state.copyWith(isLoading: true);
+
+    final branchesRes = await companyRepo.getBranchesByCompany(
+      companyId,
+      accessContext: ctx,
+    );
+    final loadedBranches = branchesRes
+        .getRight()
+        .toNullable()
+        ?.where((b) => b.isActive)
+        .toList(growable: false) ??
+        const <BranchEntity>[];
+
+    if (_selectedBranchFilterId != null &&
+        !loadedBranches.any((b) => b.id == _selectedBranchFilterId)) {
+      _selectedBranchFilterId = null;
+    }
+
     final empRes = await useCases.listEmployees(
       accessContext: ctx,
       companyId: companyId,
+      branchId: _selectedBranchFilterId,
     );
     final attRes = await useCases.listAttendance(
       accessContext: ctx,
       companyId: companyId,
+      branchId: _selectedBranchFilterId,
       attendanceDate: state.selectedDate,
     );
     final txRes = await useCases.listEmployeeTransactions(
       accessContext: ctx,
       companyId: companyId,
+      branchId: _selectedBranchFilterId,
     );
 
     empRes.fold(
       (failure) {
         state = state.copyWith(
           isLoading: false,
+          branches: loadedBranches,
+          selectedBranchId: _selectedBranchFilterId,
+          clearSelectedBranch: _selectedBranchFilterId == null,
           errorMessageAr: failure.messageAr,
         );
       },
       (employees) {
         state = state.copyWith(
           isLoading: false,
+          branches: loadedBranches,
+          selectedBranchId: _selectedBranchFilterId,
+          clearSelectedBranch: _selectedBranchFilterId == null,
           employees: employees,
           attendanceRecords: attRes.getRight().toNullable() ?? const [],
           transactions: txRes.getRight().toNullable() ?? const [],
@@ -131,6 +207,7 @@ class EmployeesController extends Notifier<EmployeesState> {
   }
 
   Future<bool> createEmployee({
+    String? branchId,
     required String code,
     required String fullNameAr,
     required String jobTitleAr,
@@ -141,13 +218,16 @@ class EmployeesController extends Notifier<EmployeesState> {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return false;
     final companyId = user.companyId;
-    final branchId = _resolveBranchId();
+    final resolvedBranchId =
+        (branchId != null && branchId.trim().isNotEmpty)
+            ? branchId.trim()
+            : _resolveBranchId();
     final ctx = _resolveAccessContext(companyId);
 
     final res = await ref.read(manageEmployeesUseCasesProvider).createEmployee(
           accessContext: ctx,
           companyId: companyId,
-          branchId: branchId,
+          branchId: resolvedBranchId,
           code: code,
           fullNameAr: fullNameAr,
           jobTitleAr: jobTitleAr,
@@ -161,10 +241,59 @@ class EmployeesController extends Notifier<EmployeesState> {
         state = state.copyWith(errorMessageAr: failure.messageAr);
         return false;
       },
-      (emp) {
-        loadWorkspace();
+      (emp) async {
+        await loadWorkspace();
         state = state.copyWith(
-          successMessageAr: 'تم إضافة الموظف "${emp.fullNameAr}" بنجاح.',
+          successMessageAr:
+              'تم إضافة الموظف "${emp.fullNameAr}" في فرع "${state.branchNameFor(emp.branchId)}" بنجاح.',
+        );
+        return true;
+      },
+    );
+  }
+
+  Future<bool> updateEmployee({
+    required EmployeeEntity existing,
+    required String branchId,
+    required String fullNameAr,
+    required String jobTitleAr,
+    String? departmentAr,
+    String? phone,
+    required int baseSalaryMinor,
+    bool isActive = true,
+  }) async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return false;
+    final companyId = user.companyId;
+    final ctx = _resolveAccessContext(companyId);
+
+    final res = await ref.read(manageEmployeesUseCasesProvider).updateEmployee(
+          accessContext: ctx,
+          companyId: companyId,
+          employeeId: existing.id,
+          branchId: branchId.trim().isEmpty ? existing.branchId : branchId.trim(),
+          fullNameAr: fullNameAr,
+          fullNameEn: existing.fullNameEn,
+          phone: phone,
+          nationalId: existing.nationalId,
+          jobTitleAr: jobTitleAr,
+          departmentAr: departmentAr,
+          employmentType: existing.employmentType,
+          baseSalaryMinor: baseSalaryMinor,
+          isActive: isActive,
+          notes: existing.notes,
+        );
+
+    return res.fold(
+      (failure) {
+        state = state.copyWith(errorMessageAr: failure.messageAr);
+        return false;
+      },
+      (emp) async {
+        await loadWorkspace();
+        state = state.copyWith(
+          successMessageAr:
+              'تم تحديث بيانات "${emp.fullNameAr}" وتخصيصه لفرع "${state.branchNameFor(emp.branchId)}".',
         );
         return true;
       },
@@ -178,7 +307,7 @@ class EmployeesController extends Notifier<EmployeesState> {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return;
     final companyId = user.companyId;
-    final branchId = _resolveBranchId();
+    final branchId = _resolveBranchForEmployee(employeeId);
     final ctx = _resolveAccessContext(companyId);
 
     final res = await ref.read(manageEmployeesUseCasesProvider).recordAttendance(
@@ -190,10 +319,11 @@ class EmployeesController extends Notifier<EmployeesState> {
           status: status,
         );
 
-    res.fold(
-      (failure) => state = state.copyWith(errorMessageAr: failure.messageAr),
-      (_) {
-        loadWorkspace();
+    await res.fold(
+      (failure) async =>
+          state = state.copyWith(errorMessageAr: failure.messageAr),
+      (_) async {
+        await loadWorkspace();
         state = state.copyWith(
           successMessageAr: 'تم تحديث حالة الحضور بنجاح.',
         );
@@ -209,7 +339,7 @@ class EmployeesController extends Notifier<EmployeesState> {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return false;
     final companyId = user.companyId;
-    final branchId = _resolveBranchId();
+    final branchId = _resolveBranchForEmployee(employeeId);
     final ctx = _resolveAccessContext(companyId);
 
     final res =
@@ -228,8 +358,8 @@ class EmployeesController extends Notifier<EmployeesState> {
         state = state.copyWith(errorMessageAr: failure.messageAr);
         return false;
       },
-      (tx) {
-        loadWorkspace();
+      (tx) async {
+        await loadWorkspace();
         state = state.copyWith(
           successMessageAr: 'تم صرف السلفة (${tx.transactionNumber}) بنجاح.',
         );
@@ -250,7 +380,7 @@ class EmployeesController extends Notifier<EmployeesState> {
     final user = ref.read(authControllerProvider).valueOrNull;
     if (user == null) return false;
     final companyId = user.companyId;
-    final branchId = _resolveBranchId();
+    final branchId = _resolveBranchForEmployee(employeeId);
     final ctx = _resolveAccessContext(companyId);
 
     final res =
@@ -273,8 +403,8 @@ class EmployeesController extends Notifier<EmployeesState> {
         state = state.copyWith(errorMessageAr: failure.messageAr);
         return false;
       },
-      (tx) {
-        loadWorkspace();
+      (tx) async {
+        await loadWorkspace();
         state = state.copyWith(
           successMessageAr:
               'تم صرف الراتب (${tx.transactionNumber}) بنجاح.',

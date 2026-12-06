@@ -1335,6 +1335,7 @@ class PosRepositoryImpl implements IPosRepository {
     required AccessContext accessContext,
     required String companyId,
     String? branchId,
+    String? warehouseId,
     int limit = 200,
   }) async {
     if (accessContext.actorCompanyId != companyId) {
@@ -1347,6 +1348,10 @@ class PosRepositoryImpl implements IPosRepository {
       if (branchId != null && branchId.isNotEmpty) {
         filter.write(' AND i.branch_id = ?');
         variables.add(Variable.withString(branchId));
+      }
+      if (warehouseId != null && warehouseId.isNotEmpty) {
+        filter.write(' AND i.warehouse_id = ?');
+        variables.add(Variable.withString(warehouseId));
       }
       variables.add(Variable.withInt(limit));
 

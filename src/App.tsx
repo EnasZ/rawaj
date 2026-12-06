@@ -60,19 +60,8 @@ import {
   Radio,
 } from 'lucide-react';
 import {
-  DEMO_BRANCHES_5,
-  DEMO_CATEGORIES_16,
-  DEMO_COMPANY_ID,
-  DEMO_UNITS_7,
-  INITIAL_INTER_BRANCH_TRANSFERS,
   QUANTITY_SCALE_FACTOR,
   calculateFixedPointWeightTotalMinor,
-  generateDemoCustomers55,
-  generateDemoEmployees18,
-  generateDemoProducts160,
-  generateDemoPurchaseInvoices55,
-  generateDemoSalesInvoices110,
-  generateDemoSuppliers32,
   parseEan13WeightBarcode,
   parseScaleAsciiFrame,
   type BranchScopeMode,
@@ -126,7 +115,23 @@ type DeviceMode = 'desktop' | 'tablet' | 'mobile';
 type RoleCode = 'OWNER' | 'MANAGER' | 'CASHIER' | 'WAREHOUSE' | 'ACCOUNTANT';
 type PosPaymentMode = 'CASH' | 'CREDIT' | 'PARTIAL';
 
-type PosProduct = ExtendedPosProduct;
+type PosProduct = ExtendedPosProduct & {
+  warehouseId?: string;
+  branchId?: string;
+};
+
+interface StockItemRecord {
+  id: string;
+  branchId: string;
+  warehouseId: string;
+  nameAr: string;
+  category: string;
+  qty: number;
+  minQty: number;
+  unitAr: string;
+  warehouseAr: string;
+  wac: number;
+}
 
 interface CartLine {
   product: PosProduct;
@@ -156,7 +161,6 @@ interface CustomerItem {
   creditLimit: number;
   currentBalance: number;
   branchId?: string;
-  isDemoData?: boolean;
 }
 
 interface CustomerLedgerItem {
@@ -176,12 +180,11 @@ interface EmployeeItem {
   fullName: string;
   jobTitle: string;
   branchAr: string;
-  branchId?: string;
+  branchId: string;
   baseSalary: number;
   advanceBalance: number;
   presentDays: number;
   checkedInToday: boolean;
-  isDemoData?: boolean;
 }
 
 interface SupplierItem {
@@ -191,48 +194,7 @@ interface SupplierItem {
   phone: string;
   balance: number;
   lastInvoiceNo: string;
-  isDemoData?: boolean;
 }
-
-const INITIAL_PRODUCTS: PosProduct[] = generateDemoProducts160();
-
-const INITIAL_STOCK = [
-  { id: 's1', branchId: 'demo-br-hq', nameAr: 'أرز بسمتي ملكي هندي فاخر (موزون)', category: 'food', qty: 240, minQty: 40, unitAr: 'كجم', warehouseAr: 'المستودع المركزي الرئيسي (Main HQ Warehouse)', wac: 27.2, isDemoData: true },
-  { id: 's2', branchId: 'demo-br-01', nameAr: 'لحم نعيمي بلدي مفروم (موزون)', category: 'food', qty: 45, minQty: 15, unitAr: 'كجم', warehouseAr: 'مستودع فرع الشمال والتبريد (North Cold Storage)', wac: 53.0, isDemoData: true },
-  { id: 's3', branchId: 'demo-br-hq', nameAr: 'قهوة عربية خولاني محمصة (موزون)', category: 'drinks', qty: 14, minQty: 25, unitAr: 'كجم', warehouseAr: 'المستودع المركزي الرئيسي (Main HQ Warehouse)', wac: 57.8, isDemoData: true },
-  { id: 's4', branchId: 'demo-br-03', nameAr: 'هيل أمريكي جامبو رقم 1 (موزون)', category: 'drinks', qty: 8, minQty: 15, unitAr: 'كجم', warehouseAr: 'مستودع المنطقة الشرقية اللوجستي (East Logistics)', wac: 95.2, isDemoData: true },
-  { id: 's5', branchId: 'demo-br-04', nameAr: 'جبنة رومي معتقة فاخرة (موزون)', category: 'food', qty: 64, minQty: 20, unitAr: 'كجم', warehouseAr: 'مستودع جدة الإقليمي (West Regional Warehouse)', wac: 35.4, isDemoData: true },
-  { id: 's6', branchId: 'demo-br-01', nameAr: 'زيتون أخضر أسباني محشي (موزون)', category: 'food', qty: 11, minQty: 20, unitAr: 'كجم', warehouseAr: 'مستودع فرع الشمال والتبريد (North Cold Storage)', wac: 21.8, isDemoData: true },
-  { id: 's7', branchId: 'demo-br-hq', nameAr: 'زيت دوار الشمس نقي 1.5 لتر', category: 'food', qty: 185, minQty: 30, unitAr: 'عبوة', warehouseAr: 'المستودع المركزي الرئيسي (Main HQ Warehouse)', wac: 14.5, isDemoData: true },
-  { id: 's8', branchId: 'demo-br-02', nameAr: 'أكواب ورقية مزدوجة ومستلزمات تغليف', category: 'supplies', qty: 500, minQty: 150, unitAr: 'عبوة', warehouseAr: 'المستودع المركزي الرئيسي (إمداد الجنوب)', wac: 1.85, isDemoData: true },
-];
-
-const INITIAL_TABLES: DiningTableItem[] = [
-  { id: 't1', number: 1, nameAr: 'طاولة 1', status: 'OCCUPIED', orderTotal: 145.0, sectionAr: 'الصالة الرئيسية', guests: 4 },
-  { id: 't2', number: 2, nameAr: 'طاولة 2', status: 'AVAILABLE', sectionAr: 'الصالة الرئيسية', guests: 2 },
-  { id: 't3', number: 3, nameAr: 'طاولة 3', status: 'OCCUPIED', orderTotal: 90.0, sectionAr: 'الصالة الرئيسية', guests: 3 },
-  { id: 't4', number: 4, nameAr: 'طاولة 4', status: 'AVAILABLE', sectionAr: 'الشرفة الخارجية', guests: 4 },
-  { id: 't5', number: 5, nameAr: 'طاولة 5', status: 'RESERVED', sectionAr: 'الشرفة الخارجية', guests: 6 },
-  { id: 't6', number: 6, nameAr: 'طاولة 6', status: 'AVAILABLE', sectionAr: 'ركن العائلات', guests: 6 },
-  { id: 't7', number: 7, nameAr: 'طاولة 7', status: 'OCCUPIED', orderTotal: 210.0, sectionAr: 'ركن العائلات', guests: 6 },
-  { id: 't8', number: 8, nameAr: 'طاولة 8', status: 'AVAILABLE', sectionAr: 'الصالة الرئيسية', guests: 4 },
-  { id: 't9', number: 9, nameAr: 'طاولة 9', status: 'RESERVED', sectionAr: 'ركن العائلات', guests: 8 },
-  { id: 't10', number: 10, nameAr: 'طاولة 10', status: 'AVAILABLE', sectionAr: 'الشرفة الخارجية', guests: 2 },
-  { id: 't11', number: 11, nameAr: 'طاولة 11', status: 'OCCUPIED', orderTotal: 118.0, sectionAr: 'الصالة الرئيسية', guests: 4 },
-  { id: 't12', number: 12, nameAr: 'طاولة 12', status: 'AVAILABLE', sectionAr: 'الشرفة الخارجية', guests: 4 },
-];
-
-const INITIAL_CUSTOMERS: CustomerItem[] = generateDemoCustomers55();
-
-const INITIAL_LEDGER: CustomerLedgerItem[] = [
-  { id: 'l1', customerId: 'demo-cust-001', dateStr: '2026-11-18 09:15', typeAr: 'فاتورة بيع آجل (UNPAID)', refNo: 'INV-2026-0008', debit: 850, credit: 0, balanceAfter: 850 },
-  { id: 'l2', customerId: 'demo-cust-001', dateStr: '2026-11-19 10:05', typeAr: 'سند قبض نقدي (CUSTOMER_RECEIPT_IN)', refNo: 'RCV-3012', debit: 0, credit: 530, balanceAfter: 320 },
-  { id: 'l3', customerId: 'demo-cust-002', dateStr: '2026-11-20 09:40', typeAr: 'فاتورة دفع جزئي (PARTIAL)', refNo: 'INV-2026-0012', debit: 640, credit: 0, balanceAfter: 640 },
-];
-
-const INITIAL_EMPLOYEES: EmployeeItem[] = generateDemoEmployees18();
-
-const INITIAL_SUPPLIERS: SupplierItem[] = generateDemoSuppliers32();
 
 const ROLE_PERMISSIONS: Record<RoleCode, ScreenId[]> = {
   OWNER: [
@@ -290,10 +252,9 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeRole, setActiveRole] = useState<RoleCode>('OWNER');
 
-  // Demo Company vs User's 3-Device Real Company + Multi-Branch Scope State
+  // Clean Non-Demo Multi-Branch Scope State
   const [companies, setCompanies] = useState([
-    { id: DEMO_COMPANY_ID, nameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية (5 فروع)', currency: 'ر.س', taxNo: '310998877600003', isDemo: true },
-    { id: 'comp-real-01', nameAr: 'شركة أعمال RAWAJ الرئيسية — الفروع الثلاثة المرتبطة (الرئيسي + فرع 2 + فرع 3)', currency: 'ر.س', taxNo: '310445566700003', isDemo: false },
+    { id: 'comp-real-01', nameAr: 'شركة الأعمال الرئيسية', currency: 'ر.س', taxNo: '', isDemo: false },
   ]);
   const [selectedCompanyId, setSelectedCompanyId] = useState('comp-real-01');
   const [branches, setBranches] = useState<DemoBranchRecord[]>([
@@ -301,44 +262,44 @@ export default function App() {
       id: 'real-br-main',
       companyId: 'comp-real-01',
       code: 'BR-MAIN',
-      nameAr: 'الفرع الرئيسي (Main Branch — الجهاز 1)',
+      nameAr: 'الفرع الرئيسي',
       cityAr: 'الرياض',
       warehouseId: 'real-wh-main',
-      warehouseAr: 'المخزن المركزي للفرع الرئيسي',
+      warehouseAr: 'المخزن المركزي الرئيسي',
       isMainBranch: true,
       syncStatus: 'SYNCED',
-      lastSyncAt: '2026-11-23 16:00:00',
+      lastSyncAt: '',
       pendingOutboxCount: 0,
     },
     {
       id: 'real-br-02',
       companyId: 'comp-real-01',
       code: 'BR-02',
-      nameAr: 'فرع 2 (Branch 2 — الجهاز 2)',
+      nameAr: 'فرع 2',
       cityAr: 'الرياض',
       warehouseId: 'real-wh-02',
       warehouseAr: 'مخزن فرع 2',
       isMainBranch: false,
       syncStatus: 'SYNCED',
-      lastSyncAt: '2026-11-23 15:59:45',
+      lastSyncAt: '',
       pendingOutboxCount: 0,
     },
     {
       id: 'real-br-03',
       companyId: 'comp-real-01',
       code: 'BR-03',
-      nameAr: 'فرع 3 (Branch 3 — الجهاز 3)',
+      nameAr: 'فرع 3',
       cityAr: 'الرياض',
       warehouseId: 'real-wh-03',
       warehouseAr: 'مخزن فرع 3',
       isMainBranch: false,
       syncStatus: 'SYNCED',
-      lastSyncAt: '2026-11-23 15:59:30',
-      pendingOutboxCount: 1,
+      lastSyncAt: '',
+      pendingOutboxCount: 0,
     },
-    ...DEMO_BRANCHES_5,
   ]);
   const [selectedBranchId, setSelectedBranchId] = useState('real-br-main');
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState('real-wh-main');
   const [branchScopeMode, setBranchScopeMode] = useState<BranchScopeMode>('ALL_BRANCHES');
 
   // Shared vs Branch-Specific Master Data Policy
@@ -350,18 +311,10 @@ export default function App() {
     requireTransferApproval: true,
   });
 
-  // Demo Data Manager & Electronic Scale Modals
-  const [demoDataInstalled, setDemoDataInstalled] = useState(true);
-  const [demoSalesInvoices, setDemoSalesInvoices] = useState<DemoSalesInvoiceRecord[]>(
-    generateDemoSalesInvoices110
-  );
-  const [demoPurchaseInvoices, setDemoPurchaseInvoices] = useState<DemoPurchaseInvoiceRecord[]>(
-    generateDemoPurchaseInvoices55
-  );
-  const [interBranchTransfers, setInterBranchTransfers] = useState<InterBranchTransferRecord[]>(
-    INITIAL_INTER_BRANCH_TRANSFERS
-  );
-  const [showDemoManagerModal, setShowDemoManagerModal] = useState(false);
+  // Sales / Purchase / Transfers & Scale Modals (Clean Empty Start)
+  const [demoSalesInvoices, setDemoSalesInvoices] = useState<DemoSalesInvoiceRecord[]>([]);
+  const [demoPurchaseInvoices, setDemoPurchaseInvoices] = useState<DemoPurchaseInvoiceRecord[]>([]);
+  const [interBranchTransfers, setInterBranchTransfers] = useState<InterBranchTransferRecord[]>([]);
   const [showScaleSettingsModal, setShowScaleSettingsModal] = useState(false);
 
   // Electronic Weighing Scale State
@@ -394,136 +347,113 @@ export default function App() {
   const [manualWeightKgInput, setManualWeightKgInput] = useState('1.500');
   const [manualWeightReason, setManualWeightReason] = useState('صيانة دورية للميزان الإلكتروني');
 
-  // Login & Setup states
-  const [loginUsername, setLoginUsername] = useState('demo_owner');
-  const [loginPassword, setLoginPassword] = useState('1234');
+  // Login & Setup states (Clean Non-Demo)
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [setupCompanyName, setSetupCompanyName] = useState('شركة الأعمال الذكية الجديدة');
+  const [setupCompanyName, setSetupCompanyName] = useState('');
   const [setupBranchName, setSetupBranchName] = useState('الفرع الرئيسي');
-  const [setupWarehouseName, setSetupWarehouseName] = useState('المخزن المركزي');
+  const [setupWarehouseName, setSetupWarehouseName] = useState('المستودع الرئيسي');
   const [setupCurrency, setSetupCurrency] = useState('ر.س');
-  const [setupOwnerName, setSetupOwnerName] = useState('سلطان الراجحي');
+  const [setupOwnerName, setSetupOwnerName] = useState('');
 
-  // Catalog & Products states
-  const [products, setProducts] = useState<PosProduct[]>(INITIAL_PRODUCTS);
+  // Catalog & Products states (Clean Empty Start)
+  const [products, setProducts] = useState<PosProduct[]>([]);
   const [selectedProductModal, setSelectedProductModal] = useState<PosProduct | null>(null);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [newProdName, setNewProdName] = useState('');
-  const [newProdPrice, setNewProdPrice] = useState('800');
-  const [newProdCost, setNewProdCost] = useState('600');
-  const [newProdStock, setNewProdStock] = useState('30');
-  const [newProdIsWeighed, setNewProdIsWeighed] = useState(true);
-  const [newProdBarcode, setNewProdBarcode] = useState('6281000999');
+  const [newProdPrice, setNewProdPrice] = useState('');
+  const [newProdCost, setNewProdCost] = useState('');
+  const [newProdStock, setNewProdStock] = useState('0');
+  const [newProdIsWeighed, setNewProdIsWeighed] = useState(false);
+  const [newProdBarcode, setNewProdBarcode] = useState('');
+  const [newProdWarehouseId, setNewProdWarehouseId] = useState('real-wh-main');
   const [posQuickGrams, setPosQuickGrams] = useState<number>(250);
 
   // POS states
   const [posCategory, setPosCategory] = useState<'all' | 'drinks' | 'food' | 'sweets' | 'meals'>('all');
   const [posSearch, setPosSearch] = useState('');
   const [posBarcodeInput, setPosBarcodeInput] = useState('');
-  const [showBarcodeSimulator, setShowBarcodeSimulator] = useState(true);
+  const [showBarcodeSimulator, setShowBarcodeSimulator] = useState(false);
   const [lastScannedResult, setLastScannedResult] = useState<{
     status: 'success' | 'error';
     scannedCode: string;
     product?: PosProduct;
     timestamp: string;
   } | null>(null);
-  const [cart, setCart] = useState<CartLine[]>([
-    {
-      product: INITIAL_PRODUCTS[0], // الزهراني غامق (800.00/كجم)
-      qty: 0.25, // 250 جرام
-      qtyScaled: 2500,
-      lineTotalMinor: 20000, // 250 جرام * 800.00 = 200.00
-      discount: 0,
-      weightSource: 'ELECTRONIC_SCALE',
-      readingId: 'scale-rd-init-250g',
-    },
-    {
-      product: INITIAL_PRODUCTS[2], // حبشي هرري (650.00/كجم)
-      qty: 0.125, // 125 جرام (ثمن كجم)
-      qtyScaled: 1250,
-      lineTotalMinor: 8125, // 125 جرام * 650.00 = 81.25
-      discount: 0,
-      weightSource: 'MANUAL_AUTHORIZED',
-      readingId: 'scale-rd-init-125g',
-    },
-  ]);
+  const [cart, setCart] = useState<CartLine[]>([]);
   const [posPaymentMode, setPosPaymentMode] = useState<PosPaymentMode>('CASH');
-  const [posCustomerId, setPosCustomerId] = useState<string>('demo-cust-001');
-  const [posInitialPaid, setPosInitialPaid] = useState<string>('40');
+  const [posCustomerId, setPosCustomerId] = useState<string>('');
+  const [posInitialPaid, setPosInitialPaid] = useState<string>('0');
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
-  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({ 'demo-prd-001': 1 });
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
 
   // Inventory states
   const [invCategory, setInvCategory] = useState<'all' | 'food' | 'drinks' | 'supplies'>('all');
   const [invSearch, setInvSearch] = useState('');
-  const [stockItems, setStockItems] = useState(INITIAL_STOCK);
+  const [stockItems, setStockItems] = useState<StockItemRecord[]>([]);
   const [inventoryModalType, setInventoryModalType] = useState<'none' | 'stocktake' | 'transfer' | 'adjustment'>('none');
-  const [newTransferFromBranchId, setNewTransferFromBranchId] = useState('demo-br-hq');
-  const [newTransferToBranchId, setNewTransferToBranchId] = useState('demo-br-01');
-  const [newTransferProductId, setNewTransferProductId] = useState('demo-prd-001');
-  const [newTransferQty, setNewTransferQty] = useState('25');
 
   // Purchases & Suppliers states
-  const [suppliers, setSuppliers] = useState<SupplierItem[]>(INITIAL_SUPPLIERS);
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
   const [selectedSupplierStatement, setSelectedSupplierStatement] = useState<SupplierItem | null>(null);
 
   // Cash & Shifts states
   const [shiftOpen, setShiftOpen] = useState(true);
-  const [openingCash] = useState(5000);
-  const [cashInflows, setCashInflows] = useState(14850);
-  const [cashOutflows, setCashOutflows] = useState(3200);
-  const [countedCashInput, setCountedCashInput] = useState('16650');
+  const [openingCash] = useState(0);
+  const [cashInflows, setCashInflows] = useState(0);
+  const [cashOutflows, setCashOutflows] = useState(0);
+  const [countedCashInput, setCountedCashInput] = useState('0');
 
   // Restaurant & Cafe states (4 Tabs)
   const [restTab, setRestTab] = useState<'tables' | 'orders' | 'kitchen' | 'recipes'>('tables');
-  const [tables, setTables] = useState<DiningTableItem[]>(INITIAL_TABLES);
+  const [tables, setTables] = useState<DiningTableItem[]>([]);
   const [transferSourceTable, setTransferSourceTable] = useState<number | null>(null);
-  const [kitchenTickets, setKitchenTickets] = useState([
-    { id: 'KDS-101', tableAr: 'طاولة 1', itemsAr: '2× قهوة مختصة V60، 1× كرواسون زبدة', status: 'PREPARING', elapsed: '04:12' },
-    { id: 'KDS-102', tableAr: 'طاولة 3', itemsAr: '1× وجبة الإفطار الملكية الفاخرة، 2× عصير برتقال', status: 'NEW', elapsed: '01:25' },
-  ]);
+  const [kitchenTickets, setKitchenTickets] = useState<
+    { id: string; tableAr: string; itemsAr: string; status: string; elapsed: string }[]
+  >([]);
 
   // Customers & Employees states
-  const [customers, setCustomers] = useState<CustomerItem[]>(INITIAL_CUSTOMERS);
-  const [customerLedger, setCustomerLedger] = useState<CustomerLedgerItem[]>(INITIAL_LEDGER);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('demo-cust-001');
-  const [receiptAmountInput, setReceiptAmountInput] = useState<string>('150');
-  const [employees, setEmployees] = useState<EmployeeItem[]>(INITIAL_EMPLOYEES);
+  const [customers, setCustomers] = useState<CustomerItem[]>([]);
+  const [customerLedger, setCustomerLedger] = useState<CustomerLedgerItem[]>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
+  const [receiptAmountInput, setReceiptAmountInput] = useState<string>('0');
+  const [employees, setEmployees] = useState<EmployeeItem[]>([]);
+  const [empBranchFilter, setEmpBranchFilter] = useState<string>('');
+  const [showAddEmpModal, setShowAddEmpModal] = useState(false);
+  const [newEmpName, setNewEmpName] = useState('');
+  const [newEmpJob, setNewEmpJob] = useState('كاشير / مبيعات');
+  const [newEmpSalary, setNewEmpSalary] = useState('0');
+  const [newEmpBranchId, setNewEmpBranchId] = useState('real-br-main');
 
   // Reports states
   const [reportTab, setReportTab] = useState<'sales' | 'profit' | 'inventory' | 'suppliers' | 'cash' | 'customers' | 'employees'>('sales');
   const [showExportModal, setShowExportModal] = useState(false);
 
-  // Users & Roles states (8 Demo Users across 5 Roles)
-  const [systemUsers, setSystemUsers] = useState([
-    { id: 'u1', username: 'demo_owner', fullName: 'سلطان الراجحي (المالك العام)', role: 'OWNER' as RoleCode, branchAr: 'جميع الفروع (All Branches)', active: true },
-    { id: 'u2', username: 'demo_mgr_hq', fullName: 'فهد العتيبي (مدير الفرع الرئيسي)', role: 'MANAGER' as RoleCode, branchAr: 'الفرع الرئيسي (Main HQ)', active: true },
-    { id: 'u3', username: 'demo_mgr_north', fullName: 'خالد الدوسري (مدير فرع الشمال)', role: 'MANAGER' as RoleCode, branchAr: 'فرع شمال الرياض (Branch 1)', active: true },
-    { id: 'u4', username: 'demo_cashier_1', fullName: 'عمر الحربي (كاشير رئيسي)', role: 'CASHIER' as RoleCode, branchAr: 'الفرع الرئيسي (Main HQ)', active: true },
-    { id: 'u5', username: 'demo_cashier_2', fullName: 'سعد القحطاني (كاشير الشمال)', role: 'CASHIER' as RoleCode, branchAr: 'فرع شمال الرياض (Branch 1)', active: true },
-    { id: 'u6', username: 'demo_cashier_3', fullName: 'ماجد الغامدي (كاشير الشرقية)', role: 'CASHIER' as RoleCode, branchAr: 'فرع المنطقة الشرقية (Branch 3)', active: true },
-    { id: 'u7', username: 'demo_wh_keeper', fullName: 'ياسر الشهري (أمين المستودع المركزي)', role: 'WAREHOUSE' as RoleCode, branchAr: 'الفرع الرئيسي (Main HQ)', active: true },
-    { id: 'u8', username: 'demo_accountant', fullName: 'نبيل السبيعي (المحاسب المالي)', role: 'ACCOUNTANT' as RoleCode, branchAr: 'الفرع الرئيسي (Main HQ)', active: true },
-  ]);
+  // Users & Roles states
+  const [systemUsers, setSystemUsers] = useState<
+    { id: string; username: string; fullName: string; role: RoleCode; branchAr: string; active: boolean }[]
+  >([]);
 
   // Backup & Sync states
   const [encryptBackup, setEncryptBackup] = useState(true);
-  const [driveConnected, setDriveConnected] = useState(true);
-  const [backupsList, setBackupsList] = useState([
-    { id: 'BAK-003', fileName: 'rawaj_v11_20261122_1000.sqlite.enc', encrypted: true, size: '5.4 MB', date: '2026-11-22 10:00', status: 'VERIFIED' },
-    { id: 'BAK-002', fileName: 'rawaj_v11_20261121_2300.sqlite.enc', encrypted: true, size: '5.1 MB', date: '2026-11-21 23:00', status: 'UPLOADED_DRIVE' },
-  ]);
-  const [pendingOutbox, setPendingOutbox] = useState(5);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [backupsList, setBackupsList] = useState<
+    { id: string; fileName: string; encrypted: boolean; size: string; date: string; status: string }[]
+  >([]);
+  const [pendingOutbox, setPendingOutbox] = useState(0);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const isDark = themeMode === 'dark';
   const isAr = lang === 'ar';
+  const isDark = themeMode === 'dark';
   const activeCompany = companies.find((c) => c.id === selectedCompanyId) ?? companies[0];
   const companyBranches = branches.filter((b) => b.companyId === selectedCompanyId);
   const activeBranch = companyBranches.find((b) => b.id === selectedBranchId) ?? companyBranches[0] ?? branches[0];
-  const currency = activeCompany.currency;
+  const activeWarehouseBranch =
+    companyBranches.find((b) => b.warehouseId === selectedWarehouseId) ?? activeBranch;
+  const currency = activeCompany?.currency ?? 'ر.س';
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -561,31 +491,6 @@ export default function App() {
         sourceTransport: 'LOCAL_REALTIME_BUS',
       };
     }
-    // 2. Demo company 5 branches (demo-comp-rawaj-01)
-    DEMO_BRANCHES_5.forEach((dbBranch, index) => {
-      const mappedSyncStatus: BranchSyncStatus =
-        dbBranch.syncStatus === 'OFFLINE_QUEUED'
-          ? 'OFFLINE'
-          : dbBranch.syncStatus === 'PENDING'
-          ? 'SYNCING'
-          : 'SYNCED';
-      map[dbBranch.id] = {
-        id: `${DEMO_COMPANY_ID}_${dbBranch.id}`,
-        companyId: DEMO_COMPANY_ID,
-        companyNameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية (5 فروع)',
-        branchId: dbBranch.id,
-        branchCode: dbBranch.code,
-        branchNameAr: dbBranch.nameAr,
-        deviceId: `DEV-DEMO-0${index + 1}`,
-        deviceLabelAr: `DEV-DEMO-0${index + 1} (${dbBranch.cityAr})`,
-        isConnected: dbBranch.syncStatus !== 'OFFLINE_QUEUED',
-        syncStatus: mappedSyncStatus,
-        pendingOutboxCount: dbBranch.pendingOutboxCount,
-        lastHeartbeatIso: nowIso,
-        ownerId: 'local-multi-device-session',
-        sourceTransport: 'LOCAL_REALTIME_BUS',
-      };
-    });
     return map;
   });
 
@@ -658,7 +563,7 @@ export default function App() {
       id: `${branch.companyId}_${branch.id}`,
       companyId: branch.companyId,
       companyNameAr:
-        companies.find((c) => c.id === branch.companyId)?.nameAr ?? activeCompany.nameAr,
+        companies.find((c) => c.id === branch.companyId)?.nameAr ?? activeCompany?.nameAr ?? '',
       branchId: branch.id,
       branchCode: branch.code,
       branchNameAr: branch.nameAr,
@@ -717,7 +622,7 @@ export default function App() {
       id: `${branch.companyId}_${branch.id}`,
       companyId: branch.companyId,
       companyNameAr:
-        companies.find((c) => c.id === branch.companyId)?.nameAr ?? activeCompany.nameAr,
+        companies.find((c) => c.id === branch.companyId)?.nameAr ?? activeCompany?.nameAr ?? '',
       branchId: branch.id,
       branchCode: branch.code,
       branchNameAr: branch.nameAr,
@@ -855,57 +760,23 @@ export default function App() {
   const scopedTotalPurchases =
     scopedPurchaseInvoices.reduce((acc, pur) => acc + pur.totalMinor, 0) / 100;
 
-  // Demo Data Manager Actions: Seed / Reset (preserving real companies) / Regenerate (idempotent)
-  const handleSeedDemoData = () => {
-    setCompanies((prev) => {
-      const withoutDemo = prev.filter((c) => c.id !== DEMO_COMPANY_ID);
-      return [
-        { id: DEMO_COMPANY_ID, nameAr: 'RAWAJ Enterprise Group — مجموعة الأعمال التجريبية (5 فروع)', currency: 'ر.س', taxNo: '310998877600003', isDemo: true },
-        ...withoutDemo,
-      ];
-    });
-    setBranches((prev) => {
-      const realOnly = prev.filter((b) => b.companyId !== DEMO_COMPANY_ID);
-      return [...realOnly, ...DEMO_BRANCHES_5];
-    });
-    setProducts(generateDemoProducts160());
-    setDemoSalesInvoices(generateDemoSalesInvoices110());
-    setDemoPurchaseInvoices(generateDemoPurchaseInvoices55());
-    setCustomers(generateDemoCustomers55());
-    setSuppliers(generateDemoSuppliers32());
-    setEmployees(generateDemoEmployees18());
-    setInterBranchTransfers(INITIAL_INTER_BRANCH_TRANSFERS);
-    setStockItems(INITIAL_STOCK);
-    setSelectedCompanyId(DEMO_COMPANY_ID);
-    setSelectedBranchId('demo-br-hq');
-    setDemoDataInstalled(true);
-    triggerToast(
-      'تم توليد البيانات التجريبية الشاملة بنجاح: 5 فروع، 4 مخازن، 160 صنفاً (منها 32 صنفاً موزوناً)، 110 فواتير مبيعات، 55 فاتورة شراء، 55 عميلاً، 32 مورداً، 18 موظفاً.'
-    );
-  };
-
-  const handleResetDemoDataOnly = () => {
-    setProducts((prev) => prev.filter((p) => !p.isDemoData));
-    setDemoSalesInvoices((prev) => prev.filter((i) => !i.isDemoData));
-    setDemoPurchaseInvoices((prev) => prev.filter((p) => !p.isDemoData));
-    setCustomers((prev) => prev.filter((c) => !c.isDemoData));
-    setSuppliers((prev) => prev.filter((s) => !s.isDemoData));
-    setEmployees((prev) => prev.filter((e) => !e.isDemoData));
-    setStockItems((prev) => prev.filter((s) => !s.isDemoData));
-    setBranches((prev) => prev.filter((b) => b.companyId !== DEMO_COMPANY_ID));
-    setSelectedCompanyId('comp-real-01');
-    setSelectedBranchId('real-br-main');
-    setBranchScopeMode('ALL_BRANCHES');
-    setDemoDataInstalled(false);
-    triggerToast(
-      'تم حذف البيانات التجريبية فقط (demo-comp-rawaj-01) بنجاح مع الحفاظ الكامل على الفروع الثلاثة لشركتك (الفرع الرئيسي + فرع 2 + فرع 3).'
-    );
-  };
-
-  const handleRegenerateDemoData = () => {
-    handleResetDemoDataOnly();
-    handleSeedDemoData();
-    triggerToast('تمت إعادة توليد البيانات التجريبية بالكامل بدون أي تكرار للسجلات.');
+  // Clean-Start Wipe Action (Removes all saved records and resets to Company Setup)
+  const handleWipeAllSavedDataToCleanStart = () => {
+    setProducts([]);
+    setDemoSalesInvoices([]);
+    setDemoPurchaseInvoices([]);
+    setCustomers([]);
+    setCustomerLedger([]);
+    setSuppliers([]);
+    setEmployees([]);
+    setInterBranchTransfers([]);
+    setStockItems([]);
+    setCart([]);
+    setBackupsList([]);
+    setCashInflows(0);
+    setCashOutflows(0);
+    setActiveScreen('setup');
+    triggerToast('تم مسح كافة البيانات المحفوظة والعودة إلى نسخة نظيفة تماماً بدون أي بيانات تجريبية.');
   };
 
   // Electronic Weighing Scale Actions
@@ -1356,22 +1227,33 @@ export default function App() {
     );
   };
 
-  const filteredPosProducts = products.filter((p) => {
+  const filteredWarehouseProducts = products.filter((p) => {
+    if (selectedWarehouseId && p.warehouseId !== selectedWarehouseId) return false;
+    return true;
+  });
+
+  const filteredPosProducts = filteredWarehouseProducts.filter((p) => {
     if (posCategory !== 'all' && p.category !== posCategory) return false;
     if (posSearch.trim() && !p.nameAr.includes(posSearch.trim()) && !p.barcode.includes(posSearch.trim())) return false;
     return true;
   });
 
   const filteredStock = stockItems.filter((s) => {
+    if (selectedWarehouseId && s.warehouseId !== selectedWarehouseId) return false;
     if (invCategory !== 'all' && s.category !== invCategory) return false;
     if (invSearch.trim() && !s.nameAr.includes(invSearch.trim())) return false;
+    return true;
+  });
+
+  const filteredEmployees = employees.filter((emp) => {
+    if (empBranchFilter && emp.branchId !== empBranchFilter) return false;
     return true;
   });
 
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId) ?? customers[0];
   const selectedCustomerEntries = customerLedger.filter((e) => e.customerId === selectedCustomer?.id);
   const expectedCash = openingCash + cashInflows - cashOutflows;
-  const lowStockAlertsCount = stockItems.filter((s) => s.qty <= s.minQty).length;
+  const lowStockAlertsCount = filteredStock.filter((s) => s.qty <= s.minQty).length;
 
   const ALL_SIDEBAR_SCREENS: { id: ScreenId; labelAr: string; labelEn: string; icon: React.ElementType }[] = [
     { id: 'dashboard', labelAr: '4. الرئيسية (Dashboard)', labelEn: '4. Home Dashboard', icon: Home },
@@ -1514,14 +1396,6 @@ export default function App() {
               <Scale className="w-3.5 h-3.5" />
               <span>الميزان الإلكتروني ({scaleReading.weightKg.toFixed(3)} kg)</span>
             </button>
-
-            <button
-              onClick={() => setShowDemoManagerModal(true)}
-              className="px-2.5 py-1 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold flex items-center gap-1 cursor-pointer shadow-2xs"
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span>مدير البيانات التجريبية</span>
-            </button>
           </div>
         </div>
       </div>
@@ -1639,7 +1513,7 @@ export default function App() {
 
                 <button
                   onClick={() => {
-                    triggerToast(`مرحباً بك! تم التحقق من الحساب وتحميل صلاحيات (${activeRole}) للفرع (${activeBranch.nameAr}).`);
+                    triggerToast(`مرحباً بك! تم التحقق من الحساب وتحميل صلاحيات (${activeRole}) للفرع (${activeBranch?.nameAr ?? ''}).`);
                     setActiveScreen('dashboard');
                   }}
                   className="w-full py-3 rounded-2xl bg-[#0A2547] hover:bg-[#0E5CAD] text-white font-extrabold text-sm shadow-md transition cursor-pointer flex items-center justify-center gap-2"
@@ -1722,6 +1596,7 @@ export default function App() {
                   onClick={() => {
                     const newCompId = `comp-${companies.length + 1}`;
                     const newBrId = `br-${branches.length + 1}`;
+                    const newWhId = `wh-${branches.length + 1}`;
                     setCompanies((p) => [...p, { id: newCompId, nameAr: setupCompanyName, currency: setupCurrency, taxNo: '310556677800003', isDemo: false }]);
                     setBranches((p) => [
                       ...p,
@@ -1731,16 +1606,20 @@ export default function App() {
                         code: `BR-0${branches.length + 1}`,
                         nameAr: setupBranchName,
                         cityAr: 'الرياض',
-                        warehouseId: `wh-${branches.length + 1}`,
+                        warehouseId: newWhId,
                         warehouseAr: setupWarehouseName,
                         isMainBranch: true,
                         syncStatus: 'SYNCED',
-                        lastSyncAt: '2026-11-22 10:30:00',
+                        lastSyncAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
                         pendingOutboxCount: 0,
                       },
                     ]);
                     setSelectedCompanyId(newCompId);
                     setSelectedBranchId(newBrId);
+                    setSelectedWarehouseId(newWhId);
+                    setNewProdWarehouseId(newWhId);
+                    setNewEmpBranchId(newBrId);
+                    setEmpBranchFilter('');
                     triggerToast(`تم إنشاء الشركة (${setupCompanyName}) والفرع (${setupBranchName}) والمخزن (${setupWarehouseName}) بنجاح!`);
                     setActiveScreen('dashboard');
                   }}
@@ -1773,10 +1652,10 @@ export default function App() {
                     </span>
                   </div>
                   <div className="text-[11px] text-[#2B4666] dark:text-sky-200/80">
-                    {activeCompany.nameAr} •{' '}
+                    {activeCompany?.nameAr ?? ''} •{' '}
                     {branchScopeMode === 'ALL_BRANCHES'
                       ? `جميع الفروع الموحدة (${companyBranches.length} فروع)`
-                      : activeBranch.nameAr}
+                      : (activeBranch?.nameAr ?? '')}
                   </div>
                 </div>
               </div>
@@ -1790,7 +1669,10 @@ export default function App() {
                     const compId = e.target.value;
                     setSelectedCompanyId(compId);
                     const firstBr = branches.find((b) => b.companyId === compId);
-                    if (firstBr) setSelectedBranchId(firstBr.id);
+                    if (firstBr) {
+                      setSelectedBranchId(firstBr.id);
+                      setSelectedWarehouseId(firstBr.warehouseId);
+                    }
                     triggerToast('تم تبديل الشركة النشطة وتحديث البيانات المالية.');
                   }}
                   className="bg-transparent font-extrabold text-[#0A2547] dark:text-white focus:outline-none cursor-pointer"
@@ -1817,6 +1699,9 @@ export default function App() {
                     } else {
                       const targetBr = companyBranches.find((b) => b.id === val);
                       setSelectedBranchId(val);
+                      if (targetBr) {
+                        setSelectedWarehouseId(targetBr.warehouseId);
+                      }
                       setBranchScopeMode(targetBr?.isMainBranch ? 'MAIN_BRANCH' : 'SPECIFIC_BRANCH');
                       triggerToast(`تم تخصيص العرض لفرع: ${targetBr?.nameAr ?? val}`);
                     }
@@ -1950,7 +1835,7 @@ export default function App() {
                           <span className="text-xs">{currency}</span>
                         </div>
                         <div className="text-[11px] font-bold text-emerald-600 mt-1">
-                          النطاق: {branchScopeMode === 'ALL_BRANCHES' ? 'كل الفروع (5 فروع)' : activeBranch.code} • الوردية: {expectedCash.toLocaleString()} {currency}
+                          النطاق: {branchScopeMode === 'ALL_BRANCHES' ? `كل الفروع (${companyBranches.length})` : (activeBranch?.code ?? '—')} • الوردية: {expectedCash.toLocaleString()} {currency}
                         </div>
                       </div>
 
@@ -1979,12 +1864,12 @@ export default function App() {
                       </div>
 
                       <div className="rounded-2xl p-4 bg-white/75 dark:bg-slate-800/80 border border-white shadow-xs">
-                        <div className="text-xs font-bold text-slate-500">الكتالوج والعملاء والموظفون</div>
+                        <div className="text-xs font-bold text-slate-500">المستودع النشط والعملاء والموظفون</div>
                         <div className="text-lg font-black text-[#0A2547] dark:text-white mt-1">
-                          {products.length} صنفاً • {customers.length} عميلاً • {employees.length} موظفاً
+                          {filteredWarehouseProducts.length} صنفاً • {customers.length} عميلاً • {employees.length} موظفاً
                         </div>
                         <div className="text-[11px] font-bold text-amber-600 mt-1">
-                          {DEMO_CATEGORIES_16.length} تصنيفاً • {DEMO_UNITS_7.length} وحدات • نواقص المخزون: {lowStockAlertsCount}
+                          المخزن: {activeWarehouseBranch?.warehouseAr ?? '—'} • نواقص المخزون: {lowStockAlertsCount}
                         </div>
                       </div>
                     </div>
@@ -2017,7 +1902,7 @@ export default function App() {
                             <p className="text-xs text-slate-500 dark:text-slate-300 mt-0.5">
                               معمارية الشركات المتعددة (Multi-Company): الشركة النشطة{' '}
                               <span className="font-extrabold text-[#0E5CAD] dark:text-sky-300">
-                                [{activeCompany.nameAr}]
+                                [{activeCompany?.nameAr ?? ''}]
                               </span>{' '}
                               • الفروع المتصلة الآن:{' '}
                               <span className="font-extrabold text-emerald-600">
@@ -2039,34 +1924,6 @@ export default function App() {
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             <span>تفعيل الفروع الثلاثة (الرئيسي + فرع 2 + فرع 3)</span>
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              const nextCompanyId =
-                                selectedCompanyId === 'comp-real-01' ? DEMO_COMPANY_ID : 'comp-real-01';
-                              const nextCompanyBranches = branches.filter(
-                                (b) => b.companyId === nextCompanyId
-                              );
-                              setSelectedCompanyId(nextCompanyId);
-                              if (nextCompanyBranches.length > 0) {
-                                setSelectedBranchId(nextCompanyBranches[0].id);
-                              }
-                              setBranchScopeMode('ALL_BRANCHES');
-                              triggerToast(
-                                nextCompanyId === 'comp-real-01'
-                                  ? 'تم التبديل إلى شركتك الرئيسية (3 أجهزة مرتبطة: الفرع الرئيسي + فرع 2 + فرع 3).'
-                                  : 'تم التبديل إلى الشركة التجريبية (RAWAJ Enterprise Group — 5 فروع).'
-                              );
-                            }}
-                            className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 font-extrabold text-[#0A2547] dark:text-sky-200 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Building2 className="w-3.5 h-3.5" />
-                            <span>
-                              {selectedCompanyId === 'comp-real-01'
-                                ? 'عرض الشركة التجريبية (5 فروع)'
-                                : 'عرض شركتك الرئيسية (3 فروع)'}
-                            </span>
                           </button>
 
                           {cloudUser ? (
@@ -2201,14 +2058,14 @@ export default function App() {
                       <div className="lg:col-span-9 flex flex-col justify-between gap-4">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                           {[
-                            { id: 'inventory' as ScreenId, title: 'المخازن', subtitle: '4 مستودعات • جرد وتحويلات', icon: Warehouse },
+                            { id: 'inventory' as ScreenId, title: 'المخازن', subtitle: `${companyBranches.length} مستودعات • جرد وتحويلات`, icon: Warehouse },
                             { id: 'pos' as ScreenId, title: 'المبيعات والميزان', subtitle: 'نقدي • آجل • ميزان إلكتروني', icon: ShoppingCart },
                             { id: 'cash' as ScreenId, title: 'الحسابات', subtitle: 'الخزينة والورديات والمصروفات', icon: Calculator },
                             { id: 'reports' as ScreenId, title: 'التقارير', subtitle: 'تحليلات الفروع والأرباح', icon: TrendingUp },
-                            { id: 'companies' as ScreenId, title: 'الفروع (5)', subtitle: 'الرئيسي HQ + 4 فروع إقليمية', icon: Users },
+                            { id: 'companies' as ScreenId, title: `الفروع (${companyBranches.length})`, subtitle: 'الرئيسي والفروع التابعة', icon: Users },
                             { id: 'companies' as ScreenId, title: 'الشركات', subtitle: 'الهيكل المؤسسي والضريبي', icon: Building2 },
-                            { id: 'catalog' as ScreenId, title: 'الأصناف (160)', subtitle: '32 صنفاً موزوناً + 128 باركود', icon: Store },
-                            { id: 'restaurant' as ScreenId, title: 'المطاعم والكافيهات', subtitle: '12 طاولة والطلبات والمطبخ', icon: ChefHat },
+                            { id: 'catalog' as ScreenId, title: `الأصناف (${filteredWarehouseProducts.length})`, subtitle: 'أصناف المستودع المختار فقط', icon: Store },
+                            { id: 'restaurant' as ScreenId, title: 'المطاعم والكافيهات', subtitle: `${tables.length} طاولة والطلبات والمطبخ`, icon: ChefHat },
                           ].map((card, i) => {
                             const IconComp = card.icon;
                             return (
@@ -2230,12 +2087,12 @@ export default function App() {
                           })}
                         </div>
 
-                        {/* Secondary Quick-Access Bar for Customers, Employees, Purchases, Scale, Demo Data */}
+                        {/* Secondary Quick-Access Bar for Customers, Employees, Purchases, Scale */}
                         <div className="flex flex-wrap items-center gap-2">
                           {[
                             { id: 'customers' as ScreenId, label: `العملاء (${customers.length}) والبيع الآجل`, icon: UserCheck },
                             { id: 'employees' as ScreenId, label: `الموظفون (${employees.length}) والرواتب`, icon: Briefcase },
-                            { id: 'purchases' as ScreenId, label: `المشتريات (55) والموردون (${suppliers.length})`, icon: Truck },
+                            { id: 'purchases' as ScreenId, label: `المشتريات (${scopedPurchaseInvoices.length}) والموردون (${suppliers.length})`, icon: Truck },
                             { id: 'users' as ScreenId, label: `المستخدمون (${systemUsers.length}) والصلاحيات`, icon: ShieldCheck },
                             { id: 'backup' as ScreenId, label: 'النسخ الاحتياطي والمزامنة', icon: CloudUpload },
                             { id: 'settings' as ScreenId, label: 'الإعدادات', icon: Settings },
@@ -2261,7 +2118,7 @@ export default function App() {
                           <div className="md:col-span-7 space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-sm font-extrabold">
-                                أداء الأعمال الشهري ({branchScopeMode === 'ALL_BRANCHES' ? 'مجمع لجميع الفروع' : activeBranch.nameAr})
+                                أداء الأعمال الشهري ({branchScopeMode === 'ALL_BRANCHES' ? 'مجمع لجميع الفروع' : (activeBranch?.nameAr ?? '')})
                               </span>
                               <button
                                 onClick={() => navigateTo('reports')}
@@ -2292,10 +2149,10 @@ export default function App() {
                           <div className="md:col-span-5 space-y-2 border-r border-slate-200 dark:border-slate-700 pr-4 text-xs">
                             <div className="font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                               <AlertTriangle className="w-4 h-4" />
-                              <span>تنبيهات نقص المخزون والميزان والوردية</span>
+                              <span>ملخص المستودع والذمم ({activeWarehouseBranch?.warehouseAr ?? '—'})</span>
                             </div>
-                            <div>• قهوة عربية خولاني محمصة: متبقي 14 كجم (تحت حد الطلب 25 كجم)</div>
-                            <div>• هيل أمريكي جامبو رقم 1: متبقي 8 كجم (تحت حد الطلب 15 كجم)</div>
+                            <div>• أصناف المستودع المختار: {filteredWarehouseProducts.length} صنف</div>
+                            <div>• نواقص المخزون في المستودع: {lowStockAlertsCount}</div>
                             <div>• ذمم العملاء القائمة: {customers.reduce((s, c) => s + c.currentBalance, 0).toLocaleString()} {currency}</div>
                           </div>
                         </div>
@@ -2315,12 +2172,12 @@ export default function App() {
                         <div className="my-4 space-y-1.5 bg-white/10 rounded-2xl p-3.5 border border-white/15 text-xs">
                           <div className="flex justify-between">
                             <span>الشركة:</span>
-                            <span className="font-bold truncate max-w-[130px]">{activeCompany.nameAr}</span>
+                            <span className="font-bold truncate max-w-[130px]">{activeCompany?.nameAr ?? ''}</span>
                           </div>
                           <div className="flex justify-between">
                             <span>نطاق الفروع:</span>
                             <span className="font-bold">
-                              {branchScopeMode === 'ALL_BRANCHES' ? 'جميع الفروع (5)' : activeBranch.code}
+                              {branchScopeMode === 'ALL_BRANCHES' ? `جميع الفروع (${companyBranches.length})` : (activeBranch?.code ?? '—')}
                             </span>
                           </div>
                           <div className="flex justify-between">
@@ -2352,17 +2209,10 @@ export default function App() {
                       <div className="flex items-center gap-2">
                         <Building2 className="w-6 h-6 text-[#0E5CAD]" />
                         <h2 className="text-xl font-extrabold">
-                          5. إدارة الشركات والفروع (الفرع الرئيسي HQ + 4 فروع) والمستودعات وسياسة مشاركة البيانات
+                          5. إدارة الشركات والفروع ({companyBranches.length} فروع) والمستودعات وسياسة مشاركة البيانات
                         </h2>
                       </div>
                       <div className="flex gap-2">
-                        <button
-                          onClick={() => setShowDemoManagerModal(true)}
-                          className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Database className="w-4 h-4" />
-                          <span>مدير البيانات التجريبية</span>
-                        </button>
                         <button
                           onClick={() => setActiveScreen('setup')}
                           className="px-4 py-2 rounded-xl bg-[#0A2547] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
@@ -2398,13 +2248,14 @@ export default function App() {
                               : 'bg-slate-100 dark:bg-slate-700'
                           }`}
                         >
-                          جميع الفروع الموحدة (All 5 Branches)
+                          جميع الفروع الموحدة ({companyBranches.length})
                         </button>
                         {companyBranches.map((br) => (
                           <button
                             key={br.id}
                             onClick={() => {
                               setSelectedBranchId(br.id);
+                              setSelectedWarehouseId(br.warehouseId);
                               setBranchScopeMode(br.isMainBranch ? 'MAIN_BRANCH' : 'SPECIFIC_BRANCH');
                             }}
                             className={`px-3 py-1.5 rounded-xl font-extrabold cursor-pointer ${
@@ -2419,7 +2270,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Companies & Their 5 Branches / 4 Warehouses */}
+                    {/* Companies & Their Branches / Warehouses */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {companies.map((c) => (
                         <div
@@ -2436,7 +2287,10 @@ export default function App() {
                               onClick={() => {
                                 setSelectedCompanyId(c.id);
                                 const firstBr = branches.find((b) => b.companyId === c.id);
-                                if (firstBr) setSelectedBranchId(firstBr.id);
+                                if (firstBr) {
+                                  setSelectedBranchId(firstBr.id);
+                                  setSelectedWarehouseId(firstBr.warehouseId);
+                                }
                                 triggerToast(`تم اختيار (${c.nameAr}) كشركة نشطة.`);
                               }}
                               className="px-3 py-1 rounded-lg bg-white/20 text-xs font-bold cursor-pointer"
@@ -2445,8 +2299,7 @@ export default function App() {
                             </button>
                           </div>
                           <div className="text-xs opacity-80 mt-1">
-                            الرقم الضريبي: {c.taxNo} • العملة الأساسية: {c.currency} •{' '}
-                            {c.isDemo ? 'بيانات تجريبية معزولة (DEMO)' : 'شركة أعمال حقيقية محفوظة'}
+                            الرقم الضريبي: {c.taxNo} • العملة الأساسية: {c.currency} • شركة أعمال حقيقية محفوظة
                           </div>
                           <div className="mt-4 pt-3 border-t border-white/20 space-y-2 text-xs">
                             <div className="font-bold">الفروع والمستودعات وحالة المزامنة:</div>
@@ -2480,7 +2333,7 @@ export default function App() {
                         <label className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900">
                           <input type="checkbox" checked={masterDataPolicy.shareProductCatalog} readOnly />
                           <span>
-                            <strong>كتالوج الأصناف والباركود والوحدات:</strong> مشترك على مستوى الشركة (160 صنفاً، 16 تصنيفاً، 7 وحدات)
+                            <strong>تخصيص الأصناف لكل مستودع:</strong> عرض أصناف كل مستودع بشكل مستقل ({filteredWarehouseProducts.length} صنف في المستودع المختار)
                           </span>
                         </label>
                         <label className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900 cursor-pointer">
@@ -2530,75 +2383,98 @@ export default function App() {
                       <div className="flex items-center gap-2">
                         <Store className="w-6 h-6 text-[#0E5CAD]" />
                         <h2 className="text-xl font-extrabold">
-                          6. الأصناف والكتالوج ({products.length} صنفاً • {DEMO_CATEGORIES_16.length} تصنيفاً • {DEMO_UNITS_7.length} وحدات • 32 صنفاً موزوناً)
+                          6. الأصناف والكتالوج — {activeWarehouseBranch?.warehouseAr ?? 'اختر المستودع'} ({filteredWarehouseProducts.length} صنفاً)
                         </h2>
                       </div>
-                      <button
-                        onClick={() => setShowAddProductModal(true)}
-                        className="px-4 py-2 rounded-xl bg-[#0A2547] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>إضافة صنف جديد</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={selectedWarehouseId}
+                          onChange={(e) => setSelectedWarehouseId(e.target.value)}
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 text-xs font-extrabold cursor-pointer"
+                        >
+                          {companyBranches.map((br) => (
+                            <option key={br.warehouseId} value={br.warehouseId}>
+                              المستودع: {br.warehouseAr} ({br.nameAr})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() => {
+                            setNewProdWarehouseId(selectedWarehouseId);
+                            setShowAddProductModal(true);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#0A2547] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>إضافة صنف للمستودع</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 max-h-[540px] overflow-y-auto pr-1">
-                      {products.slice(0, 48).map((prod) => (
-                        <div
-                          key={prod.id}
-                          className="rounded-2xl p-4 bg-white/80 dark:bg-slate-800 border border-white shadow-xs flex flex-col justify-between gap-3"
-                        >
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                              <span>{prod.sku}</span>
-                              <span>باركود: {prod.barcode}</span>
+                    {filteredWarehouseProducts.length === 0 ? (
+                      <div className="rounded-2xl p-10 bg-white/75 dark:bg-slate-800 border border-white text-center text-sm font-bold text-slate-500">
+                        لا توجد أصناف مسجلة في ({activeWarehouseBranch?.warehouseAr ?? 'هذا المستودع'}) حالياً — اضغط على «إضافة صنف للمستودع» لبدء التسجيل.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 max-h-[540px] overflow-y-auto pr-1">
+                        {filteredWarehouseProducts.slice(0, 48).map((prod) => (
+                          <div
+                            key={prod.id}
+                            className="rounded-2xl p-4 bg-white/80 dark:bg-slate-800 border border-white shadow-xs flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono">
+                                <span>{prod.sku}</span>
+                                <span>باركود: {prod.barcode}</span>
+                              </div>
+                              <div className="font-extrabold text-sm flex items-center justify-between gap-1">
+                                <span>{prod.nameAr}</span>
+                                {prod.isSoldByWeight && (
+                                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 text-[10px] font-extrabold shrink-0">
+                                    ميزان إلكتروني
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-500">
+                                {prod.categoryNameAr} • الوحدة: {prod.unitAr}
+                              </div>
+                              <div className="text-[11px] text-[#0E5CAD] font-bold">
+                                التحويل: {prod.conversionText}
+                              </div>
                             </div>
-                            <div className="font-extrabold text-sm flex items-center justify-between gap-1">
-                              <span>{prod.nameAr}</span>
-                              {prod.isSoldByWeight && (
-                                <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 text-[10px] font-extrabold shrink-0">
-                                  ميزان إلكتروني
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                              <div>
+                                <span className="font-extrabold text-sm text-[#0A2547] dark:text-sky-300 block">
+                                  {prod.price.toFixed(2)} {currency} / {prod.unitCode}
                                 </span>
-                              )}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {prod.categoryNameAr} • الوحدة: {prod.unitAr}
-                            </div>
-                            <div className="text-[11px] text-[#0E5CAD] font-bold">
-                              التحويل: {prod.conversionText}
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
-                            <div>
-                              <span className="font-extrabold text-sm text-[#0A2547] dark:text-sky-300 block">
-                                {prod.price.toFixed(2)} {currency} / {prod.unitCode}
-                              </span>
-                              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                                الرصيد المتاح: {prod.stockQty ?? 30} {prod.unitCode === 'KG' ? 'كجم (30,000 جم)' : 'وحدة'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                onClick={() => setSelectedProductModal(prod)}
-                                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold cursor-pointer"
-                              >
-                                التفاصيل
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setProducts((p) => p.filter((x) => x.id !== prod.id));
-                                  triggerToast(`تم أرشفة الصنف (${prod.nameAr}) مع الحفاظ على سجل الفواتير السابقة.`);
-                                }}
-                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                title="أرشفة / حذف آمن"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                  الرصيد المتاح: {prod.stockQty ?? 0} {prod.unitCode === 'KG' ? 'كجم' : 'وحدة'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => setSelectedProductModal(prod)}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold cursor-pointer"
+                                >
+                                  التفاصيل
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setProducts((p) => p.filter((x) => x.id !== prod.id));
+                                    setStockItems((s) => s.filter((x) => !(x.nameAr === prod.nameAr && x.warehouseId === prod.warehouseId)));
+                                    triggerToast(`تم أرشفة الصنف (${prod.nameAr}) مع الحفاظ على سجل الفواتير السابقة.`);
+                                  }}
+                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                  title="أرشفة / حذف آمن"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2611,10 +2487,21 @@ export default function App() {
                       <div className="flex items-center gap-2.5">
                         <Warehouse className="w-6 h-6 text-[#0E5CAD]" />
                         <h2 className="text-xl font-extrabold">
-                          7. المخازن (4 مستودعات) والتحويلات المخزنية بين الفروع (10-Step Workflow) والجرد
+                          7. المخازن — {activeWarehouseBranch?.warehouseAr ?? 'اختر المستودع'} والتحويلات والجرد
                         </h2>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={selectedWarehouseId}
+                          onChange={(e) => setSelectedWarehouseId(e.target.value)}
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 text-xs font-extrabold cursor-pointer"
+                        >
+                          {companyBranches.map((br) => (
+                            <option key={br.warehouseId} value={br.warehouseId}>
+                              المستودع: {br.warehouseAr} ({br.nameAr})
+                            </option>
+                          ))}
+                        </select>
                         <button
                           onClick={() => setInventoryModalType('stocktake')}
                           className="px-3.5 py-2 rounded-xl bg-[#0A2547] text-white text-xs font-extrabold cursor-pointer"
@@ -2810,13 +2697,18 @@ export default function App() {
                         </div>
 
                         <div className="space-y-2.5">
-                          {filteredStock.map((item) => {
-                            const isLow = item.qty <= item.minQty;
-                            return (
-                              <div
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/75 border border-white shadow-xs gap-2"
-                              >
+                          {filteredStock.length === 0 ? (
+                            <div className="p-8 rounded-2xl bg-white/80 dark:bg-slate-900/60 text-center text-xs font-bold text-slate-500">
+                              لا توجد أرصدة مخزنية مسجلة في ({activeWarehouseBranch?.warehouseAr ?? 'هذا المستودع'}) حالياً.
+                            </div>
+                          ) : (
+                            filteredStock.map((item) => {
+                              const isLow = item.qty <= item.minQty;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="flex flex-wrap items-center justify-between px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/75 border border-white shadow-xs gap-2"
+                                >
                                 <div className="flex items-center gap-3">
                                   <Package className="w-5 h-5 text-[#0E5CAD]" />
                                   <div>
@@ -2850,8 +2742,9 @@ export default function App() {
                                   </button>
                                 </div>
                               </div>
-                            );
-                          })}
+                              );
+                            })
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2871,6 +2764,17 @@ export default function App() {
                         </h2>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={selectedWarehouseId}
+                          onChange={(e) => setSelectedWarehouseId(e.target.value)}
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 text-xs font-extrabold cursor-pointer"
+                        >
+                          {companyBranches.map((br) => (
+                            <option key={br.warehouseId} value={br.warehouseId}>
+                              المستودع: {br.warehouseAr} ({br.nameAr})
+                            </option>
+                          ))}
+                        </select>
                         <button
                           onClick={() => setShowScaleSettingsModal(true)}
                           className="px-3.5 py-2 rounded-xl bg-cyan-700 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs"
@@ -3055,9 +2959,9 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (products.length === 0) return;
+                                    if (filteredWarehouseProducts.length === 0) return;
                                     const randomProd =
-                                      products[Math.floor(Math.random() * products.length)];
+                                      filteredWarehouseProducts[Math.floor(Math.random() * filteredWarehouseProducts.length)];
                                     handleSimulateBarcodeScan(randomProd.barcode);
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-emerald-500/90 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition"
@@ -3076,7 +2980,7 @@ export default function App() {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              {products.map((prod) => (
+                              {filteredWarehouseProducts.map((prod) => (
                                 <button
                                   key={`sim-bc-${prod.id}`}
                                   type="button"
@@ -3175,11 +3079,14 @@ export default function App() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => setShowAddProductModal(true)}
+                            onClick={() => {
+                              setNewProdWarehouseId(selectedWarehouseId);
+                              setShowAddProductModal(true);
+                            }}
                             className="px-3 py-1.5 rounded-xl bg-[#0A2547] text-white font-extrabold flex items-center gap-1 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>إضافة صنف + السعر (رصيد 30)</span>
+                            <span>إضافة صنف للمستودع ({activeWarehouseBranch?.warehouseAr ?? ''})</span>
                           </button>
                         </div>
 
@@ -3189,7 +3096,7 @@ export default function App() {
                             { id: 'food', label: 'أطعمة وعطارة' },
                             { id: 'sweets', label: 'مكسرات وحلويات' },
                             { id: 'meals', label: 'وجبات' },
-                            { id: 'all', label: `كل الأصناف (${products.length})` },
+                            { id: 'all', label: `كل الأصناف (${filteredWarehouseProducts.length})` },
                           ].map((cat) => (
                             <button
                               key={cat.id}
@@ -3914,95 +3821,149 @@ export default function App() {
                       <div className="flex items-center gap-2.5">
                         <Briefcase className="w-6 h-6 text-[#0E5CAD]" />
                         <h2 className="text-xl font-extrabold">
-                          13. الموظفون والحضور والانصراف والسلفيات وصرف الرواتب ({employees.length} موظف عبر الفروع)
+                          13. الموظفون والحضور والانصراف والسلفيات وصرف الرواتب ({filteredEmployees.length} من {employees.length})
                         </h2>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={empBranchFilter}
+                          onChange={(e) => setEmpBranchFilter(e.target.value)}
+                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 text-xs font-extrabold cursor-pointer"
+                        >
+                          <option value="">تصفية حسب الفرع: جميع الفروع</option>
+                          {companyBranches.map((br) => (
+                            <option key={br.id} value={br.id}>
+                              فرع: {br.nameAr}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() => {
+                            setNewEmpBranchId(empBranchFilter || activeBranch?.id || companyBranches[0]?.id || '');
+                            setShowAddEmpModal(true);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#0A2547] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>+ إضافة موظف وتحديد الفرع</span>
+                        </button>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-h-[540px] overflow-y-auto pr-1">
-                      {employees.map((emp) => (
-                        <div
-                          key={emp.id}
-                          className="rounded-[24px] p-5 bg-white/75 dark:bg-slate-800/80 border border-white/90 space-y-3 shadow-xs flex flex-col justify-between"
-                        >
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="px-2.5 py-0.5 rounded-lg bg-[#0E5CAD]/15 text-xs font-extrabold">{emp.code}</span>
-                              <span
-                                className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${
-                                  emp.checkedInToday ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/15 text-amber-700'
-                                }`}
-                              >
-                                {emp.checkedInToday ? 'حاضر اليوم' : 'لم يسجل حضور'}
-                              </span>
+                    {filteredEmployees.length === 0 ? (
+                      <div className="rounded-2xl p-10 bg-white/75 dark:bg-slate-800 border border-white text-center text-sm font-bold text-slate-500">
+                        لا يوجد موظفون مسجلون في هذا الفرع حالياً — اضغط على «+ إضافة موظف وتحديد الفرع» لتعيين موظفين.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-h-[540px] overflow-y-auto pr-1">
+                        {filteredEmployees.map((emp) => (
+                          <div
+                            key={emp.id}
+                            className="rounded-[24px] p-5 bg-white/75 dark:bg-slate-800/80 border border-white/90 space-y-3 shadow-xs flex flex-col justify-between"
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <span className="px-2.5 py-0.5 rounded-lg bg-[#0E5CAD]/15 text-xs font-extrabold">{emp.code}</span>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${
+                                    emp.checkedInToday ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/15 text-amber-700'
+                                  }`}
+                                >
+                                  {emp.checkedInToday ? 'حاضر اليوم' : 'لم يسجل حضور'}
+                                </span>
+                              </div>
+                              <div className="text-base font-extrabold">{emp.fullName}</div>
+                              <div className="text-xs text-slate-500">{emp.jobTitle} • الفرع: {emp.branchAr}</div>
+                              <div className="pt-1">
+                                <select
+                                  value={emp.branchId}
+                                  onChange={(e) => {
+                                    const nextBranch = companyBranches.find((b) => b.id === e.target.value);
+                                    if (!nextBranch) return;
+                                    setEmployees((prev) =>
+                                      prev.map((item) =>
+                                        item.id === emp.id
+                                          ? { ...item, branchId: nextBranch.id, branchAr: nextBranch.nameAr }
+                                          : item
+                                      )
+                                    );
+                                    triggerToast(`تم نقل/تحديد فرع الموظف ${emp.fullName} إلى (${nextBranch.nameAr}).`);
+                                  }}
+                                  className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer"
+                                >
+                                  {companyBranches.map((br) => (
+                                    <option key={br.id} value={br.id}>
+                                      الفرع المخصص: {br.nameAr}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="pt-2 space-y-1 text-xs border-t border-slate-200/70">
+                                <div className="flex justify-between">
+                                  <span>الراتب الأساسي:</span>
+                                  <span className="font-extrabold">{emp.baseSalary.toFixed(2)} {currency}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>أيام الحضور:</span>
+                                  <span className="font-extrabold">{emp.presentDays} يوماً</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span>رصيد السلف القائم:</span>
+                                  <span className="font-extrabold text-amber-700">{emp.advanceBalance.toFixed(2)} {currency}</span>
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-base font-extrabold">{emp.fullName}</div>
-                            <div className="text-xs text-slate-500">{emp.jobTitle} • {emp.branchAr}</div>
-                            <div className="pt-2 space-y-1 text-xs border-t border-slate-200/70">
-                              <div className="flex justify-between">
-                                <span>الراتب الأساسي:</span>
-                                <span className="font-extrabold">{emp.baseSalary.toFixed(2)} {currency}</span>
-                              </div>
-                              <div className="flex justify-between">
-                                <span>أيام الحضور:</span>
-                                <span className="font-extrabold">{emp.presentDays} يوماً</span>
-                              </div>
-                              <div className="flex justify-between">
-                                <span>رصيد السلف القائم:</span>
-                                <span className="font-extrabold text-amber-700">{emp.advanceBalance.toFixed(2)} {currency}</span>
-                              </div>
-                            </div>
-                          </div>
 
-                          <div className="grid grid-cols-3 gap-1.5 pt-3 border-t border-slate-200/70 text-[11px] font-extrabold">
-                            <button
-                              onClick={() => {
-                                setEmployees((prev) =>
-                                  prev.map((e) =>
-                                    e.id === emp.id
-                                      ? { ...e, checkedInToday: true, presentDays: e.presentDays + (e.checkedInToday ? 0 : 1) }
-                                      : e
-                                  )
-                                );
-                                triggerToast(`تم تسجيل حضور/انصراف الموظف ${emp.fullName}.`);
-                              }}
-                              className="py-2 px-2 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <Clock className="w-3.5 h-3.5" />
-                              <span>حضور</span>
-                            </button>
-                            <button
-                              onClick={() => {
-                                setEmployees((prev) =>
-                                  prev.map((e) => (e.id === emp.id ? { ...e, advanceBalance: e.advanceBalance + 300 } : e))
-                                );
-                                setCashOutflows((v) => v + 300);
-                                triggerToast(`تم صرف سلفة (300 ${currency}) للموظف ${emp.fullName} وخصمها من الخزينة.`);
-                              }}
-                              className="py-2 px-2 rounded-xl bg-amber-500/20 text-amber-900 dark:text-amber-200 flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <CreditCard className="w-3.5 h-3.5" />
-                              <span>سلفة +300</span>
-                            </button>
-                            <button
-                              onClick={() => {
-                                const netPaid = Math.max(0, emp.baseSalary - emp.advanceBalance);
-                                const deducted = emp.advanceBalance;
-                                setEmployees((prev) => prev.map((e) => (e.id === emp.id ? { ...e, advanceBalance: 0 } : e)));
-                                setCashOutflows((v) => v + netPaid);
-                                triggerToast(
-                                  `تم صرف صافي راتب ${emp.fullName}: ${netPaid.toFixed(2)} ${currency} بعد خصم سلف بقيمة ${deducted.toFixed(2)} ${currency}.`
-                                );
-                              }}
-                              className="py-2 px-2 rounded-xl bg-[#0A2547] text-white flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <Wallet className="w-3.5 h-3.5" />
-                              <span>صرف راتب</span>
-                            </button>
+                            <div className="grid grid-cols-3 gap-1.5 pt-3 border-t border-slate-200/70 text-[11px] font-extrabold">
+                              <button
+                                onClick={() => {
+                                  setEmployees((prev) =>
+                                    prev.map((e) =>
+                                      e.id === emp.id
+                                        ? { ...e, checkedInToday: true, presentDays: e.presentDays + (e.checkedInToday ? 0 : 1) }
+                                        : e
+                                    )
+                                  );
+                                  triggerToast(`تم تسجيل حضور/انصراف الموظف ${emp.fullName} (${emp.branchAr}).`);
+                                }}
+                                className="py-2 px-2 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>حضور</span>
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEmployees((prev) =>
+                                    prev.map((e) => (e.id === emp.id ? { ...e, advanceBalance: e.advanceBalance + 300 } : e))
+                                  );
+                                  setCashOutflows((v) => v + 300);
+                                  triggerToast(`تم صرف سلفة (300 ${currency}) للموظف ${emp.fullName} وخصمها من خزينة ${emp.branchAr}.`);
+                                }}
+                                className="py-2 px-2 rounded-xl bg-amber-500/20 text-amber-900 dark:text-amber-200 flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <CreditCard className="w-3.5 h-3.5" />
+                                <span>سلفة +300</span>
+                              </button>
+                              <button
+                                onClick={() => {
+                                  const netPaid = Math.max(0, emp.baseSalary - emp.advanceBalance);
+                                  const deducted = emp.advanceBalance;
+                                  setEmployees((prev) => prev.map((e) => (e.id === emp.id ? { ...e, advanceBalance: 0 } : e)));
+                                  setCashOutflows((v) => v + netPaid);
+                                  triggerToast(
+                                    `تم صرف صافي راتب ${emp.fullName} (${emp.branchAr}): ${netPaid.toFixed(2)} ${currency} بعد خصم سلف بقيمة ${deducted.toFixed(2)} ${currency}.`
+                                  );
+                                }}
+                                className="py-2 px-2 rounded-xl bg-[#0A2547] text-white flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Wallet className="w-3.5 h-3.5" />
+                                <span>صرف راتب</span>
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -4017,7 +3978,7 @@ export default function App() {
                           14. منظومة التقارير والتحليلات الموحدة والمقارنة بين الفروع (RAWAJ Analytics)
                         </h2>
                         <p className="text-xs text-slate-500">
-                          الأرقام محسوبة مباشرة من الفواتير الفعلية ضمن النطاق النشط: {branchScopeMode === 'ALL_BRANCHES' ? 'جميع الفروع الموحدة' : activeBranch.nameAr} ({scopedSalesInvoices.length} فاتورة مبيعات • {scopedPurchaseInvoices.length} فاتورة شراء)
+                          الأرقام محسوبة مباشرة من الفواتير الفعلية ضمن النطاق النشط: {branchScopeMode === 'ALL_BRANCHES' ? 'جميع الفروع الموحدة' : (activeBranch?.nameAr ?? '')} ({scopedSalesInvoices.length} فاتورة مبيعات • {scopedPurchaseInvoices.length} فاتورة شراء)
                         </p>
                       </div>
                       <button
@@ -4053,7 +4014,7 @@ export default function App() {
 
                     <div className="p-4 rounded-2xl bg-white/90 dark:bg-slate-900/75 border border-slate-200 text-xs space-y-3">
                       <div className="font-extrabold text-sm text-[#0E5CAD]">
-                        معاينة التقرير النشط ({reportTab.toUpperCase()}) — الشركة: {activeCompany.nameAr} • النطاق: {branchScopeMode === 'ALL_BRANCHES' ? 'جميع الفروع الموحدة' : activeBranch.nameAr}
+                        معاينة التقرير النشط ({reportTab.toUpperCase()}) — الشركة: {activeCompany?.nameAr ?? ''} • النطاق: {branchScopeMode === 'ALL_BRANCHES' ? 'جميع الفروع الموحدة' : (activeBranch?.nameAr ?? '')}
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
                         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
@@ -4088,7 +4049,7 @@ export default function App() {
 
                       {/* Branch-by-Branch Performance Breakdown */}
                       <div className="pt-2">
-                        <div className="font-extrabold text-xs mb-2">مقارنة الأداء المالي عبر الفروع الـ 5 (Consolidated Multi-Branch Comparison):</div>
+                        <div className="font-extrabold text-xs mb-2">مقارنة الأداء المالي عبر الفروع ({companyBranches.length} فروع):</div>
                         <div className="overflow-x-auto">
                           <table className="w-full text-right text-xs">
                             <thead>
@@ -4157,7 +4118,7 @@ export default function App() {
                               username: `cashier${next}`,
                               fullName: `موظف كاشير جديد #${next}`,
                               role: 'CASHIER',
-                              branchAr: activeBranch.nameAr,
+                              branchAr: activeBranch?.nameAr ?? '',
                               active: true,
                             },
                           ]);
@@ -4290,7 +4251,7 @@ export default function App() {
                       <div className="flex items-center gap-2">
                         <Settings className="w-6 h-6 text-[#0E5CAD]" />
                         <h2 className="text-xl font-extrabold">
-                          17. الإعدادات العامة، الميزان الإلكتروني، ومدير البيانات التجريبية (RAWAJ)
+                          17. الإعدادات العامة، الميزان الإلكتروني، وإعادة التهيئة النظيفة (RAWAJ)
                         </h2>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -4302,11 +4263,11 @@ export default function App() {
                           <span>إعدادات الميزان الإلكتروني (Electronic Scale)</span>
                         </button>
                         <button
-                          onClick={() => setShowDemoManagerModal(true)}
-                          className="px-4 py-2 rounded-xl bg-[#0A2547] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                          onClick={handleWipeAllSavedDataToCleanStart}
+                          className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Database className="w-4 h-4" />
-                          <span>مدير البيانات التجريبية (Demo Data Manager)</span>
+                          <Trash2 className="w-4 h-4" />
+                          <span>مسح كافة البيانات المحفوظة (بدء نسخة نظيفة)</span>
                         </button>
                       </div>
                     </div>
@@ -4350,12 +4311,12 @@ export default function App() {
                       <div className="rounded-2xl p-5 bg-white/80 dark:bg-slate-800 border border-white space-y-2">
                         <div className="font-extrabold text-sm">إعدادات الفاتورة والطباعة ومعلومات النظام</div>
                         <div>• اسم التطبيق المعتمد: <strong>RAWAJ</strong> (English Branding Only)</div>
-                        <div>• الشركة النشطة: {activeCompany.nameAr} ({currency})</div>
-                        <div>• الفرع النشط: {activeBranch.nameAr} ({activeBranch.warehouseAr})</div>
+                        <div>• الشركة النشطة: {activeCompany?.nameAr ?? '—'} ({currency})</div>
+                        <div>• الفرع والمستودع النشط: {activeBranch?.nameAr ?? '—'} ({activeWarehouseBranch?.warehouseAr ?? '—'})</div>
                         <div>• الميزان الإلكتروني: {scaleSettings.protocol} على {scaleSettings.serialPortName} ({scaleSettings.baudRate} bps)</div>
                         <div className="pt-2 font-bold text-[#0E5CAD] flex items-center gap-1">
                           <Sparkles className="w-4 h-4" />
-                          <span>RAWAJ ERP v2.5 • Drift SQLite Schema v11 • Windows & Android</span>
+                          <span>RAWAJ ERP v2.5 • Drift SQLite Schema v12 • Windows 7/10/11 & Android</span>
                         </div>
                       </div>
                     </div>
@@ -4422,11 +4383,25 @@ export default function App() {
         </div>
       )}
 
-      {/* 2. Add Product Modal with Price (Per KG or Unit) & 30 Initial Stock */}
+      {/* 2. Add Product Modal scoped strictly to selected Warehouse */}
       {showAddProductModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-3 border border-white shadow-2xl text-xs">
-            <h3 className="text-lg font-extrabold">إضافة صنف جديد مع السعر والرصيد الافتتاحي (30)</h3>
+            <h3 className="text-lg font-extrabold">إضافة صنف جديد للمستودع مع السعر والرصيد الافتتاحي</h3>
+            <div>
+              <label className="font-bold block mb-1">المستودع المخصص للصنف *</label>
+              <select
+                value={newProdWarehouseId || selectedWarehouseId}
+                onChange={(e) => setNewProdWarehouseId(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+              >
+                {companyBranches.map((br) => (
+                  <option key={br.warehouseId} value={br.warehouseId}>
+                    {br.warehouseAr} ({br.nameAr})
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="font-bold block mb-1">اسم الصنف بالعربية *</label>
               <input
@@ -4480,7 +4455,7 @@ export default function App() {
                 <label className="font-bold block mb-1">الرصيد الافتتاحي بالمخزن</label>
                 <input
                   type="number"
-                  placeholder="30"
+                  placeholder="0"
                   value={newProdStock}
                   onChange={(e) => setNewProdStock(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
@@ -4504,19 +4479,22 @@ export default function App() {
               <button
                 onClick={() => {
                   if (!newProdName.trim()) return;
-                  const salePrice = Number(newProdPrice) || 800;
-                  const costPrice = Number(newProdCost) || Math.round(salePrice * 0.72);
-                  const initialStock = Number(newProdStock) || 30;
+                  const targetWhId = newProdWarehouseId || selectedWarehouseId;
+                  const targetBr = companyBranches.find((b) => b.warehouseId === targetWhId) ?? activeBranch;
+                  const salePrice = Math.max(0, Number(newProdPrice) || 0);
+                  const costPrice = Math.max(0, Number(newProdCost) || Math.round(salePrice * 0.72));
+                  const initialStock = Math.max(0, Number(newProdStock) || 0);
+                  const createdId = `p-${Date.now()}`;
                   const createdProduct: PosProduct = {
-                    id: `p-${Date.now()}`,
+                    id: createdId,
                     sku: `SKU-${110 + products.length}`,
                     barcode: newProdBarcode || `628100${Date.now().toString().slice(-6)}`,
                     nameAr: newProdName.trim(),
                     nameEn: newProdName.trim(),
                     category: 'drinks',
                     categoryNameAr: newProdIsWeighed
-                      ? '4. القهوة العربية والمكسرات والتمور (موزون)'
-                      : '10. المشروبات والعصائر والمياه',
+                      ? 'أصناف موزونة (كجم / جم)'
+                      : 'أصناف عددية',
                     price: salePrice,
                     wacCost: costPrice,
                     stockQty: initialStock,
@@ -4524,21 +4502,42 @@ export default function App() {
                     unitAr: newProdIsWeighed ? 'كجم / جرام' : 'قطعة',
                     conversionText: newProdIsWeighed
                       ? '1 كجم = 1000 جرام (بيع بالجرام أو الكيلو)'
-                      : '1 كرتون = 12 وحدة',
+                      : '1 وحدة = 1 قطعة',
                     variantAr: `رصيد افتتاحي ${initialStock}`,
                     isSoldByWeight: newProdIsWeighed,
+                    warehouseId: targetWhId,
+                    branchId: targetBr?.id ?? selectedBranchId,
                     iconBg: 'from-cyan-600/20 to-emerald-500/20',
                   };
                   setProducts((p) => [createdProduct, ...p]);
+                  setStockItems((prev) => [
+                    {
+                      id: `stk-${createdId}`,
+                      branchId: targetBr?.id ?? selectedBranchId,
+                      nameAr: createdProduct.nameAr,
+                      category: 'drinks',
+                      warehouseId: targetWhId,
+                      warehouseAr: targetBr?.warehouseAr ?? 'المستودع النشط',
+                      qty: initialStock,
+                      minQty: 5,
+                      unitAr: createdProduct.unitCode === 'KG' ? 'كجم' : 'وحدة',
+                      wac: costPrice,
+                    },
+                    ...prev,
+                  ]);
                   setNewProdName('');
+                  setNewProdPrice('');
+                  setNewProdCost('');
+                  setNewProdStock('0');
+                  setNewProdBarcode('');
                   setShowAddProductModal(false);
                   triggerToast(
-                    `تم حفظ الصنف "${createdProduct.nameAr}" بسعر ${salePrice.toFixed(2)} ${currency} ورصيد افتتاحي (${initialStock}) بنجاح.`
+                    `تم حفظ الصنف "${createdProduct.nameAr}" في (${targetBr?.warehouseAr ?? targetWhId}) بسعر ${salePrice.toFixed(2)} ${currency} ورصيد (${initialStock}) بنجاح.`
                   );
                 }}
                 className="px-5 py-2 rounded-xl bg-[#0A2547] text-white font-extrabold cursor-pointer"
               >
-                حفظ الصنف مع السعر
+                حفظ الصنف بالمستودع
               </button>
             </div>
           </div>
@@ -4666,8 +4665,8 @@ export default function App() {
           <div className="bg-white text-slate-900 rounded-3xl max-w-sm w-full p-6 space-y-3 shadow-2xl text-xs font-mono">
             <div className="text-center border-b border-dashed border-slate-400 pb-3">
               <div className="text-base font-black tracking-widest">RAWAJ</div>
-              <div>{activeCompany.nameAr}</div>
-              <div>{activeBranch.nameAr}</div>
+              <div>{activeCompany?.nameAr ?? ''}</div>
+              <div>{activeBranch?.nameAr ?? ''}</div>
               <div>فاتورة ضريبية مبسطة #INV-1111</div>
             </div>
             <div className="space-y-1 border-b border-dashed border-slate-400 pb-3">
@@ -4922,74 +4921,89 @@ export default function App() {
         </div>
       )}
 
-      {/* 9. Demo Data Manager Modal */}
-      {showDemoManagerModal && (
+      {/* 9. Add Employee With Branch Assignment Modal */}
+      {showAddEmpModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full p-6 space-y-4 border border-white shadow-2xl text-xs max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Database className="w-6 h-6 text-[#0E5CAD]" />
-                <div>
-                  <h3 className="text-base font-extrabold">
-                    مدير البيانات التجريبية الشاملة (RAWAJ Demo Data Manager)
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    معرف الشركة التجريبية المعزولة: <code className="font-mono">demo-comp-rawaj-01</code> (لا يمس بيانات الشركات الحقيقية أبداً)
-                  </p>
-                </div>
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 space-y-3 border border-white shadow-2xl text-xs">
+            <h3 className="text-lg font-extrabold">إضافة موظف جديد وتحديد الفرع التابع له</h3>
+            <div>
+              <label className="font-bold block mb-1">اسم الموظف الكامل *</label>
+              <input
+                type="text"
+                placeholder="مثال: أحمد محمد"
+                value={newEmpName}
+                onChange={(e) => setNewEmpName(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+              />
+            </div>
+            <div>
+              <label className="font-bold block mb-1">المسمى الوظيفي</label>
+              <input
+                type="text"
+                placeholder="كاشير / أمين مخزن / مدير فرع"
+                value={newEmpJob}
+                onChange={(e) => setNewEmpJob(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold block mb-1">الراتب الأساسي ({currency})</label>
+                <input
+                  type="number"
+                  placeholder="0"
+                  value={newEmpSalary}
+                  onChange={(e) => setNewEmpSalary(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                />
               </div>
-              <button
-                onClick={() => setShowDemoManagerModal(false)}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-extrabold cursor-pointer"
-              >
-                ✕
-              </button>
+              <div>
+                <label className="font-bold block mb-1">الفرع التابع له الموظف *</label>
+                <select
+                  value={newEmpBranchId || activeBranch?.id || ''}
+                  onChange={(e) => setNewEmpBranchId(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 font-bold"
+                >
+                  {companyBranches.map((br) => (
+                    <option key={br.id} value={br.id}>
+                      {br.nameAr}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {[
-                { label: 'الفروع والمستودعات', val: `${companyBranches.length} فروع / 4 مخازن` },
-                { label: 'الأصناف والوحدات', val: `${products.length} صنف / 16 تصنيف` },
-                { label: 'الأصناف الموزونة', val: `${products.filter((p) => p.isSoldByWeight).length} صنف موزون` },
-                { label: 'فواتير المبيعات', val: `${demoSalesInvoices.length} فاتورة` },
-                { label: 'فواتير المشتريات', val: `${demoPurchaseInvoices.length} فاتورة` },
-                { label: 'العملاء', val: `${customers.length} عميل` },
-                { label: 'الموردون', val: `${suppliers.length} مورد` },
-                { label: 'الموظفون والطاولات', val: `${employees.length} موظف / ${tables.length} طاولة` },
-              ].map((stat, idx) => (
-                <div key={idx} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200/70">
-                  <div className="text-[11px] text-slate-500">{stat.label}</div>
-                  <div className="font-black text-sm text-[#0A2547] dark:text-sky-300 mt-0.5">{stat.val}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
-              <button
-                onClick={handleSeedDemoData}
-                className="p-3.5 rounded-2xl bg-[#0A2547] hover:bg-[#0E5CAD] text-white font-extrabold flex flex-col items-center gap-1 cursor-pointer transition"
-              >
-                <Plus className="w-5 h-5 text-sky-300" />
-                <span>1. إضافة البيانات التجريبية</span>
-                <span className="text-[10px] text-sky-200 font-normal">Add Demo Data (Idempotent)</span>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setShowAddEmpModal(false)} className="px-4 py-2 rounded-xl">
+                إلغاء
               </button>
-
               <button
-                onClick={handleResetDemoDataOnly}
-                className="p-3.5 rounded-2xl bg-rose-700 hover:bg-rose-600 text-white font-extrabold flex flex-col items-center gap-1 cursor-pointer transition"
+                onClick={() => {
+                  if (!newEmpName.trim()) return;
+                  const targetBr = companyBranches.find((b) => b.id === (newEmpBranchId || activeBranch?.id)) ?? activeBranch;
+                  const codeNum = employees.length + 1;
+                  setEmployees((prev) => [
+                    {
+                      id: `emp-${Date.now()}`,
+                      code: `EMP-${String(codeNum).padStart(3, '0')}`,
+                      fullName: newEmpName.trim(),
+                      jobTitle: newEmpJob.trim() || 'موظف',
+                      branchId: targetBr?.id ?? selectedBranchId,
+                      branchAr: targetBr?.nameAr ?? 'الفرع الرئيسي',
+                      baseSalary: Math.max(0, Number(newEmpSalary) || 0),
+                      advanceBalance: 0,
+                      presentDays: 0,
+                      checkedInToday: false,
+                    },
+                    ...prev,
+                  ]);
+                  setNewEmpName('');
+                  setNewEmpSalary('0');
+                  setShowAddEmpModal(false);
+                  triggerToast(`تم تسجيل الموظف (${newEmpName.trim()}) وتخصيصه لـ (${targetBr?.nameAr ?? ''}) بنجاح.`);
+                }}
+                className="px-5 py-2 rounded-xl bg-[#0A2547] text-white font-extrabold cursor-pointer"
               >
-                <Trash2 className="w-5 h-5 text-rose-200" />
-                <span>2. مسح البيانات التجريبية فقط</span>
-                <span className="text-[10px] text-rose-200 font-normal">Reset Demo Data (Preserves Real Data)</span>
-              </button>
-
-              <button
-                onClick={handleRegenerateDemoData}
-                className="p-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold flex flex-col items-center gap-1 cursor-pointer transition"
-              >
-                <RefreshCw className="w-5 h-5 text-emerald-200" />
-                <span>3. إعادة توليد البيانات التجريبية</span>
-                <span className="text-[10px] text-emerald-200 font-normal">Regenerate Clean Demo Dataset</span>
+                حفظ الموظف في الفرع
               </button>
             </div>
           </div>

@@ -64,6 +64,7 @@ abstract interface class IPosRepository {
     required AccessContext accessContext,
     required String companyId,
     String? branchId,
+    String? warehouseId,
     int limit = 200,
   });
 

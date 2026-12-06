@@ -203,26 +203,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         ),
         const SizedBox(width: 6),
         BizButton(
-          label: 'ديمو البن (30)',
-          icon: Icons.coffee_rounded,
-          variant: BizButtonVariant.secondary,
-          onPressed: () async {
-            final count = await ref
-                .read(catalogControllerProvider.notifier)
-                .seedLargeCoffeeAndRetailDemo(stockPerItem: 30);
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'تم تجهيز ديمو البن والأصناف الكبير بنجاح ($count صنف جديد) وتعبئة رصيد 30 لكل صنف في المخازن.',
-                ),
-                backgroundColor: RawajColors.successEmerald,
-              ),
-            );
-          },
-        ),
-        const SizedBox(width: 6),
-        BizButton(
           label: strings.addProductButton,
           icon: Icons.add_box_outlined,
           onPressed: () => _showProductEditorDialog(context, strings, state),
@@ -255,6 +235,48 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         ProductFilterQuery(
                           searchQuery: val,
                           categoryId: state.filterQuery.categoryId,
+                          warehouseId: state.filterQuery.warehouseId,
+                          activeOnly: state.filterQuery.activeOnly,
+                        ),
+                      );
+                },
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 160, maxWidth: 240),
+              child: DropdownButtonFormField<String?>(
+                isExpanded: true,
+                initialValue: state.warehouses
+                        .any((w) => w.id == state.filterQuery.warehouseId)
+                    ? state.filterQuery.warehouseId
+                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'تصفية حسب المستودع',
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(
+                      'كل المستودعات',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  ...state.warehouses.map(
+                    (w) => DropdownMenuItem<String?>(
+                      value: w.id,
+                      child: Text(
+                        '${w.nameAr} (${w.code})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: (warehouseId) {
+                  ref.read(catalogControllerProvider.notifier).updateFilter(
+                        ProductFilterQuery(
+                          searchQuery: state.filterQuery.searchQuery,
+                          categoryId: state.filterQuery.categoryId,
+                          warehouseId: warehouseId,
                           activeOnly: state.filterQuery.activeOnly,
                         ),
                       );
@@ -292,6 +314,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         ProductFilterQuery(
                           searchQuery: state.filterQuery.searchQuery,
                           categoryId: categoryId,
+                          warehouseId: state.filterQuery.warehouseId,
                           activeOnly: state.filterQuery.activeOnly,
                         ),
                       );
@@ -306,6 +329,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       ProductFilterQuery(
                         searchQuery: state.filterQuery.searchQuery,
                         categoryId: state.filterQuery.categoryId,
+                        warehouseId: state.filterQuery.warehouseId,
                         activeOnly: selected,
                       ),
                     );
@@ -929,7 +953,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
           ? _formatMinorMoney(defaultVariant.minSalePriceMinor)
           : '0.00',
     );
-    final initialStockCtrl = TextEditingController(text: '30');
+    final initialStockCtrl = TextEditingController(text: '0');
     final reorderCtrl = TextEditingController(
       text: p != null
           ? _scaledToDouble(p.reorderLevelScaled).toStringAsFixed(2)
@@ -938,6 +962,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final barcodeCtrl = TextEditingController();
 
     String? selectedCategoryId = p?.categoryId;
+    String? selectedWarehouseId = state.filterQuery.warehouseId ??
+        (state.warehouses.isNotEmpty ? state.warehouses.first.id : null);
     // Default unit to KG if available so coffee/weighed items work by grams immediately
     final kgUnit =
         state.units.where((u) => u.code == 'KG').firstOrNull ??
@@ -1257,7 +1283,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                             Expanded(
                               child: BizTextField(
                                 controller: initialStockCtrl,
-                                label: 'الرصيد الافتتاحي بالمخزن (افتراضي 30)',
+                                label: 'الرصيد الافتتاحي بالمستودع (اختياري)',
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                   decimal: true,
@@ -1274,6 +1300,32 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         ],
                       ),
                       const SizedBox(height: BizDesignTokens.spaceSm),
+                      if (existing == null && state.warehouses.isNotEmpty) ...[
+                        DropdownButtonFormField<String?>(
+                          isExpanded: true,
+                          initialValue: state.warehouses
+                                  .any((w) => w.id == selectedWarehouseId)
+                              ? selectedWarehouseId
+                              : state.warehouses.first.id,
+                          decoration: const InputDecoration(
+                            labelText: 'المستودع المسجل به الصنف',
+                          ),
+                          items: state.warehouses
+                              .map(
+                                (w) => DropdownMenuItem<String?>(
+                                  value: w.id,
+                                  child: Text(
+                                    '${w.nameAr} (${w.code})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) =>
+                              setDialogState(() => selectedWarehouseId = val),
+                        ),
+                        const SizedBox(height: BizDesignTokens.spaceSm),
+                      ],
                       if (existing == null) ...[
                         BizTextField(
                           controller: barcodeCtrl,
@@ -1366,9 +1418,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                               hasVariants: hasVariants,
                               primaryBarcode: barcodeCtrl.text,
                               imagePath: selectedImagePath,
+                              targetWarehouseId: selectedWarehouseId,
                               initialStockScaled: initialStockScaled > 0
                                   ? initialStockScaled
-                                  : 300000,
+                                  : 0,
                             );
                       } else {
                         await ref
