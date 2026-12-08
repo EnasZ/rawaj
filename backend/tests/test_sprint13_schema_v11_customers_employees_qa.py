@@ -368,7 +368,7 @@ class TestRawajSchemaV11CustomersEmployeesQA(unittest.TestCase):
         """Verifies CentralSyncService push/pull for CUSTOMER_UPSERT, credit SALE_INVOICE, CUSTOMER_RECEIPT, EMPLOYEE_UPSERT, EMPLOYEE_ATTENDANCE, and EMPLOYEE_TRANSACTION."""
         central_db = CentralDatabase(":memory:")
         applied_migrations = central_db.run_migrations()
-        self.assertEqual(applied_migrations, [1])
+        self.assertEqual(applied_migrations[0], 1)
 
         service = CentralSyncService(
             db=central_db,

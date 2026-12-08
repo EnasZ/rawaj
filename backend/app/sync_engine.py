@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
@@ -22,12 +23,14 @@ from typing import Any, Dict, List, Optional, Tuple
 from .config import BackendConfig
 from .database import CentralDatabase
 from .security import (
+    _DUMMY_HASH_HEX,
+    _DUMMY_SALT_HEX,
     AuthenticatedActor,
     SecurityError,
     SlidingWindowRateLimiter,
     issue_device_bound_jwt,
     verify_device_bound_jwt,
-    verify_password,
+    verify_password_with_upgrade,
 )
 
 
@@ -47,6 +50,10 @@ OPERATION_PERMISSION_MAP: Dict[str, str] = {
     "EMPLOYEE_UPSERT": "employees.manage",
     "EMPLOYEE_ATTENDANCE": "employees.manage",
     "EMPLOYEE_TRANSACTION": "employees.payroll",
+    "EMPLOYEE_COMMISSION_UPSERT": "pos.operate",
+    "LOYALTY_POINTS_UPSERT": "pos.operate",
+    "DELIVERY_REP_UPSERT": "pos.operate",
+    "DELIVERY_ASSIGNMENT_UPSERT": "pos.operate",
 }
 
 # Causal priority for sorting out-of-order operations inside a push batch
@@ -65,7 +72,229 @@ OPERATION_CAUSAL_PRIORITY: Dict[str, int] = {
     "STOCK_MOVEMENT": 90,
     "EMPLOYEE_ATTENDANCE": 92,
     "EMPLOYEE_TRANSACTION": 93,
+    "EMPLOYEE_COMMISSION_UPSERT": 94,
+    "LOYALTY_POINTS_UPSERT": 95,
+    "DELIVERY_REP_UPSERT": 96,
+    "DELIVERY_ASSIGNMENT_UPSERT": 97,
 }
+
+
+def _as_int(value: Any, default: Optional[int] = None) -> Optional[int]:
+    """int() that returns the default instead of raising on client input."""
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        return int(value)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _reject(
+    operation_id: str,
+    idempotency_key: str,
+    server_now_ms: int,
+    code: str,
+    message: str,
+    entity_type: str = "",
+    entity_id: str = "",
+) -> Dict[str, Any]:
+    return {
+        "operation_id": operation_id,
+        "idempotency_key": idempotency_key,
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "status": "REJECTED_VALIDATION",
+        "error_code": code,
+        "message": message,
+        "server_received_at_ms": server_now_ms,
+    }
+
+
+def _retryable(
+    operation_id: str,
+    idempotency_key: str,
+    server_now_ms: int,
+    code: str,
+    message: str,
+    missing_id: str,
+    entity_type: str = "",
+    entity_id: str = "",
+) -> Dict[str, Any]:
+    return {
+        "operation_id": operation_id,
+        "idempotency_key": idempotency_key,
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "status": "DEPENDENCY_MISSING_RETRYABLE",
+        "error_code": code,
+        "missing_dependency_id": missing_id,
+        "message": message,
+        "server_received_at_ms": server_now_ms,
+    }
+
+
+def _replay(existing_op: Any) -> Dict[str, Any]:
+    """The stored result of an operation this key already produced."""
+    stored_result = json.loads(str(existing_op["result_json"]))
+    stored_result["idempotent_replay"] = True
+    stored_result["server_sequence"] = int(existing_op["server_sequence"])
+    return stored_result
+
+
+class _RollbackOperation(Exception):
+    """Raised to force a rollback, carrying the outcome to return."""
+
+    def __init__(self, outcome: Dict[str, Any]) -> None:
+        super().__init__(outcome.get("error_code", "rollback"))
+        self.outcome = outcome
+
+
+class _DuplicateOperation(Exception):
+    """Another request inserted the same idempotency key first."""
+
+
+INVOICE_PREFIX_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no I, O, 0, 1
+
+
+def _generate_device_invoice_prefix(conn: Any, company_id: str, device_id: str) -> str:
+    """A short invoice prefix, unique inside the company and stable per device.
+
+    The prefix is what keeps two offline devices in the same branch from
+    emitting the same invoice number. It is derived from the device id, so the
+    same device always gets the same prefix, and it is probed against the
+    company before being handed out; ux_devices_company_invoice_prefix is the
+    backstop if two registrations race.
+    """
+    seed = f"{company_id}:{device_id}"
+    for attempt in range(24):
+        digest = hashlib.sha256(f"{seed}:{attempt}".encode("utf-8")).digest()
+        candidate = "".join(
+            INVOICE_PREFIX_ALPHABET[b % len(INVOICE_PREFIX_ALPHABET)]
+            for b in digest[:4]
+        )
+        row = conn.execute(
+            "SELECT device_id FROM central_devices WHERE company_id = ? AND invoice_prefix = ? LIMIT 1",
+            (company_id, candidate),
+        ).fetchone()
+        if row is None or str(row["device_id"]) == device_id:
+            return candidate
+    return uuid.uuid4().hex[:6].upper()
+
+
+def _is_unique_violation(exc: BaseException) -> bool:
+    """True for a unique-constraint error from either driver."""
+    if type(exc).__name__ in ("UniqueViolation", "IntegrityError"):
+        return True
+    text = str(exc).lower()
+    return "unique constraint" in text or "duplicate key" in text
+
+
+def _invoice_number_taken(
+    conn: Any,
+    company_id: str,
+    invoice_number: str,
+    document_id: str,
+) -> bool:
+    """True when another document in the company already carries this number.
+
+    Sale invoices, sale returns, purchase receipts and purchase returns are two
+    tables but one number space: a device keeps a single counter, so a purchase
+    and a sale from the same device can never collide, and this check makes the
+    same true across devices.
+    """
+    if not invoice_number:
+        return False
+    row = conn.execute(
+        """
+        SELECT 1 AS found FROM central_sales_invoices
+        WHERE company_id = ? AND invoice_number = ? AND id <> ?
+        UNION ALL
+        SELECT 1 AS found FROM central_purchases
+        WHERE company_id = ? AND invoice_number = ? AND id <> ?
+        LIMIT 1
+        """,
+        (company_id, invoice_number, document_id, company_id, invoice_number, document_id),
+    ).fetchone()
+    return row is not None
+
+
+def _conflict(
+    operation_id: str,
+    idempotency_key: str,
+    server_now_ms: int,
+    code: str,
+    message: str,
+    entity_type: str = "",
+    entity_id: str = "",
+) -> Dict[str, Any]:
+    """A request the server understood and refused because of existing data."""
+    return {
+        "operation_id": operation_id,
+        "idempotency_key": idempotency_key,
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "status": "REJECTED_CONFLICT",
+        "error_code": code,
+        "message": message,
+        "server_received_at_ms": server_now_ms,
+    }
+
+
+def _line_totals_ok(
+    lines: List[Dict[str, Any]],
+    subtotal: int,
+    discount: int,
+    tax: int,
+    net: int,
+) -> Tuple[bool, str]:
+    """Check the invoice arithmetic the client claims against its own lines.
+
+    The app computes per line, with integer truncation, and applies tax either
+    on top of the price or already inside it (tax-inclusive products), so the
+    server accepts both shapes. What it does not accept is a total that has no
+    relationship to the lines: a sale of two items priced 45.00 each cannot
+    arrive with net_total_minor = 0.
+
+    Tolerance is one minor unit per line, which absorbs per-line rounding
+    without letting a whole item disappear.
+    """
+    computed_gross = 0
+    prices_known = True
+    for line in lines:
+        qty = _as_int(line.get("base_quantity_scaled"), None)
+        if qty is None:
+            qty = _as_int(line.get("quantity_scaled"), 0) or 0
+        price = _as_int(line.get("unit_price_minor"), None)
+        if price is None:
+            # An older client sends the invoice total without a per-line price.
+            # Nothing to cross-check, so skip the subtotal comparison; the net
+            # check below still applies.
+            prices_known = False
+            continue
+        computed_gross += (price * int(qty)) // 10000
+
+    tolerance = max(1, len(lines))
+    if prices_known and abs(subtotal - computed_gross) > tolerance:
+        return False, (
+            f"subtotal_minor {subtotal} does not match the sum of the lines "
+            f"({computed_gross})."
+        )
+
+    exclusive = subtotal - discount + tax
+    inclusive = subtotal - discount
+    if min(abs(net - exclusive), abs(net - inclusive)) > tolerance:
+        return False, (
+            f"net_total_minor {net} does not match subtotal {subtotal} "
+            f"- discount {discount} + tax {tax} = {exclusive} "
+            f"(or {inclusive} for tax-inclusive prices)."
+        )
+    return True, ""
+
+EMPLOYEE_TRANSACTION_TYPES = frozenset(
+    {"ADVANCE", "SALARY", "BONUS", "DEDUCTION", "SETTLEMENT"}
+)
 
 
 class CentralSyncService:
@@ -82,6 +311,10 @@ class CentralSyncService:
             max_requests=self.config.rate_limit_max_requests,
             window_seconds=self.config.rate_limit_window_seconds,
         )
+        # Last time each device's last_seen_at_ms was written, so a polling
+        # client does not rewrite (and row-lock) that row on every request.
+        self._touch_lock = threading.Lock()
+        self._touch_cache: Dict[str, int] = {}
 
     def _now_ms(self) -> int:
         return int(time.time() * 1000)
@@ -99,7 +332,15 @@ class CentralSyncService:
         bearer_token: str,
         now_sec: Optional[int] = None,
     ) -> AuthenticatedActor:
-        """Verifies token signature, active user status, and active (non-revoked) device status."""
+        """Verifies the token, then re-reads the user and device from the database.
+
+        The token carries a permissions snapshot so a request can be authorised
+        without a query, but the database is the authority: a permission taken
+        away, a user disabled, or a device revoked takes effect on the next
+        request instead of at token expiry. The old code selected those columns
+        and then threw them away, so a revoked permission kept working for up
+        to eight hours.
+        """
         raw_token = bearer_token.strip()
         if raw_token.lower().startswith("bearer "):
             raw_token = raw_token[7:].strip()
@@ -110,6 +351,9 @@ class CentralSyncService:
             now_sec=now_sec,
         )
         self.rate_limiter.check_or_raise(f"actor:{actor.company_id}:{actor.device_id}")
+
+        now_ms = self._now_ms()
+        touch = self._should_touch_device(actor.device_id, now_ms)
 
         with self.db.transaction() as conn:
             user_row = conn.execute(
@@ -148,13 +392,49 @@ class CentralSyncService:
                     "Source device has been revoked and cannot synchronize.",
                 )
 
-            conn.execute(
-                "UPDATE central_devices SET last_seen_at_ms = ?, updated_at_ms = ? WHERE company_id = ? AND device_id = ?",
-                (self._now_ms(), self._now_ms(), actor.company_id, actor.device_id),
-            )
+            if touch:
+                # One write per device per interval, not one per request: a
+                # cashier polling every few seconds used to rewrite this row
+                # (and take a row lock on it) on every single call.
+                conn.execute(
+                    "UPDATE central_devices SET last_seen_at_ms = ?, updated_at_ms = ? "
+                    "WHERE company_id = ? AND device_id = ?",
+                    (now_ms, now_ms, actor.company_id, actor.device_id),
+                )
 
-        return actor
+        permissions = set(json.loads(str(user_row["permissions_json"]) or "[]"))
+        permitted_branches = set(
+            json.loads(str(user_row["permitted_branches_json"]) or "[]")
+        )
+        role_code = str(user_row["role_code"])
 
+        return AuthenticatedActor(
+            user_id=actor.user_id,
+            company_id=actor.company_id,
+            role_code=role_code,
+            device_id=actor.device_id,
+            branch_id=actor.branch_id,
+            permissions=permissions,
+            permitted_branches=permitted_branches,
+            issued_at=actor.issued_at,
+            expires_at=actor.expires_at,
+        )
+
+    def _should_touch_device(self, device_id: str, now_ms: int) -> bool:
+        interval_ms = int(self.config.device_touch_interval_seconds * 1000)
+        if interval_ms <= 0:
+            return True
+        with self._touch_lock:
+            last = self._touch_cache.get(device_id)
+            if last is not None and now_ms - last < interval_ms:
+                return False
+            self._touch_cache[device_id] = now_ms
+            if len(self._touch_cache) > 4096:
+                cutoff = now_ms - interval_ms
+                self._touch_cache = {
+                    k: v for k, v in self._touch_cache.items() if v > cutoff
+                }
+            return True
     def login_and_register_device(
         self,
         *,
@@ -172,12 +452,33 @@ class CentralSyncService:
         self.rate_limiter.check_or_raise(f"login:{client_ip}:{company_code}:{username}")
         now_ms = self._now_ms()
 
+        for label, value in (
+            ("company_code", company_code),
+            ("username", username),
+            ("password", password),
+            ("device_id", device_id),
+            ("branch_id", branch_id),
+        ):
+            if not str(value or "").strip():
+                raise SecurityError(
+                    400,
+                    "ERR_AUTH_FIELD_REQUIRED",
+                    f"Field '{label}' is required.",
+                )
+        if len(device_id) > 200 or len(branch_id) > 200:
+            raise SecurityError(
+                400, "ERR_AUTH_FIELD_TOO_LONG", "Device and branch ids must be short."
+            )
+
         with self.db.transaction() as conn:
             company = conn.execute(
                 "SELECT id, is_active FROM central_companies WHERE code = ?",
                 (company_code.strip(),),
             ).fetchone()
             if company is None or int(company["is_active"]) != 1:
+                # Burn the same time a real password check would, so the
+                # response time does not reveal which company codes exist.
+                verify_password_with_upgrade(password, _DUMMY_SALT_HEX, _DUMMY_HASH_HEX)
                 raise SecurityError(401, "ERR_AUTH_FAILED", "Invalid company code or inactive company.")
 
             company_id = str(company["id"])
@@ -191,18 +492,31 @@ class CentralSyncService:
                 (company_id, username.strip()),
             ).fetchone()
             if user is None or int(user["is_active"]) != 1:
+                verify_password_with_upgrade(password, _DUMMY_SALT_HEX, _DUMMY_HASH_HEX)
                 raise SecurityError(401, "ERR_AUTH_FAILED", "Invalid username or password.")
 
-            if not verify_password(
+            password_ok, needs_rehash, canonical_hash = verify_password_with_upgrade(
                 password,
                 str(user["password_salt"]),
                 str(user["password_hash"]),
-            ):
+            )
+            if not password_ok:
                 raise SecurityError(401, "ERR_AUTH_FAILED", "Invalid username or password.")
+            if needs_rehash and canonical_hash:
+                # The stored hash used an older iteration count (the app used
+                # 120k with the salt as text, the first backend used 100k with
+                # it as bytes). Upgrade it now, while the plaintext is in hand.
+                conn.execute(
+                    "UPDATE central_users SET password_hash = ?, updated_at_ms = ? "
+                    "WHERE company_id = ? AND id = ?",
+                    (canonical_hash, now_ms, company_id, str(user["id"])),
+                )
 
             role_code = str(user["role_code"])
-            permissions: List[str] = json.loads(str(user["permissions_json"]))
-            permitted_branches: List[str] = json.loads(str(user["permitted_branches_json"]))
+            permissions: List[str] = json.loads(str(user["permissions_json"]) or "[]")
+            permitted_branches: List[str] = json.loads(
+                str(user["permitted_branches_json"]) or "[]"
+            )
 
             branch = conn.execute(
                 "SELECT id, is_active FROM central_branches WHERE company_id = ? AND id = ?",
@@ -219,7 +533,7 @@ class CentralSyncService:
                 )
 
             existing_device = conn.execute(
-                "SELECT company_id, status FROM central_devices WHERE device_id = ?",
+                "SELECT company_id, status, invoice_prefix FROM central_devices WHERE device_id = ?",
                 (device_id,),
             ).fetchone()
             if existing_device is not None:
@@ -235,44 +549,56 @@ class CentralSyncService:
                         "ERR_DEVICE_REVOKED",
                         "This device has been revoked by an administrator.",
                     )
+                # A device keeps its prefix for life: invoice numbers it has
+                # already printed must stay under the same prefix.
+                invoice_prefix = str(existing_device["invoice_prefix"] or "").strip()
+                if not invoice_prefix:
+                    invoice_prefix = _generate_device_invoice_prefix(
+                        conn, company_id, device_id
+                    )
                 conn.execute(
                     """
                     UPDATE central_devices
                     SET branch_id = ?, device_name = ?, platform = ?, app_version = ?,
-                        last_seen_at_ms = ?, updated_at_ms = ?
+                        last_seen_at_ms = ?, updated_at_ms = ?, invoice_prefix = ?
                     WHERE company_id = ? AND device_id = ?
                     """,
                     (
                         branch_id,
-                        device_name,
-                        platform,
-                        app_version,
+                        device_name[:120],
+                        platform[:40],
+                        app_version[:40],
                         now_ms,
                         now_ms,
+                        invoice_prefix,
                         company_id,
                         device_id,
                     ),
                 )
             else:
+                invoice_prefix = _generate_device_invoice_prefix(
+                    conn, company_id, device_id
+                )
                 conn.execute(
                     """
                     INSERT INTO central_devices (
                         device_id, company_id, branch_id, device_name, platform,
                         app_version, registered_by_user_id, status, last_seen_at_ms,
-                        last_sync_sequence, created_at_ms, updated_at_ms
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, 0, ?, ?)
+                        last_sync_sequence, created_at_ms, updated_at_ms, invoice_prefix
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, 0, ?, ?, ?)
                     """,
                     (
                         device_id,
                         company_id,
                         branch_id,
-                        device_name,
-                        platform,
-                        app_version,
+                        device_name[:120] or "Unnamed device",
+                        platform[:40] or "FLUTTER",
+                        app_version[:40] or "1.0.0",
                         str(user["id"]),
                         now_ms,
                         now_ms,
                         now_ms,
+                        invoice_prefix,
                     ),
                 )
 
@@ -316,9 +642,12 @@ class CentralSyncService:
                 "device_id": device_id,
                 "user_id": str(user["id"]),
                 "role_code": role_code,
+                # The app puts this in front of the sequence it generates:
+                # <invoice_prefix>-<sequence>. The server never rewrites a
+                # number; it only refuses a duplicate.
+                "invoice_prefix": invoice_prefix,
                 "server_time_ms": now_ms,
             }
-
     def revoke_device(
         self,
         *,
@@ -454,16 +783,24 @@ class CentralSyncService:
         op: Dict[str, Any],
         server_now_ms: int,
     ) -> Dict[str, Any]:
-        operation_id = str(op.get("operation_id", "")).strip()
-        idempotency_key = str(op.get("idempotency_key", "")).strip()
-        claimed_company_id = str(op.get("company_id", "")).strip()
-        branch_id = str(op.get("branch_id", "")).strip()
-        source_device_id = str(op.get("source_device_id", "")).strip()
-        entity_type = str(op.get("entity_type", "")).strip()
-        entity_id = str(op.get("entity_id", "")).strip()
-        operation_type = str(op.get("operation_type", "")).strip()
-        base_sync_version = int(op.get("base_sync_version", 1))
-        client_created_at_ms = int(op.get("client_created_at_ms", server_now_ms))
+        if not isinstance(op, dict):
+            return {
+                "operation_id": "",
+                "idempotency_key": "",
+                "status": "REJECTED_VALIDATION",
+                "error_code": "ERR_INVALID_OPERATION_ENVELOPE",
+                "message": "Each operation must be an object.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        operation_id = str(op.get("operation_id", "") or "").strip()
+        idempotency_key = str(op.get("idempotency_key", "") or "").strip()
+        claimed_company_id = str(op.get("company_id", "") or "").strip()
+        branch_id = str(op.get("branch_id", "") or "").strip()
+        source_device_id = str(op.get("source_device_id", "") or "").strip()
+        entity_type = str(op.get("entity_type", "") or "").strip()
+        entity_id = str(op.get("entity_id", "") or "").strip()
+        operation_type = str(op.get("operation_type", "") or "").strip()
         payload = op.get("payload") or {}
 
         if not operation_id or not idempotency_key or not entity_id or not operation_type:
@@ -475,8 +812,32 @@ class CentralSyncService:
                 "message": "Missing required operation_id, idempotency_key, entity_id, or operation_type.",
                 "server_received_at_ms": server_now_ms,
             }
+        if len(operation_id) > 200 or len(idempotency_key) > 200 or len(entity_id) > 200:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_OPERATION_ENVELOPE",
+                "operation_id, idempotency_key and entity_id must be 200 characters or fewer.",
+            )
+        if not isinstance(payload, dict):
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_OPERATION_ENVELOPE", "payload must be an object.",
+            )
 
-        # 1. Server-side Tenant & Device Isolation Check (never trust client-supplied company_id)
+        base_sync_version = _as_int(op.get("base_sync_version"), 1)
+        if base_sync_version is None:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_OPERATION_ENVELOPE", "base_sync_version must be an integer.",
+            )
+        client_created_at_ms = _as_int(op.get("client_created_at_ms"), server_now_ms)
+        if client_created_at_ms is None:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_OPERATION_ENVELOPE", "client_created_at_ms must be an integer.",
+            )
+
+        # 1. Server-side tenant and device isolation (never trust the client)
         if claimed_company_id and claimed_company_id != actor.company_id:
             return {
                 "operation_id": operation_id,
@@ -509,14 +870,11 @@ class CentralSyncService:
 
         required_perm = OPERATION_PERMISSION_MAP.get(operation_type)
         if required_perm is None:
-            return {
-                "operation_id": operation_id,
-                "idempotency_key": idempotency_key,
-                "status": "REJECTED_VALIDATION",
-                "error_code": "ERR_UNSUPPORTED_OPERATION_TYPE",
-                "message": f"Unsupported operation_type '{operation_type}'.",
-                "server_received_at_ms": server_now_ms,
-            }
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_UNSUPPORTED_OPERATION_TYPE",
+                f"Unsupported operation_type '{operation_type}'.",
+            )
 
         has_op_perm = actor.has_permission(required_perm)
         if not has_op_perm and operation_type == "SALE_INVOICE":
@@ -548,220 +906,215 @@ class CentralSyncService:
                 "server_received_at_ms": server_now_ms,
             }
 
-        with self.db.transaction() as conn:
-            # 2. Check Idempotency Log first: if already processed, return stored result without side effects
-            existing_op = conn.execute(
-                """
-                SELECT server_sequence, status, applied_sync_version, result_json, server_received_at_ms
-                FROM central_sync_operations_log
-                WHERE company_id = ? AND (idempotency_key = ? OR operation_id = ?)
-                LIMIT 1
-                """,
-                (actor.company_id, idempotency_key, operation_id),
-            ).fetchone()
-            if existing_op is not None:
-                stored_result = json.loads(str(existing_op["result_json"]))
-                stored_result["idempotent_replay"] = True
-                stored_result["server_sequence"] = int(existing_op["server_sequence"])
-                return stored_result
+        try:
+            with self.db.transaction() as conn:
+                # 2. Idempotency: a repeat of an applied operation returns the
+                # stored result and changes nothing.
+                existing_op = conn.execute(
+                    """
+                    SELECT server_sequence, status, applied_sync_version, result_json, server_received_at_ms
+                    FROM central_sync_operations_log
+                    WHERE company_id = ? AND (idempotency_key = ? OR operation_id = ?)
+                    LIMIT 1
+                    """,
+                    (actor.company_id, idempotency_key, operation_id),
+                ).fetchone()
+                if existing_op is not None:
+                    return _replay(existing_op)
 
-            # Verify branch belongs to company
-            branch_row = conn.execute(
-                "SELECT id FROM central_branches WHERE company_id = ? AND id = ?",
-                (actor.company_id, branch_id),
-            ).fetchone()
-            if branch_row is None:
+                branch_row = conn.execute(
+                    "SELECT id FROM central_branches WHERE company_id = ? AND id = ?",
+                    (actor.company_id, branch_id),
+                ).fetchone()
+                if branch_row is None:
+                    return {
+                        "operation_id": operation_id,
+                        "idempotency_key": idempotency_key,
+                        "status": "REJECTED_FORBIDDEN",
+                        "error_code": "ERR_TENANT_BRANCH_MISMATCH",
+                        "message": "Target branch does not belong to the authenticated company.",
+                        "server_received_at_ms": server_now_ms,
+                    }
+
+                outcome = self._dispatch_operation(
+                    conn=conn,
+                    actor=actor,
+                    operation_id=operation_id,
+                    idempotency_key=idempotency_key,
+                    branch_id=branch_id,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                    operation_type=operation_type,
+                    base_sync_version=int(base_sync_version),
+                    client_created_at_ms=int(client_created_at_ms),
+                    server_now_ms=server_now_ms,
+                    payload=payload,
+                )
+
+                # A retryable dependency error must leave no trace: the client
+                # will send it again once the parent exists. Returning normally
+                # would have committed whatever the handler already wrote,
+                # because `transaction()` commits on a normal exit.
+                if outcome.get("status") == "DEPENDENCY_MISSING_RETRYABLE":
+                    raise _RollbackOperation(outcome)
+
+                applied_version = int(
+                    outcome.get("applied_sync_version", base_sync_version) or 0
+                )
+                server_seq = self.db.insert_claim(
+                    conn,
+                    """
+                    INSERT INTO central_sync_operations_log (
+                        operation_id, idempotency_key, company_id, branch_id,
+                        source_device_id, actor_user_id, entity_type, entity_id,
+                        operation_type, base_sync_version, applied_sync_version,
+                        status, payload_json, result_json, client_created_at_ms, server_received_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        operation_id,
+                        idempotency_key,
+                        actor.company_id,
+                        branch_id,
+                        actor.device_id,
+                        actor.user_id,
+                        entity_type,
+                        entity_id,
+                        operation_type,
+                        base_sync_version,
+                        applied_version,
+                        str(outcome["status"]),
+                        json.dumps(payload, sort_keys=True),
+                        json.dumps(outcome, sort_keys=True),
+                        client_created_at_ms,
+                        server_now_ms,
+                    ),
+                    "server_sequence",
+                )
+                if server_seq is None:
+                    # Another request with the same key committed while this one
+                    # was working. Discard this attempt and answer with theirs,
+                    # instead of failing on a unique violation.
+                    raise _DuplicateOperation()
+
+                outcome["server_sequence"] = int(server_seq)
+                outcome["idempotent_replay"] = False
+                conn.execute(
+                    "UPDATE central_sync_operations_log SET result_json = ? WHERE server_sequence = ?",
+                    (json.dumps(outcome, sort_keys=True), int(server_seq)),
+                )
+                return outcome
+        except _RollbackOperation as rollback:
+            return rollback.outcome
+        except _DuplicateOperation:
+            with self.db.transaction() as conn:
+                existing_op = conn.execute(
+                    """
+                    SELECT server_sequence, status, applied_sync_version, result_json, server_received_at_ms
+                    FROM central_sync_operations_log
+                    WHERE company_id = ? AND (idempotency_key = ? OR operation_id = ?)
+                    LIMIT 1
+                    """,
+                    (actor.company_id, idempotency_key, operation_id),
+                ).fetchone()
+            if existing_op is None:
                 return {
                     "operation_id": operation_id,
                     "idempotency_key": idempotency_key,
-                    "status": "REJECTED_FORBIDDEN",
-                    "error_code": "ERR_TENANT_BRANCH_MISMATCH",
-                    "message": "Target branch does not belong to the authenticated company.",
+                    "status": "DEPENDENCY_MISSING_RETRYABLE",
+                    "error_code": "ERR_CONCURRENT_DUPLICATE",
+                    "message": "An identical operation is being applied concurrently; retry shortly.",
                     "server_received_at_ms": server_now_ms,
                 }
+            return _replay(existing_op)
+        except Exception as exc:
+            if _is_unique_violation(exc) and (
+                "ux_sales_invoices_company_number" in str(exc)
+                or "ux_purchases_company_number" in str(exc)
+            ):
+                # Two devices passed the pre-check at the same instant; the
+                # index caught the second one. Report it as what it is.
+                return _conflict(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_DUPLICATE_INVOICE_NUMBER",
+                    "This invoice number is already used by another document.",
+                    entity_type, entity_id,
+                )
+            raise
 
-            # 3. Dispatch to entity-specific handler
-            if operation_type in ("PRODUCT_UPSERT", "PRICE_UPDATE"):
-                outcome = self._apply_product_or_price_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    operation_type=operation_type,
-                    base_sync_version=base_sync_version,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type in ("SALE_INVOICE", "SALE_RETURN"):
-                outcome = self._apply_sale_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    operation_type=operation_type,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type == "STOCK_MOVEMENT":
-                outcome = self._apply_stock_movement_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type in ("PURCHASE_RECEIPT", "PURCHASE_RETURN"):
-                outcome = self._apply_purchase_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    operation_type=operation_type,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type in ("TRANSFER_DISPATCH", "TRANSFER_RECEIVE"):
-                outcome = self._apply_transfer_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    operation_type=operation_type,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type == "CUSTOMER_UPSERT":
-                outcome = self._apply_customer_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    base_sync_version=base_sync_version,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type == "CUSTOMER_RECEIPT":
-                outcome = self._apply_customer_receipt_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type == "EMPLOYEE_UPSERT":
-                outcome = self._apply_employee_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    base_sync_version=base_sync_version,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type == "EMPLOYEE_ATTENDANCE":
-                outcome = self._apply_employee_attendance_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    base_sync_version=base_sync_version,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            elif operation_type == "EMPLOYEE_TRANSACTION":
-                outcome = self._apply_employee_transaction_operation(
-                    conn=conn,
-                    actor=actor,
-                    operation_id=operation_id,
-                    idempotency_key=idempotency_key,
-                    branch_id=branch_id,
-                    entity_id=entity_id,
-                    client_created_at_ms=client_created_at_ms,
-                    server_now_ms=server_now_ms,
-                    payload=payload,
-                )
-            else:
-                outcome = {
-                    "operation_id": operation_id,
-                    "idempotency_key": idempotency_key,
-                    "status": "REJECTED_VALIDATION",
-                    "error_code": "ERR_UNSUPPORTED_OPERATION",
-                    "message": f"Unsupported operation {operation_type}",
-                    "server_received_at_ms": server_now_ms,
-                }
-
-            # Do not log transient retryable dependency errors into the immutable idempotency log
-            # so the client can retry the operation once the missing parent arrives!
-            if outcome.get("status") == "DEPENDENCY_MISSING_RETRYABLE":
-                return outcome
-
-            applied_version = int(outcome.get("applied_sync_version", base_sync_version))
-            cursor = conn.execute(
-                """
-                INSERT INTO central_sync_operations_log (
-                    operation_id, idempotency_key, company_id, branch_id,
-                    source_device_id, actor_user_id, entity_type, entity_id,
-                    operation_type, base_sync_version, applied_sync_version,
-                    status, payload_json, result_json, client_created_at_ms, server_received_at_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    operation_id,
-                    idempotency_key,
-                    actor.company_id,
-                    branch_id,
-                    actor.device_id,
-                    actor.user_id,
-                    entity_type,
-                    entity_id,
-                    operation_type,
-                    base_sync_version,
-                    applied_version,
-                    str(outcome["status"]),
-                    json.dumps(payload, sort_keys=True),
-                    json.dumps(outcome, sort_keys=True),
-                    client_created_at_ms,
-                    server_now_ms,
-                ),
+    def _dispatch_operation(
+        self,
+        *,
+        conn: Any,
+        actor: AuthenticatedActor,
+        operation_id: str,
+        idempotency_key: str,
+        branch_id: str,
+        entity_type: str,
+        entity_id: str,
+        operation_type: str,
+        base_sync_version: int,
+        client_created_at_ms: int,
+        server_now_ms: int,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        common = dict(
+            conn=conn,
+            actor=actor,
+            operation_id=operation_id,
+            idempotency_key=idempotency_key,
+            branch_id=branch_id,
+            entity_id=entity_id,
+            client_created_at_ms=client_created_at_ms,
+            server_now_ms=server_now_ms,
+            payload=payload,
+        )
+        if operation_type in ("PRODUCT_UPSERT", "PRICE_UPDATE"):
+            return self._apply_product_or_price_operation(
+                operation_type=operation_type,
+                base_sync_version=base_sync_version,
+                **common,
             )
-            server_seq = int(cursor.lastrowid or 0)
-            outcome["server_sequence"] = server_seq
-            outcome["idempotent_replay"] = False
-            conn.execute(
-                "UPDATE central_sync_operations_log SET result_json = ? WHERE server_sequence = ?",
-                (json.dumps(outcome, sort_keys=True), server_seq),
+        if operation_type in ("SALE_INVOICE", "SALE_RETURN"):
+            return self._apply_sale_operation(operation_type=operation_type, **common)
+        if operation_type == "STOCK_MOVEMENT":
+            return self._apply_stock_movement_operation(**common)
+        if operation_type in ("PURCHASE_RECEIPT", "PURCHASE_RETURN"):
+            return self._apply_purchase_operation(operation_type=operation_type, **common)
+        if operation_type in ("TRANSFER_DISPATCH", "TRANSFER_RECEIVE"):
+            return self._apply_transfer_operation(operation_type=operation_type, **common)
+        if operation_type == "CUSTOMER_UPSERT":
+            return self._apply_customer_operation(
+                base_sync_version=base_sync_version, **common
             )
-            return outcome
-
+        if operation_type == "CUSTOMER_RECEIPT":
+            return self._apply_customer_receipt_operation(**common)
+        if operation_type == "EMPLOYEE_UPSERT":
+            return self._apply_employee_operation(
+                base_sync_version=base_sync_version, **common
+            )
+        if operation_type == "EMPLOYEE_ATTENDANCE":
+            return self._apply_employee_attendance_operation(
+                base_sync_version=base_sync_version, **common
+            )
+        if operation_type == "EMPLOYEE_TRANSACTION":
+            return self._apply_employee_transaction_operation(**common)
+        if operation_type == "EMPLOYEE_COMMISSION_UPSERT":
+            return self._apply_employee_commission_operation(**common)
+        if operation_type == "LOYALTY_POINTS_UPSERT":
+            return self._apply_loyalty_points_operation(**common)
+        if operation_type == "DELIVERY_REP_UPSERT":
+            return self._apply_delivery_rep_operation(**common)
+        if operation_type == "DELIVERY_ASSIGNMENT_UPSERT":
+            return self._apply_delivery_assignment_operation(**common)
+        return {
+            "operation_id": operation_id,
+            "idempotency_key": idempotency_key,
+            "status": "REJECTED_VALIDATION",
+            "error_code": "ERR_UNSUPPORTED_OPERATION",
+            "message": f"Unsupported operation {operation_type}",
+            "server_received_at_ms": server_now_ms,
+        }
     def _apply_product_or_price_operation(
         self,
         *,
@@ -955,95 +1308,170 @@ class CentralSyncService:
         server_now_ms: int,
         payload: Dict[str, Any],
     ) -> Dict[str, Any]:
-        warehouse_id = str(payload.get("warehouse_id", "")).strip()
-        invoice_number = str(payload.get("invoice_number", "")).strip()
-        invoice_type = "RETURN" if operation_type == "SALE_RETURN" else str(payload.get("invoice_type", "SALE"))
+        warehouse_id = str(payload.get("warehouse_id", "") or "").strip()
+        invoice_number = str(payload.get("invoice_number", "") or "").strip()
+        invoice_type = "RETURN" if operation_type == "SALE_RETURN" else str(
+            payload.get("invoice_type", "SALE")
+        )
         original_invoice_id = payload.get("original_invoice_id")
-        subtotal_minor = int(payload.get("subtotal_minor", 0))
-        discount_total_minor = int(payload.get("discount_total_minor", 0))
-        tax_total_minor = int(payload.get("tax_total_minor", 0))
-        net_total_minor = int(payload.get("net_total_minor", 0))
-        paid_amount_minor = int(payload.get("paid_amount_minor", net_total_minor))
         lines = payload.get("lines") or []
 
-        if not warehouse_id or not invoice_number or net_total_minor < 0 or not isinstance(lines, list) or len(lines) == 0:
-            return {
-                "operation_id": operation_id,
-                "idempotency_key": idempotency_key,
-                "status": "REJECTED_VALIDATION",
-                "error_code": "ERR_INVALID_SALE_PAYLOAD",
-                "message": "Sale operation requires warehouse_id, invoice_number, non-negative net_total_minor, and non-empty lines.",
-                "server_received_at_ms": server_now_ms,
-            }
+        subtotal_minor = _as_int(payload.get("subtotal_minor"), 0)
+        discount_total_minor = _as_int(payload.get("discount_total_minor"), 0)
+        tax_total_minor = _as_int(payload.get("tax_total_minor"), 0)
+        net_total_minor = _as_int(payload.get("net_total_minor"), None)
+        paid_amount_minor = _as_int(payload.get("paid_amount_minor"), None)
 
-        # Verify warehouse belongs to company and branch
+        if (
+            not warehouse_id
+            or not invoice_number
+            or net_total_minor is None
+            or subtotal_minor is None
+            or tax_total_minor is None
+            or discount_total_minor is None
+            or not isinstance(lines, list)
+            or len(lines) == 0
+        ):
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_SALE_PAYLOAD",
+                "Sale operation requires warehouse_id, invoice_number, integer totals and non-empty lines.",
+                "sale", entity_id,
+            )
+        if net_total_minor < 0 or subtotal_minor < 0 or tax_total_minor < 0 or discount_total_minor < 0:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_SALE_PAYLOAD", "Sale totals cannot be negative.",
+                "sale", entity_id,
+            )
+        if len(lines) > 500:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_SALE_PAYLOAD", "A sale cannot have more than 500 lines.",
+                "sale", entity_id,
+            )
+
+        for line in lines:
+            if not isinstance(line, dict):
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_INVALID_SALE_PAYLOAD", "Each line must be an object.",
+                    "sale", entity_id,
+                )
+            qty = _as_int(line.get("base_quantity_scaled"), None)
+            if qty is None:
+                qty = _as_int(line.get("quantity_scaled"), None)
+            price = _as_int(line.get("unit_price_minor"), None)
+            if qty is None or qty <= 0:
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_INVALID_SALE_PAYLOAD",
+                    "Each line needs a positive quantity.",
+                    "sale", entity_id,
+                )
+            if price is not None and price < 0:
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_INVALID_SALE_PAYLOAD",
+                    "A line unit price cannot be negative.",
+                    "sale", entity_id,
+                )
+            if not str(line.get("product_id", "") or "").strip():
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_INVALID_SALE_PAYLOAD", "Each line needs a product_id.",
+                    "sale", entity_id,
+                )
+
+        # Warehouse must belong to the company and the branch the actor is
+        # working in. If the app's warehouse has never been seen by the server,
+        # adopt it: the app keeps warehouses locally and never syncs them, so a
+        # strict check would reject every sale on a fresh server.
         wh_row = conn.execute(
-            "SELECT id FROM central_warehouses WHERE company_id = ? AND branch_id = ? AND id = ?",
-            (actor.company_id, branch_id, warehouse_id),
+            "SELECT id, branch_id FROM central_warehouses WHERE company_id = ? AND id = ?",
+            (actor.company_id, warehouse_id),
         ).fetchone()
-        if wh_row is None:
-            return {
-                "operation_id": operation_id,
-                "idempotency_key": idempotency_key,
-                "status": "REJECTED_FORBIDDEN",
-                "error_code": "ERR_INVALID_WAREHOUSE",
-                "message": "Warehouse does not belong to the specified company and branch.",
-                "server_received_at_ms": server_now_ms,
-            }
+        if wh_row is not None:
+            if str(wh_row["branch_id"]) != branch_id:
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_INVALID_WAREHOUSE",
+                    "Warehouse does not belong to the specified branch.",
+                    "sale", entity_id,
+                )
+        else:
+            conn.execute(
+                """
+                INSERT INTO central_warehouses (
+                    id, company_id, branch_id, code, name_ar, is_active,
+                    created_at_ms, updated_at_ms
+                ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                (
+                    warehouse_id,
+                    actor.company_id,
+                    branch_id,
+                    str(payload.get("warehouse_code") or f"WH-{warehouse_id[-8:]}")[:40],
+                    str(payload.get("warehouse_name_ar") or "المخزن الرئيسي")[:120],
+                    server_now_ms,
+                    server_now_ms,
+                ),
+            )
 
-        # Out-of-order check: if SALE_RETURN references an original_invoice_id not yet synced
         if invoice_type == "RETURN":
             if not original_invoice_id:
-                return {
-                    "operation_id": operation_id,
-                    "idempotency_key": idempotency_key,
-                    "status": "REJECTED_VALIDATION",
-                    "error_code": "ERR_MISSING_ORIGINAL_INVOICE",
-                    "message": "SALE_RETURN must reference original_invoice_id.",
-                    "server_received_at_ms": server_now_ms,
-                }
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_MISSING_ORIGINAL_INVOICE",
+                    "SALE_RETURN must reference original_invoice_id.",
+                    "sale", entity_id,
+                )
             parent_sale = conn.execute(
                 "SELECT id, net_total_minor FROM central_sales_invoices WHERE company_id = ? AND id = ?",
                 (actor.company_id, str(original_invoice_id)),
             ).fetchone()
             if parent_sale is None:
-                return {
-                    "operation_id": operation_id,
-                    "idempotency_key": idempotency_key,
-                    "entity_type": "sale",
-                    "entity_id": entity_id,
-                    "status": "DEPENDENCY_MISSING_RETRYABLE",
-                    "error_code": "ERR_PARENT_SALE_NOT_YET_SYNCED",
-                    "missing_dependency_id": str(original_invoice_id),
-                    "message": f"Original sale '{original_invoice_id}' has not been synchronized yet; retry after parent sale.",
-                    "server_received_at_ms": server_now_ms,
-                }
+                return _retryable(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_PARENT_SALE_NOT_YET_SYNCED",
+                    f"Original sale '{original_invoice_id}' has not been synchronized yet; retry after parent sale.",
+                    str(original_invoice_id), "sale", entity_id,
+                )
 
-        # Verify all products referenced in lines exist on server
-        for line in lines:
-            prod_id = str(line.get("product_id", "")).strip()
-            prod_row = conn.execute(
-                "SELECT id FROM central_products WHERE company_id = ? AND id = ?",
-                (actor.company_id, prod_id),
-            ).fetchone()
-            if prod_row is None:
-                return {
-                    "operation_id": operation_id,
-                    "idempotency_key": idempotency_key,
-                    "entity_type": "sale",
-                    "entity_id": entity_id,
-                    "status": "DEPENDENCY_MISSING_RETRYABLE",
-                    "error_code": "ERR_PRODUCT_NOT_YET_SYNCED",
-                    "missing_dependency_id": prod_id,
-                    "message": f"Product '{prod_id}' referenced by sale has not been synchronized yet.",
-                    "server_received_at_ms": server_now_ms,
-                }
+        # One query for every product on the invoice instead of one per line.
+        product_ids = sorted({str(line.get("product_id", "")).strip() for line in lines})
+        placeholders = ",".join("?" for _ in product_ids)
+        found_rows = conn.execute(
+            f"SELECT id FROM central_products WHERE company_id = ? AND id IN ({placeholders})",
+            (actor.company_id, *product_ids),
+        ).fetchall()
+        found = {str(r["id"]) for r in found_rows}
+        for prod_id in product_ids:
+            if prod_id not in found:
+                return _retryable(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_PRODUCT_NOT_YET_SYNCED",
+                    f"Product '{prod_id}' referenced by sale has not been synchronized yet.",
+                    prod_id, "sale", entity_id,
+                )
 
         payload_sha256 = hashlib.sha256(
             json.dumps(payload, sort_keys=True).encode("utf-8")
         ).hexdigest()
 
-        # Check if sale ID already exists (completed sales are immutable and cannot be overwritten!)
+        # An invoice number belongs to exactly one document in the company.
+        # Two devices used to be able to emit the same number offline; the
+        # prefix scheme makes that unlikely, and this check plus
+        # ux_sales_invoices_company_number make it impossible to store.
+        if _invoice_number_taken(conn, actor.company_id, invoice_number[:60], entity_id):
+            return _conflict(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_DUPLICATE_INVOICE_NUMBER",
+                f"Invoice number '{invoice_number}' is already used by another document.",
+                "sale", entity_id,
+            )
+
         existing_sale = conn.execute(
             "SELECT id, payload_sha256, net_total_minor, invoice_number FROM central_sales_invoices WHERE company_id = ? AND id = ?",
             (actor.company_id, entity_id),
@@ -1060,7 +1488,6 @@ class CentralSyncService:
                     "client_created_at_ms": client_created_at_ms,
                     "server_received_at_ms": server_now_ms,
                 }
-            # Conflicting attempt to overwrite an already-completed sale!
             conflict_id = str(uuid.uuid4())
             conn.execute(
                 """
@@ -1106,10 +1533,38 @@ class CentralSyncService:
                 "server_received_at_ms": server_now_ms,
             }
 
+        totals_ok, totals_message = _line_totals_ok(
+            lines,
+            subtotal_minor,
+            discount_total_minor,
+            tax_total_minor,
+            net_total_minor,
+        )
+        if not totals_ok:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_SALE_TOTALS_MISMATCH", totals_message,
+                "sale", entity_id,
+            )
+
+        # Payment state is derived here, not taken from the client: a device
+        # that reports PAID on an invoice with money still owed would otherwise
+        # leave the customer balance and the invoice disagreeing.
+        paid = net_total_minor if paid_amount_minor is None else paid_amount_minor
+        if paid < 0:
+            paid = 0
+        if paid > net_total_minor:
+            paid = net_total_minor
+        remaining_amount_minor = net_total_minor - paid
+        if remaining_amount_minor <= 0:
+            payment_status = "PAID"
+        elif paid == 0:
+            payment_status = "UNPAID"
+        else:
+            payment_status = "PARTIALLY_PAID"
+
         customer_id = payload.get("customer_id")
         customer_name_snapshot = payload.get("customer_name_snapshot")
-        payment_status = str(payload.get("payment_status", "PAID")).strip() or "PAID"
-        remaining_amount_minor = int(payload.get("remaining_amount_minor", max(0, net_total_minor - paid_amount_minor)))
         due_date = payload.get("due_date")
 
         if customer_id:
@@ -1118,23 +1573,25 @@ class CentralSyncService:
                 (actor.company_id, str(customer_id)),
             ).fetchone()
             if cust_row is None:
-                return {
-                    "operation_id": operation_id,
-                    "idempotency_key": idempotency_key,
-                    "entity_type": "sale",
-                    "entity_id": entity_id,
-                    "status": "DEPENDENCY_MISSING_RETRYABLE",
-                    "error_code": "ERR_CUSTOMER_NOT_YET_SYNCED",
-                    "missing_dependency_id": str(customer_id),
-                    "message": f"Customer '{customer_id}' referenced by sale has not been synchronized yet.",
-                    "server_received_at_ms": server_now_ms,
-                }
-            if invoice_type != "RETURN" and remaining_amount_minor > 0:
-                new_cust_bal = int(cust_row["current_balance_minor"]) + remaining_amount_minor
-                conn.execute(
-                    "UPDATE central_customers SET current_balance_minor = ?, server_updated_at_ms = ? WHERE company_id = ? AND id = ?",
-                    (new_cust_bal, server_now_ms, actor.company_id, str(customer_id)),
+                return _retryable(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_CUSTOMER_NOT_YET_SYNCED",
+                    f"Customer '{customer_id}' referenced by sale has not been synchronized yet.",
+                    str(customer_id), "sale", entity_id,
                 )
+            if invoice_type != "RETURN" and remaining_amount_minor > 0:
+                # Atomic increment: two devices selling on credit at the same
+                # time used to read the same balance and overwrite each other.
+                conn.execute(
+                    "UPDATE central_customers SET current_balance_minor = current_balance_minor + ?, "
+                    "server_updated_at_ms = ? WHERE company_id = ? AND id = ?",
+                    (remaining_amount_minor, server_now_ms, actor.company_id, str(customer_id)),
+                )
+                bal_row = conn.execute(
+                    "SELECT current_balance_minor FROM central_customers WHERE company_id = ? AND id = ?",
+                    (actor.company_id, str(customer_id)),
+                ).fetchone()
+                new_cust_bal = int(bal_row["current_balance_minor"]) if bal_row else 0
                 conn.execute(
                     """
                     INSERT INTO central_customer_ledger_entries (
@@ -1153,7 +1610,7 @@ class CentralSyncService:
                         entity_id,
                         remaining_amount_minor,
                         new_cust_bal,
-                        f"Invoice {invoice_number}",
+                        f"Invoice {invoice_number}"[:500],
                         actor.user_id,
                         client_created_at_ms,
                         server_now_ms,
@@ -1177,7 +1634,7 @@ class CentralSyncService:
                 actor.company_id,
                 branch_id,
                 warehouse_id,
-                invoice_number,
+                invoice_number[:60],
                 invoice_type,
                 original_invoice_id,
                 customer_id,
@@ -1187,7 +1644,7 @@ class CentralSyncService:
                 discount_total_minor,
                 tax_total_minor,
                 net_total_minor,
-                paid_amount_minor,
+                paid,
                 remaining_amount_minor,
                 due_date,
                 actor.user_id,
@@ -1200,14 +1657,24 @@ class CentralSyncService:
             ),
         )
 
-        # Record corresponding stock movements if embedded in the sale operation
-        # unless skip_stock_deduction is True (e.g., restaurant bill splits whose
-        # ingredients/items were already deducted via KITCHEN_CONSUMPTION stock movements)
-        skip_stock_deduction = bool(payload.get("skip_stock_deduction", False)) and invoice_type != "RETURN"
+        # Restaurant bill splits deduct ingredients through their own
+        # KITCHEN_CONSUMPTION movements, so the sale itself must not deduct
+        # twice. Only a device allowed to run the restaurant module can ask for
+        # that: otherwise the flag is a way to sell without touching stock.
+        skip_stock_deduction = (
+            bool(payload.get("skip_stock_deduction", False))
+            and invoice_type != "RETURN"
+            and (
+                actor.has_permission("restaurant.operate")
+                or actor.has_permission("pos.cancel_or_return")
+            )
+        )
         if not skip_stock_deduction:
             for idx, line in enumerate(lines):
                 prod_id = str(line["product_id"])
-                qty_scaled = int(line.get("base_quantity_scaled", line.get("quantity_scaled", 0)))
+                qty_scaled = _as_int(line.get("base_quantity_scaled"), None)
+                if qty_scaled is None:
+                    qty_scaled = _as_int(line.get("quantity_scaled"), 0) or 0
                 delta_scaled = qty_scaled if invoice_type == "RETURN" else -qty_scaled
                 mov_idem_key = str(line.get("movement_idempotency_key") or f"{idempotency_key}:line:{idx}")
                 mov_id = str(line.get("movement_id") or str(uuid.uuid5(uuid.NAMESPACE_OID, mov_idem_key)))
@@ -1223,7 +1690,7 @@ class CentralSyncService:
                     reference_type="SALE_INVOICE",
                     reference_id=entity_id,
                     quantity_delta_scaled=delta_scaled,
-                    unit_cost_minor=int(line.get("unit_cost_minor", 0)),
+                    unit_cost_minor=_as_int(line.get("unit_cost_minor"), 0) or 0,
                     source_device_id=actor.device_id,
                     created_by_user_id=actor.user_id,
                     idempotency_key=mov_idem_key,
@@ -1238,10 +1705,11 @@ class CentralSyncService:
             "entity_id": entity_id,
             "status": "ACKED",
             "applied_sync_version": 1,
+            "payment_status": payment_status,
+            "remaining_amount_minor": remaining_amount_minor,
             "client_created_at_ms": client_created_at_ms,
             "server_received_at_ms": server_now_ms,
         }
-
     def _insert_stock_movement_idempotent(
         self,
         *,
@@ -1262,19 +1730,18 @@ class CentralSyncService:
         client_created_at_ms: int,
         server_now_ms: int,
     ) -> bool:
-        """Inserts a stock movement and updates central_inventory_balances atomically if not already present."""
-        existing = conn.execute(
-            """
-            SELECT id FROM central_stock_movements
-            WHERE company_id = ? AND (idempotency_key = ? OR id = ?)
-            LIMIT 1
-            """,
-            (company_id, idempotency_key, movement_id),
-        ).fetchone()
-        if existing is not None:
-            return False
+        """Record a stock movement and move the balance, atomically.
 
-        conn.execute(
+        Two changes from the original:
+
+        * The movement is claimed with `ON CONFLICT DO NOTHING` and the balance
+          only moves when this call actually inserted it, so two devices
+          replaying the same movement cannot double-count it.
+        * The balance is incremented in SQL (`on_hand_scaled = on_hand_scaled +
+          delta`) instead of read-modify-write, which lost updates whenever two
+          sales of the same product committed at the same moment.
+        """
+        cur = conn.execute(
             """
             INSERT INTO central_stock_movements (
                 id, company_id, branch_id, warehouse_id, product_id,
@@ -1282,6 +1749,7 @@ class CentralSyncService:
                 quantity_delta_scaled, unit_cost_minor, source_device_id,
                 created_by_user_id, idempotency_key, client_created_at_ms, server_received_at_ms
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT DO NOTHING
             """,
             (
                 movement_id,
@@ -1301,36 +1769,29 @@ class CentralSyncService:
                 server_now_ms,
             ),
         )
+        if cur.rowcount == 0:
+            return False
 
-        bal_row = conn.execute(
+        conn.execute(
             """
-            SELECT on_hand_scaled FROM central_inventory_balances
-            WHERE company_id = ? AND warehouse_id = ? AND product_id = ?
+            INSERT INTO central_inventory_balances (
+                company_id, branch_id, warehouse_id, product_id,
+                on_hand_scaled, reserved_scaled, in_transit_scaled, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, 0, 0, ?)
+            ON CONFLICT (company_id, warehouse_id, product_id) DO UPDATE SET
+                on_hand_scaled = central_inventory_balances.on_hand_scaled + excluded.on_hand_scaled,
+                updated_at_ms = excluded.updated_at_ms
             """,
-            (company_id, warehouse_id, product_id),
-        ).fetchone()
-        if bal_row is None:
-            conn.execute(
-                """
-                INSERT INTO central_inventory_balances (
-                    company_id, branch_id, warehouse_id, product_id,
-                    on_hand_scaled, reserved_scaled, in_transit_scaled, updated_at_ms
-                ) VALUES (?, ?, ?, ?, ?, 0, 0, ?)
-                """,
-                (company_id, branch_id, warehouse_id, product_id, quantity_delta_scaled, server_now_ms),
-            )
-        else:
-            new_on_hand = int(bal_row["on_hand_scaled"]) + quantity_delta_scaled
-            conn.execute(
-                """
-                UPDATE central_inventory_balances
-                SET on_hand_scaled = ?, updated_at_ms = ?
-                WHERE company_id = ? AND warehouse_id = ? AND product_id = ?
-                """,
-                (new_on_hand, server_now_ms, company_id, warehouse_id, product_id),
-            )
+            (
+                company_id,
+                branch_id,
+                warehouse_id,
+                product_id,
+                quantity_delta_scaled,
+                server_now_ms,
+            ),
+        )
         return True
-
     def _apply_stock_movement_operation(
         self,
         *,
@@ -1344,54 +1805,64 @@ class CentralSyncService:
         server_now_ms: int,
         payload: Dict[str, Any],
     ) -> Dict[str, Any]:
-        warehouse_id = str(payload.get("warehouse_id", "")).strip()
-        product_id = str(payload.get("product_id", "")).strip()
-        movement_type = str(payload.get("movement_type", "ADJUSTMENT")).strip()
-        reference_type = str(payload.get("reference_type", "MANUAL")).strip()
-        reference_id = str(payload.get("reference_id", entity_id)).strip()
-        quantity_delta_scaled = int(payload.get("quantity_delta_scaled", 0))
-        unit_cost_minor = int(payload.get("unit_cost_minor", 0))
+        warehouse_id = str(payload.get("warehouse_id", "") or "").strip()
+        product_id = str(payload.get("product_id", "") or "").strip()
+        movement_type = str(payload.get("movement_type", "ADJUSTMENT") or "ADJUSTMENT").strip()
+        reference_type = str(payload.get("reference_type", "MANUAL") or "MANUAL").strip()
+        reference_id = str(payload.get("reference_id", entity_id) or entity_id).strip()
+        quantity_delta_scaled = _as_int(payload.get("quantity_delta_scaled"), None)
+        unit_cost_minor = _as_int(payload.get("unit_cost_minor"), 0) or 0
 
-        if not warehouse_id or not product_id or quantity_delta_scaled == 0:
-            return {
-                "operation_id": operation_id,
-                "idempotency_key": idempotency_key,
-                "status": "REJECTED_VALIDATION",
-                "error_code": "ERR_INVALID_STOCK_MOVEMENT",
-                "message": "Stock movement requires warehouse_id, product_id, and non-zero quantity_delta_scaled.",
-                "server_received_at_ms": server_now_ms,
-            }
+        if not warehouse_id or not product_id or quantity_delta_scaled is None or quantity_delta_scaled == 0:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_STOCK_MOVEMENT",
+                "Stock movement requires warehouse_id, product_id, and non-zero integer quantity_delta_scaled.",
+                "stock_movement", entity_id,
+            )
 
         wh_row = conn.execute(
-            "SELECT id FROM central_warehouses WHERE company_id = ? AND branch_id = ? AND id = ?",
-            (actor.company_id, branch_id, warehouse_id),
+            "SELECT id, branch_id FROM central_warehouses WHERE company_id = ? AND id = ?",
+            (actor.company_id, warehouse_id),
         ).fetchone()
         if wh_row is None:
-            return {
-                "operation_id": operation_id,
-                "idempotency_key": idempotency_key,
-                "status": "REJECTED_FORBIDDEN",
-                "error_code": "ERR_INVALID_WAREHOUSE",
-                "message": "Warehouse does not belong to actor company and branch.",
-                "server_received_at_ms": server_now_ms,
-            }
+            conn.execute(
+                """
+                INSERT INTO central_warehouses (
+                    id, company_id, branch_id, code, name_ar, is_active,
+                    created_at_ms, updated_at_ms
+                ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                (
+                    warehouse_id,
+                    actor.company_id,
+                    branch_id,
+                    f"WH-{warehouse_id[-8:]}"[:40],
+                    "المخزن الرئيسي",
+                    server_now_ms,
+                    server_now_ms,
+                ),
+            )
+        elif str(wh_row["branch_id"]) != branch_id:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_WAREHOUSE",
+                "Warehouse does not belong to the specified branch.",
+                "stock_movement", entity_id,
+            )
 
         prod_row = conn.execute(
             "SELECT id FROM central_products WHERE company_id = ? AND id = ?",
             (actor.company_id, product_id),
         ).fetchone()
         if prod_row is None:
-            return {
-                "operation_id": operation_id,
-                "idempotency_key": idempotency_key,
-                "entity_type": "stock_movement",
-                "entity_id": entity_id,
-                "status": "DEPENDENCY_MISSING_RETRYABLE",
-                "error_code": "ERR_PRODUCT_NOT_YET_SYNCED",
-                "missing_dependency_id": product_id,
-                "message": f"Product '{product_id}' has not been synchronized yet.",
-                "server_received_at_ms": server_now_ms,
-            }
+            return _retryable(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_PRODUCT_NOT_YET_SYNCED",
+                f"Product '{product_id}' has not been synchronized yet.",
+                product_id, "stock_movement", entity_id,
+            )
 
         self._insert_stock_movement_idempotent(
             conn=conn,
@@ -1421,7 +1892,6 @@ class CentralSyncService:
             "client_created_at_ms": client_created_at_ms,
             "server_received_at_ms": server_now_ms,
         }
-
     def _apply_purchase_operation(
         self,
         *,
@@ -1438,7 +1908,7 @@ class CentralSyncService:
     ) -> Dict[str, Any]:
         warehouse_id = str(payload.get("warehouse_id", "")).strip()
         supplier_id = str(payload.get("supplier_id", "")).strip()
-        invoice_number = str(payload.get("invoice_number", "")).strip()
+        invoice_number = str(payload.get("invoice_number", "")).strip()[:60]
         invoice_type = "RETURN" if operation_type == "PURCHASE_RETURN" else "PURCHASE"
         original_invoice_id = payload.get("original_invoice_id")
         net_total_minor = int(payload.get("net_total_minor", 0))
@@ -1472,6 +1942,16 @@ class CentralSyncService:
                     "message": f"Product '{prod_id}' referenced by purchase has not been synchronized yet.",
                     "server_received_at_ms": server_now_ms,
                 }
+
+        # Purchases share the company's invoice-number space with sales, so the
+        # same number cannot be filed twice under two document types either.
+        if _invoice_number_taken(conn, actor.company_id, invoice_number, entity_id):
+            return _conflict(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_DUPLICATE_INVOICE_NUMBER",
+                f"Invoice number '{invoice_number}' is already used by another document.",
+                "purchase", entity_id,
+            )
 
         existing = conn.execute(
             "SELECT id FROM central_purchases WHERE company_id = ? AND id = ?",
@@ -1563,6 +2043,13 @@ class CentralSyncService:
         lines = payload.get("lines") or []
 
         if operation_type == "TRANSFER_DISPATCH":
+            if not actor.can_access_branch(source_branch_id):
+                return _reject(
+                    operation_id, idempotency_key, server_now_ms,
+                    "ERR_BRANCH_FORBIDDEN",
+                    f"Actor is not authorized to dispatch stock from branch '{source_branch_id}'.",
+                    "transfer", entity_id,
+                )
             if not source_warehouse_id or not destination_warehouse_id or not lines:
                 return {
                     "operation_id": operation_id,
@@ -1654,7 +2141,7 @@ class CentralSyncService:
             }
 
         if str(transfer_row["status"]) != "RECEIVED":
-            conn.execute(
+            claim = conn.execute(
                 """
                 UPDATE central_transfers
                 SET status = 'RECEIVED',
@@ -1662,7 +2149,7 @@ class CentralSyncService:
                     received_by_device_id = ?,
                     client_received_at_ms = ?,
                     server_updated_at_ms = ?
-                WHERE company_id = ? AND id = ?
+                WHERE company_id = ? AND id = ? AND status = 'DISPATCHED'
                 """,
                 (
                     idempotency_key,
@@ -1673,6 +2160,19 @@ class CentralSyncService:
                     entity_id,
                 ),
             )
+            if claim.rowcount == 0:
+                # Another device received it between the read and the update;
+                # its movements are the ones that count.
+                return {
+                    "operation_id": operation_id,
+                    "idempotency_key": idempotency_key,
+                    "entity_type": "transfer",
+                    "entity_id": entity_id,
+                    "status": "ACKED",
+                    "applied_sync_version": 2,
+                    "client_created_at_ms": client_created_at_ms,
+                    "server_received_at_ms": server_now_ms,
+                }
             stored_lines = json.loads(str(transfer_row["lines_json"]))
             dest_branch_id = str(transfer_row["destination_branch_id"])
             dest_wh_id = str(transfer_row["destination_warehouse_id"])
@@ -1726,6 +2226,8 @@ class CentralSyncService:
                 "ERR_BRANCH_FORBIDDEN",
                 f"Actor is not authorized to pull synchronization changes for branch '{branch_id}'.",
             )
+
+        limit = max(1, min(int(limit or 200), 500))
 
         with self.db.transaction() as conn:
             rows = conn.execute(
@@ -2011,7 +2513,7 @@ class CentralSyncService:
             devices = conn.execute(
                 """
                 SELECT device_id, branch_id, device_name, platform, app_version,
-                       status, last_seen_at_ms, last_sync_sequence
+                       status, last_seen_at_ms, last_sync_sequence, invoice_prefix
                 FROM central_devices
                 WHERE company_id = ?
                 ORDER BY updated_at_ms DESC
@@ -2092,7 +2594,10 @@ class CentralSyncService:
                     payload.get("address"),
                     payload.get("tax_number"),
                     credit_limit_minor,
-                    int(payload.get("current_balance_minor", 0)),
+                    # A new customer starts at zero. The balance is a ledger
+                    # total the server owns; accepting the client's number
+                    # would let a device create receivables out of nothing.
+                    0,
                     payload.get("notes"),
                     int(payload.get("is_active", 1)),
                     new_version,
@@ -2202,7 +2707,16 @@ class CentralSyncService:
             (actor.company_id, entity_id, idempotency_key),
         ).fetchone()
         if existing is None:
-            new_bal = max(0, int(cust["current_balance_minor"]) - amount_minor)
+            conn.execute(
+                "UPDATE central_customers SET current_balance_minor = current_balance_minor - ?, "
+                "server_updated_at_ms = ? WHERE company_id = ? AND id = ?",
+                (amount_minor, server_now_ms, actor.company_id, customer_id),
+            )
+            bal_row = conn.execute(
+                "SELECT current_balance_minor FROM central_customers WHERE company_id = ? AND id = ?",
+                (actor.company_id, customer_id),
+            ).fetchone()
+            new_bal = max(0, int(bal_row["current_balance_minor"])) if bal_row else 0
             conn.execute(
                 """
                 INSERT INTO central_customer_receipts (
@@ -2231,10 +2745,6 @@ class CentralSyncService:
                     client_created_at_ms,
                     server_now_ms,
                 ),
-            )
-            conn.execute(
-                "UPDATE central_customers SET current_balance_minor = ?, server_updated_at_ms = ? WHERE company_id = ? AND id = ?",
-                (new_bal, server_now_ms, actor.company_id, customer_id),
             )
             conn.execute(
                 """
@@ -2328,7 +2838,9 @@ class CentralSyncService:
                     str(payload.get("salary_type", "MONTHLY")),
                     int(payload.get("salary_amount_minor", 0)),
                     int(payload.get("work_hours_per_day", 8)),
-                    int(payload.get("current_advance_balance_minor", 0)),
+                    # Ledger total owned by the server, same reason as the
+                    # customer balance above.
+                    0,
                     str(payload.get("status", "ACTIVE")),
                     payload.get("notes"),
                     new_version,
@@ -2472,6 +2984,398 @@ class CentralSyncService:
             "server_received_at_ms": server_now_ms,
         }
 
+    def _apply_delivery_rep_operation(
+        self,
+        *,
+        conn: Any,
+        actor: AuthenticatedActor,
+        operation_id: str,
+        idempotency_key: str,
+        branch_id: str,
+        entity_id: str,
+        client_created_at_ms: int,
+        server_now_ms: int,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Stores or updates one delivery rep sent by a device."""
+        code = str(payload.get("code", "")).strip()
+        name_ar = str(payload.get("name_ar", "")).strip()
+        if not code or not name_ar:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "status": "REJECTED_VALIDATION",
+                "error_code": "ERR_INVALID_DELIVERY_REP",
+                "message": "Delivery rep requires code and name_ar.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        values = (
+            str(payload.get("branch_id") or branch_id),
+            code,
+            name_ar,
+            payload.get("phone"),
+            payload.get("vehicle_type"),
+            int(payload.get("fee_per_delivery_minor", 0)),
+            int(payload.get("is_active", 1)),
+            payload.get("notes"),
+        )
+        existing = conn.execute(
+            "SELECT id FROM central_delivery_reps WHERE company_id = ? AND id = ?",
+            (actor.company_id, entity_id),
+        ).fetchone()
+        if existing is None:
+            conn.execute(
+                """
+                INSERT INTO central_delivery_reps (
+                    id, company_id, branch_id, code, name_ar, phone,
+                    vehicle_type, fee_per_delivery_minor, is_active, notes,
+                    client_created_at_ms, server_received_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    entity_id,
+                    actor.company_id,
+                    *values,
+                    client_created_at_ms,
+                    server_now_ms,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE central_delivery_reps
+                SET branch_id = ?, code = ?, name_ar = ?, phone = ?,
+                    vehicle_type = ?, fee_per_delivery_minor = ?, is_active = ?,
+                    notes = ?, server_received_at_ms = ?
+                WHERE company_id = ? AND id = ?
+                """,
+                (*values, server_now_ms, actor.company_id, entity_id),
+            )
+        return {
+            "operation_id": operation_id,
+            "idempotency_key": idempotency_key,
+            "status": "APPLIED",
+            "server_received_at_ms": server_now_ms,
+        }
+
+    def _apply_delivery_assignment_operation(
+        self,
+        *,
+        conn: Any,
+        actor: AuthenticatedActor,
+        operation_id: str,
+        idempotency_key: str,
+        branch_id: str,
+        entity_id: str,
+        client_created_at_ms: int,
+        server_now_ms: int,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Files one delivery assignment, or moves an existing one to a new state.
+
+        The assignment row is the same record throughout its life: assigning and
+        then delivering is an update of the same id, which is why the row is
+        keyed by id here rather than appended as a second event.
+        """
+        rep_id = str(payload.get("rep_id", "")).strip()
+        invoice_number = str(payload.get("invoice_number", "")).strip()
+        if not rep_id or not invoice_number:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "status": "REJECTED_VALIDATION",
+                "error_code": "ERR_INVALID_DELIVERY_ASSIGNMENT",
+                "message": "Delivery assignment requires rep_id and invoice_number.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        rep = conn.execute(
+            "SELECT id FROM central_delivery_reps WHERE company_id = ? AND id = ?",
+            (actor.company_id, rep_id),
+        ).fetchone()
+        if rep is None:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "entity_type": "delivery_assignment",
+                "entity_id": entity_id,
+                "status": "DEPENDENCY_MISSING_RETRYABLE",
+                "error_code": "ERR_DELIVERY_REP_NOT_YET_SYNCED",
+                "missing_dependency_id": rep_id,
+                "message": f"Delivery rep '{rep_id}' not yet synced.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        values = (
+            str(payload.get("branch_id") or branch_id),
+            rep_id,
+            payload.get("invoice_id"),
+            invoice_number,
+            payload.get("customer_name"),
+            payload.get("delivery_address"),
+            int(payload.get("delivery_fee_minor", 0)),
+            str(payload.get("status", "ASSIGNED")),
+            int(payload.get("assigned_at", client_created_at_ms)),
+            payload.get("delivered_at"),
+            payload.get("note"),
+            idempotency_key,
+        )
+        existing = conn.execute(
+            """
+            SELECT id FROM central_delivery_assignments
+            WHERE company_id = ? AND (id = ? OR idempotency_key = ?)
+            """,
+            (actor.company_id, entity_id, idempotency_key),
+        ).fetchone()
+        if existing is None:
+            conn.execute(
+                """
+                INSERT INTO central_delivery_assignments (
+                    id, company_id, branch_id, rep_id, invoice_id,
+                    invoice_number, customer_name, delivery_address,
+                    delivery_fee_minor, status, assigned_at_ms,
+                    delivered_at_ms, note, idempotency_key,
+                    client_created_at_ms, server_received_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    entity_id,
+                    actor.company_id,
+                    *values,
+                    client_created_at_ms,
+                    server_now_ms,
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE central_delivery_assignments
+                SET status = ?, delivered_at_ms = ?, note = ?,
+                    delivery_fee_minor = ?, server_received_at_ms = ?
+                WHERE company_id = ? AND id = ?
+                """,
+                (
+                    str(payload.get("status", "ASSIGNED")),
+                    payload.get("delivered_at"),
+                    payload.get("note"),
+                    int(payload.get("delivery_fee_minor", 0)),
+                    server_now_ms,
+                    actor.company_id,
+                    entity_id,
+                ),
+            )
+        return {
+            "operation_id": operation_id,
+            "idempotency_key": idempotency_key,
+            "status": "APPLIED",
+            "server_received_at_ms": server_now_ms,
+        }
+
+    def _apply_loyalty_points_operation(
+        self,
+        *,
+        conn: Any,
+        actor: AuthenticatedActor,
+        operation_id: str,
+        idempotency_key: str,
+        branch_id: str,
+        entity_id: str,
+        client_created_at_ms: int,
+        server_now_ms: int,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Files one loyalty points change sent by a device.
+
+        The balance moves by the same delta as the ledger row, and only when the
+        row is new, so a replayed push cannot pay a customer twice. A customer
+        the server has not received yet is a retryable dependency, not a loss.
+        """
+        customer_id = str(payload.get("customer_id", "")).strip()
+        if not customer_id:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "status": "REJECTED_VALIDATION",
+                "error_code": "ERR_INVALID_LOYALTY_PAYLOAD",
+                "message": "Loyalty points require customer_id.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        customer = conn.execute(
+            "SELECT id FROM central_customers WHERE company_id = ? AND id = ?",
+            (actor.company_id, customer_id),
+        ).fetchone()
+        if customer is None:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "entity_type": "loyalty_points",
+                "entity_id": entity_id,
+                "status": "DEPENDENCY_MISSING_RETRYABLE",
+                "error_code": "ERR_CUSTOMER_NOT_YET_SYNCED",
+                "missing_dependency_id": customer_id,
+                "message": f"Customer '{customer_id}' not yet synced.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        existing = conn.execute(
+            """
+            SELECT id FROM central_loyalty_point_transactions
+            WHERE company_id = ? AND (id = ? OR idempotency_key = ?)
+            """,
+            (actor.company_id, entity_id, idempotency_key),
+        ).fetchone()
+        if existing is not None:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "status": "APPLIED",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        delta = int(payload.get("points_delta", 0))
+        conn.execute(
+            """
+            INSERT INTO central_loyalty_point_transactions (
+                id, company_id, branch_id, customer_id, invoice_id,
+                invoice_number, transaction_type, points_delta, balance_after,
+                net_total_minor, note, computed_at_ms, idempotency_key,
+                client_created_at_ms, server_received_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                entity_id,
+                actor.company_id,
+                branch_id,
+                customer_id,
+                payload.get("invoice_id"),
+                payload.get("invoice_number"),
+                str(payload.get("transaction_type", "EARN")),
+                delta,
+                int(payload.get("balance_after", 0)),
+                int(payload.get("net_total_minor", 0)),
+                payload.get("note"),
+                int(payload.get("computed_at", client_created_at_ms)),
+                idempotency_key,
+                client_created_at_ms,
+                server_now_ms,
+            ),
+        )
+        conn.execute(
+            """
+            UPDATE central_customers
+            SET loyalty_points = loyalty_points + ?
+            WHERE company_id = ? AND id = ?
+            """,
+            (delta, actor.company_id, customer_id),
+        )
+        return {
+            "operation_id": operation_id,
+            "idempotency_key": idempotency_key,
+            "status": "APPLIED",
+            "server_received_at_ms": server_now_ms,
+        }
+
+    def _apply_employee_commission_operation(
+        self,
+        *,
+        conn: Any,
+        actor: AuthenticatedActor,
+        operation_id: str,
+        idempotency_key: str,
+        branch_id: str,
+        entity_id: str,
+        client_created_at_ms: int,
+        server_now_ms: int,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Files one staff commission row sent by a device.
+
+        The device already computed the amount; the server stores it as sent.
+        A commission never touches a sale total, so the only things rejected are
+        a row with no employee or no invoice, and a row whose employee has not
+        synced yet (retryable, so the batch is not lost).
+        """
+        employee_id = str(payload.get("employee_id", "")).strip()
+        invoice_id = str(payload.get("invoice_id", "")).strip()
+        if not employee_id or not invoice_id:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "status": "REJECTED_VALIDATION",
+                "error_code": "ERR_INVALID_COMMISSION_PAYLOAD",
+                "message": "Commission requires employee_id and invoice_id.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        emp = conn.execute(
+            "SELECT id FROM central_employees WHERE company_id = ? AND id = ?",
+            (actor.company_id, employee_id),
+        ).fetchone()
+        if emp is None:
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "entity_type": "employee_commission",
+                "entity_id": entity_id,
+                "status": "DEPENDENCY_MISSING_RETRYABLE",
+                "error_code": "ERR_EMPLOYEE_NOT_YET_SYNCED",
+                "missing_dependency_id": employee_id,
+                "message": f"Employee '{employee_id}' not yet synced.",
+                "server_received_at_ms": server_now_ms,
+            }
+
+        existing = conn.execute(
+            """
+            SELECT id FROM central_employee_commissions
+            WHERE company_id = ? AND (id = ? OR idempotency_key = ?)
+            """,
+            (actor.company_id, entity_id, idempotency_key),
+        ).fetchone()
+        if existing is None:
+            conn.execute(
+                """
+                INSERT INTO central_employee_commissions (
+                    id, company_id, branch_id, employee_id, invoice_id,
+                    invoice_number, commission_type, rate_bps, fixed_minor,
+                    base_amount_minor, item_count, commission_minor,
+                    computed_at_ms, idempotency_key, client_created_at_ms,
+                    server_received_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    entity_id,
+                    actor.company_id,
+                    branch_id,
+                    employee_id,
+                    invoice_id,
+                    str(payload.get("invoice_number", "")),
+                    str(payload.get("commission_type", "NONE")),
+                    int(payload.get("rate_bps", 0)),
+                    int(payload.get("fixed_minor", 0)),
+                    int(payload.get("base_amount_minor", 0)),
+                    int(payload.get("item_count", 0)),
+                    int(payload.get("commission_minor", 0)),
+                    int(payload.get("computed_at", client_created_at_ms)),
+                    idempotency_key,
+                    client_created_at_ms,
+                    server_now_ms,
+                ),
+            )
+            return {
+                "operation_id": operation_id,
+                "idempotency_key": idempotency_key,
+                "status": "APPLIED",
+                "server_received_at_ms": server_now_ms,
+            }
+        return {
+            "operation_id": operation_id,
+            "idempotency_key": idempotency_key,
+            "status": "APPLIED",
+            "server_received_at_ms": server_now_ms,
+        }
+
     def _apply_employee_transaction_operation(
         self,
         *,
@@ -2491,6 +3395,13 @@ class CentralSyncService:
         amount_minor = int(payload.get("amount_minor", 0))
         advance_deducted_minor = int(payload.get("advance_deducted_minor", 0))
 
+        if transaction_type not in EMPLOYEE_TRANSACTION_TYPES:
+            return _reject(
+                operation_id, idempotency_key, server_now_ms,
+                "ERR_INVALID_EMPLOYEE_TRANSACTION",
+                f"Unknown transaction_type '{transaction_type}'.",
+                "employee_transaction", entity_id,
+            )
         if not employee_id or not transaction_number or amount_minor < 0:
             return {
                 "operation_id": operation_id,
@@ -2555,15 +3466,20 @@ class CentralSyncService:
                     server_now_ms,
                 ),
             )
-            cur_adv = int(emp["current_advance_balance_minor"])
-            if transaction_type == "ADVANCE":
-                cur_adv += amount_minor
+            if transaction_type == "ADVANCE" and amount_minor > 0:
+                conn.execute(
+                    "UPDATE central_employees SET current_advance_balance_minor = "
+                    "current_advance_balance_minor + ?, server_updated_at_ms = ? "
+                    "WHERE company_id = ? AND id = ?",
+                    (amount_minor, server_now_ms, actor.company_id, employee_id),
+                )
             elif transaction_type == "SALARY" and advance_deducted_minor > 0:
-                cur_adv = max(0, cur_adv - advance_deducted_minor)
-            conn.execute(
-                "UPDATE central_employees SET current_advance_balance_minor = ?, server_updated_at_ms = ? WHERE company_id = ? AND id = ?",
-                (cur_adv, server_now_ms, actor.company_id, employee_id),
-            )
+                conn.execute(
+                    "UPDATE central_employees SET current_advance_balance_minor = "
+                    "MAX(current_advance_balance_minor - ?, 0), server_updated_at_ms = ? "
+                    "WHERE company_id = ? AND id = ?",
+                    (advance_deducted_minor, server_now_ms, actor.company_id, employee_id),
+                )
 
         return {
             "operation_id": operation_id,

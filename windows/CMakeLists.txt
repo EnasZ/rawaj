@@ -39,9 +39,12 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_options(${TARGET} PRIVATE /W4 /WX /wd"4100")
   target_compile_options(${TARGET} PRIVATE /EHsc)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
-  target_compile_definitions(${TARGET} PRIVATE "_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR")
+  # Target Windows 10 (0x0A00). Flutter 3.22+ no longer supports Windows 7/8,
+  # and compiling with _WIN32_WINNT=0x0601 hides the Windows 10 APIs the engine
+  # headers now use. NOMINMAX stays: windows.h defines min/max as macros and
+  # they collide with std::min/std::max in the runner and in plugins.
   target_compile_definitions(${TARGET} PRIVATE "NOMINMAX")
-  target_compile_definitions(${TARGET} PRIVATE "WINVER=0x0601" "_WIN32_WINNT=0x0601")
+  target_compile_definitions(${TARGET} PRIVATE "WINVER=0x0A00" "_WIN32_WINNT=0x0A00")
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 endfunction()
 
@@ -85,8 +88,9 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
-# Bundle MSVC Runtime & Universal CRT DLLs next to the executable so the app
-# launches cleanly on fresh Windows 7 SP1 / 8 / 8.1 / 10 / 11 installations.
+# Bundle the MSVC Runtime & Universal CRT DLLs next to the executable so the
+# app launches on a clean Windows 10/11 machine that has no Visual C++
+# Redistributable installed.
 if(MSVC)
   set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
   set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)

@@ -9,6 +9,7 @@ import 'package:bizflow/features/company_and_branches/presentation/controllers/c
 import 'package:bizflow/features/employees/data/repositories/employees_repository_impl.dart';
 import 'package:bizflow/features/employees/domain/entities/employee_entities.dart';
 import 'package:bizflow/features/employees/domain/repositories/i_employees_repository.dart';
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
 import 'package:bizflow/features/employees/domain/usecases/manage_employees_usecases.dart';
 
 final employeesRepositoryProvider = Provider<IEmployeesRepository>((ref) {
@@ -408,6 +409,51 @@ class EmployeesController extends Notifier<EmployeesState> {
         state = state.copyWith(
           successMessageAr:
               'تم صرف الراتب (${tx.transactionNumber}) بنجاح.',
+        );
+        return true;
+      },
+    );
+  }
+
+  /// Saves the commission rule of one employee and refreshes the list.
+  Future<bool> setEmployeeCommissionRule({
+    required EmployeeEntity employee,
+    required EmployeeCommissionType type,
+    int rateBps = 0,
+    int fixedMinor = 0,
+    String? linkedUserId,
+  }) async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return false;
+    final rule = EmployeeCommissionRule(
+      type: type,
+      rateBps: rateBps,
+      fixedMinor: fixedMinor,
+    );
+    final invalid = rule.validate();
+    if (invalid != null) {
+      state = state.copyWith(errorMessageAr: invalid);
+      return false;
+    }
+    final res = await ref
+        .read(manageEmployeesUseCasesProvider)
+        .setEmployeeCommissionRule(
+          accessContext: _resolveAccessContext(user.companyId),
+          companyId: user.companyId,
+          employeeId: employee.id,
+          rule: rule,
+          linkedUserId: linkedUserId,
+        );
+    return res.fold(
+      (failure) {
+        state = state.copyWith(errorMessageAr: failure.messageAr);
+        return false;
+      },
+      (emp) async {
+        await loadWorkspace();
+        state = state.copyWith(
+          successMessageAr:
+              'تم تحديث عمولة "${emp.fullNameAr}": ${CommissionCalculator.describe(rule)}.',
         );
         return true;
       },

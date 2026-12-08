@@ -6,6 +6,8 @@ import 'package:fpdart/fpdart.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
+import 'package:bizflow/features/pos_and_sales/domain/services/invoice_numbering.dart';
+import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 /// Remote payload returned when registering a device with the central server.
 class RemoteDeviceAuthSession {
@@ -17,6 +19,11 @@ class RemoteDeviceAuthSession {
   final String roleCode;
   final int serverTimeMs;
 
+  /// Prefix the server assigned to this device for offline invoice numbering.
+  /// Null when the server did not send one, in which case the app falls back to
+  /// the branch prefix.
+  final String? invoicePrefix;
+
   const RemoteDeviceAuthSession({
     required this.accessToken,
     required this.companyId,
@@ -25,6 +32,7 @@ class RemoteDeviceAuthSession {
     required this.userId,
     required this.roleCode,
     required this.serverTimeMs,
+    this.invoicePrefix,
   });
 }
 
@@ -234,6 +242,32 @@ class DioRemoteSyncApiClient implements IRemoteSyncApiClient {
     final errCode = data is Map ? (data['error_code']?.toString() ?? 'ERR_HTTP_$statusCode') : 'ERR_NETWORK_TIMEOUT';
     final errMsg = data is Map ? (data['message']?.toString() ?? e.message ?? 'Network error') : (e.message ?? 'Network error');
 
+    if (DeviceInvoiceNumbering.isDuplicateInvoiceNumber(errCode)) {
+      // The invoice data is fine; only its number is already taken (another
+      // device used it). This is reported as a conflict with its own code so it
+      // is never mistaken for a validation failure.
+      return ConflictFailure(
+        code: InvoiceNumberingCodes.duplicateInvoiceNumber,
+        messageAr:
+            'رقم الفاتورة مستخدم بالفعل على الخادم ($errMsg). لم تُحذف الفاتورة، ولم يُعد ترقيمها تلقائيًا. '
+            'راجعي الرقم في شاشة المزامنة ثم أعيدي إرسالها برقم جديد.',
+        messageEn:
+            'The invoice number is already taken on the server ($errMsg). The invoice was kept and '
+            'was not renumbered automatically. Check it in the sync screen and resend it with a new number.',
+      );
+    }
+    if (errCode == BackendRuleCodes.saleTotalsMismatch) {
+      return const ValidationFailure(
+        code: BackendRuleCodes.saleTotalsMismatch,
+        messageAr:
+            'رفض الخادم الفاتورة: إجمالي الفاتورة لا يطابق مجموع بنودها (الفارق أكبر من وحدة نقدية صغرى لكل بند). '
+            'الفاتورة محفوظة محليًا ولم تُحذف؛ راجعي الخصم والضريبة ثم أعيدي إرسالها.',
+        messageEn:
+            'The server rejected the invoice: the header totals do not match the invoice lines '
+            '(tolerance is one minor unit per line). The invoice is kept locally; review its discount '
+            'and tax, then resend it.',
+      );
+    }
     if (statusCode == 401) {
       return AuthenticationFailure(
         code: errCode,
@@ -242,10 +276,22 @@ class DioRemoteSyncApiClient implements IRemoteSyncApiClient {
       );
     }
     if (statusCode == 403) {
+      final isDeviceRevoked = errCode.toUpperCase().contains('DEVICE');
+      // A permission rejection is a normal answer from the server, not a
+      // transport problem: the operation stays queued and goes out again once
+      // the permission is restored. Signing in again does not help and must not
+      // be suggested.
       return AuthorizationFailure(
         requiredPermission: errCode,
-        messageAr: 'رفض الخادم المركزي العملية لعدم وجود صلاحية أو لإلغاء الجهاز: $errMsg',
-        messageEn: 'Central server rejected operation: $errMsg',
+        messageAr: isDeviceRevoked
+            ? 'ألغى الخادم صلاحية هذا الجهاز. أعد تسجيل الجهاز ثم شغّلي المزامنة مرة أخرى.'
+            : 'رفض الخادم العملية لأن الصلاحية ($errCode) غير موجودة لهذا المستخدم على الخادم. '
+                'العملية محفوظة ولم تُحذف وستُرفع بعد إعادة منح الصلاحية. لا حاجة لتسجيل الدخول من جديد.',
+        messageEn: isDeviceRevoked
+            ? 'The server revoked this device. Register the device again, then run the sync.'
+            : 'The server rejected the operation because permission ($errCode) is no longer granted '
+                'to this user on the server. The operation is kept and will be pushed once the '
+                'permission is restored. Signing in again is not required.',
       );
     }
     return DatabaseFailure(
@@ -301,6 +347,7 @@ class DioRemoteSyncApiClient implements IRemoteSyncApiClient {
           roleCode: actorContext.roleCode,
           serverTimeMs: (body['server_time_ms'] as num?)?.toInt() ??
               DateTime.now().millisecondsSinceEpoch,
+          invoicePrefix: body['invoice_prefix']?.toString(),
         ),
       );
     } on DioException catch (e) {
@@ -592,6 +639,8 @@ class InMemoryCentralSyncApiClient implements IRemoteSyncApiClient {
         userId: actorContext.actorUserId,
         roleCode: actorContext.roleCode,
         serverTimeMs: nowMs,
+        invoicePrefix:
+            'DEV${(deviceId.hashCode.abs() % 10000).toString().padLeft(4, '0')}',
       ),
     );
   }

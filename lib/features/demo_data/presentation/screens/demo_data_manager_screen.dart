@@ -8,6 +8,7 @@ import 'package:bizflow/core/theme/design_tokens.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/core/widgets/biz_button.dart';
 import 'package:bizflow/features/demo_data/application/demo_data_manager_service.dart';
+import 'package:bizflow/features/demo_data/presentation/widgets/device_data_tools_card.dart';
 
 /// Dedicated Demo Data Manager Screen allowing authorized users to seed, reset,
 /// or regenerate the RAWAJ enterprise demo dataset safely without affecting real companies.
@@ -47,6 +48,9 @@ class DemoDataManagerScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: BizDesignTokens.spaceLg),
+
+              const DeviceDataToolsCard(),
               const SizedBox(height: BizDesignTokens.spaceLg),
 
               // Safety Isolation Banner

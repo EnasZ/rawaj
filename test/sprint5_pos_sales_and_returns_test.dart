@@ -241,7 +241,7 @@ void main() {
 
         expect(checkoutRes.isRight(), isTrue);
         final outcome = checkoutRes.getRight().toNullable()!;
-        expect(outcome.invoice.invoiceNumber, 'RYD-INV-000001');
+        expect(outcome.invoice.invoiceNumber, 'RYD-000001');
         expect(outcome.invoice.subtotalMinor, 9000);
         expect(outcome.invoice.lineDiscountsTotalMinor, 500);
         expect(outcome.invoice.invoiceDiscountMinor, 500);
@@ -546,7 +546,7 @@ void main() {
         );
         expect(partialReturnRes.isRight(), isTrue);
         final retInv1 = partialReturnRes.getRight().toNullable()!.invoice;
-        expect(retInv1.invoiceNumber, 'RYD-RET-000001');
+        expect(retInv1.invoiceNumber, 'RYD-000002');
         expect(retInv1.invoiceType, SalesInvoiceType.salesReturn);
         expect(retInv1.netTotalMinor, 5000); // 2 * 25.00 SAR = 50.00 SAR
 

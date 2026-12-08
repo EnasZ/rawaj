@@ -9,9 +9,12 @@ import 'package:bizflow/core/database/app_database.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
+import 'package:bizflow/features/pos_and_sales/domain/services/invoice_numbering.dart';
+import 'package:bizflow/features/pos_and_sales/domain/services/sale_sync_totals.dart';
 import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
 import 'package:bizflow/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
 import 'package:bizflow/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
+import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 /// Concrete SQLite + Drift implementation of [ISyncRepository].
 ///
@@ -52,6 +55,11 @@ class SyncRepositoryImpl implements ISyncRepository {
         return PermissionKeys.employeesManage;
       case SyncOperationType.employeeTransaction:
         return PermissionKeys.employeesPayroll;
+      case SyncOperationType.employeeCommissionUpsert:
+      case SyncOperationType.loyaltyPointsUpsert:
+      case SyncOperationType.deliveryRepUpsert:
+      case SyncOperationType.deliveryAssignmentUpsert:
+        return PermissionKeys.posOperate;
     }
   }
 
@@ -197,6 +205,13 @@ class SyncRepositoryImpl implements ISyncRepository {
       return Left(remoteResult.getLeft().toNullable()!);
     }
 
+    // The registration response is the only place the server assigns an invoice
+    // prefix. It is stored on the device row so offline numbering keeps the
+    // same prefix across restarts.
+    final remoteSession = remoteResult.getRight().toNullable();
+    final assignedInvoicePrefix =
+        DeviceInvoiceNumbering.normalizePrefix(remoteSession?.invoicePrefix);
+
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     try {
       return await _db.transaction(() async {
@@ -223,7 +238,8 @@ class SyncRepositoryImpl implements ISyncRepository {
           await _db.customStatement(
             '''
             UPDATE registered_devices
-            SET branch_id = ?, device_name = ?, platform = ?, server_base_url = ?, updated_at = ?
+            SET branch_id = ?, device_name = ?, platform = ?, server_base_url = ?,
+                invoice_prefix = COALESCE(?, invoice_prefix), updated_at = ?
             WHERE company_id = ? AND device_id = ?;
             ''',
             [
@@ -231,6 +247,7 @@ class SyncRepositoryImpl implements ISyncRepository {
               cleanName,
               platform.trim().isEmpty ? 'WINDOWS' : platform.trim(),
               cleanUrl,
+              assignedInvoicePrefix,
               nowMs,
               companyId,
               cleanDeviceId,
@@ -241,9 +258,9 @@ class SyncRepositoryImpl implements ISyncRepository {
             '''
             INSERT INTO registered_devices (
               device_id, company_id, branch_id, device_name, platform,
-              app_version, server_base_url, status, registered_by_user_id,
+              app_version, server_base_url, invoice_prefix, status, registered_by_user_id,
               last_pull_sequence, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, 0, ?, ?);
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, 0, ?, ?);
             ''',
             [
               cleanDeviceId,
@@ -253,6 +270,7 @@ class SyncRepositoryImpl implements ISyncRepository {
               platform.trim().isEmpty ? 'WINDOWS' : platform.trim(),
               AppConstants.appVersion,
               cleanUrl,
+              assignedInvoicePrefix,
               actorContext.actorUserId,
               nowMs,
               nowMs,
@@ -276,6 +294,7 @@ class SyncRepositoryImpl implements ISyncRepository {
               'device_name': cleanName,
               'server_base_url': cleanUrl,
               'platform': platform,
+              'invoice_prefix': assignedInvoicePrefix,
             }),
             nowMs,
           ],
@@ -662,6 +681,63 @@ class SyncRepositoryImpl implements ISyncRepository {
                 ? SyncOperationType.saleReturn.code
                 : SyncOperationType.saleInvoice.code;
 
+            // The backend recomputes the totals from the lines it receives and
+            // rejects a mismatch, so the invoice is reconciled here first. The
+            // guard never changes a stored amount; it only reports whether the
+            // invoice is internally consistent.
+            final totals = SaleSyncTotalsGuard.reconcile(
+              lineNetMinor: linesList
+                  .map((l) => (l['line_net_minor'] as num).toInt())
+                  .toList(growable: false),
+              subtotalMinor: s.read<int>('subtotal_minor'),
+              lineDiscountsTotalMinor:
+                  s.read<int>('line_discounts_total_minor'),
+              invoiceDiscountMinor: s.read<int>('invoice_discount_minor'),
+              taxTotalMinor: s.read<int>('tax_total_minor'),
+              netTotalMinor: s.read<int>('net_total_minor'),
+              paidAmountMinor: s.read<int>('paid_amount_minor'),
+            );
+
+            // Stock deduction may only be skipped by an actor holding
+            // restaurant.operate or pos.cancel_or_return, and never for a
+            // return invoice.
+            final skipStockDeduction =
+                SaleSyncTotalsGuard.canSkipStockDeduction(
+              isRestaurantSplitSale: isRestSplit,
+              invoiceType: invType,
+              hasRestaurantOperate:
+                  actorContext.hasPermission(PermissionKeys.restaurantOperate),
+              hasPosCancelOrReturn:
+                  actorContext.hasPermission(PermissionKeys.posCancelOrReturn),
+            );
+
+            if (!totals.isConsistent) {
+              await _db.customStatement(
+                '''
+                INSERT INTO audit_logs (
+                  id, company_id, branch_id, actor_user_id, action_key,
+                  entity_type, entity_id, details_json, created_at
+                ) VALUES (?, ?, ?, ?, 'SYNC_SALE_TOTALS_MISMATCH', 'sale', ?, ?, ?);
+                ''',
+                [
+                  IdGenerator.newUuidV7(),
+                  companyId,
+                  branchId,
+                  actorContext.actorUserId,
+                  saleId,
+                  jsonEncode({
+                    'invoice_number': s.read<String>('invoice_number'),
+                    'net_total_minor': totals.netTotalMinor,
+                    'net_from_lines_minor': totals.netFromLinesMinor,
+                    'tolerance_minor': totals.toleranceMinor,
+                    'deviation_minor': totals.deviationMinor,
+                    'problem_ar': totals.problemAr,
+                  }),
+                  nowMs,
+                ],
+              );
+            }
+
             await _db.customStatement(
               '''
               INSERT INTO sync_outbox_operations (
@@ -689,17 +765,11 @@ class SyncRepositoryImpl implements ISyncRepository {
                   'customer_id': s.readNullable<String>('customer_id'),
                   'customer_name_snapshot':
                       s.readNullable<String>('customer_name_snapshot'),
-                  'payment_status': s.read<String>('payment_status'),
-                  'subtotal_minor': s.read<int>('subtotal_minor'),
-                  'discount_total_minor':
-                      s.read<int>('line_discounts_total_minor') +
-                          s.read<int>('invoice_discount_minor'),
-                  'tax_total_minor': s.read<int>('tax_total_minor'),
-                  'net_total_minor': s.read<int>('net_total_minor'),
-                  'paid_amount_minor': s.read<int>('paid_amount_minor'),
-                  'remaining_amount_minor': s.read<int>('remaining_amount_minor'),
+                  // payment_status and remaining_amount_minor are derived by the
+                  // server and ignored from the device, so they are not sent.
+                  ...totals.toPayloadTotals(),
                   'due_date': s.readNullable<int>('due_date'),
-                  'skip_stock_deduction': isRestSplit && invType != 'RETURN',
+                  'skip_stock_deduction': skipStockDeduction,
                   'lines': linesList,
                 }),
                 s.read<int>('created_at'),
@@ -972,6 +1042,10 @@ class SyncRepositoryImpl implements ISyncRepository {
                   'full_name': e.read<String>('full_name_ar'),
                   'full_name_ar': e.read<String>('full_name_ar'),
                   'full_name_en': e.readNullable<String>('full_name_en'),
+                  'linked_user_id': e.readNullable<String>('linked_user_id'),
+                  'commission_type': e.read<String>('commission_type'),
+                  'commission_rate_bps': e.read<int>('commission_rate_bps'),
+                  'commission_fixed_minor': e.read<int>('commission_fixed_minor'),
                   'phone': e.readNullable<String>('phone'),
                   'national_id': e.readNullable<String>('national_id'),
                   'job_title': e.read<String>('job_title_ar'),
@@ -991,6 +1065,261 @@ class SyncRepositoryImpl implements ISyncRepository {
               ],
             );
             enqueuedCount += 1;
+          }
+        }
+
+        final repRows = await _db.customSelect(
+          '''
+          SELECT id, branch_id, code, name_ar, phone, vehicle_type,
+                 fee_per_delivery_minor, is_active, notes, created_at,
+                 sync_version
+          FROM delivery_reps
+          WHERE company_id = ? AND sync_status = 'LOCAL_ONLY';
+          ''',
+          variables: [Variable.withString(companyId)],
+        ).get();
+
+        for (final r in repRows) {
+          final repId = r.read<String>('id');
+          final syncVer = r.read<int>('sync_version');
+          final idemKey = 'local-delivery-rep:$repId:v$syncVer';
+          final exists = await _db.customSelect(
+            'SELECT operation_id FROM sync_outbox_operations WHERE company_id = ? AND idempotency_key = ? LIMIT 1;',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(idemKey),
+            ],
+          ).get();
+          if (exists.isEmpty) {
+            await _db.customStatement(
+              '''
+              INSERT INTO sync_outbox_operations (
+                operation_id, idempotency_key, company_id, branch_id,
+                source_device_id, actor_user_id, entity_type, entity_id,
+                operation_type, base_sync_version, payload_json, status,
+                retry_count, client_created_at_ms, updated_at_ms
+              ) VALUES (?, ?, ?, ?, ?, ?, 'delivery_rep', ?, 'DELIVERY_REP_UPSERT', ?, ?, 'PENDING', 0, ?, ?);
+              ''',
+              [
+                IdGenerator.newUuidV7(),
+                idemKey,
+                companyId,
+                r.readNullable<String>('branch_id') ?? branchId,
+                sourceDeviceId,
+                actorContext.actorUserId,
+                repId,
+                syncVer,
+                jsonEncode({
+                  'id': repId,
+                  'company_id': companyId,
+                  'branch_id': r.readNullable<String>('branch_id'),
+                  'code': r.read<String>('code'),
+                  'name_ar': r.read<String>('name_ar'),
+                  'phone': r.readNullable<String>('phone'),
+                  'vehicle_type': r.readNullable<String>('vehicle_type'),
+                  'fee_per_delivery_minor':
+                      r.read<int>('fee_per_delivery_minor'),
+                  'is_active': r.read<int>('is_active'),
+                  'notes': r.readNullable<String>('notes'),
+                }),
+                r.read<int>('created_at'),
+                DateTime.now().millisecondsSinceEpoch,
+              ],
+            );
+          }
+        }
+
+        final deliveryRows = await _db.customSelect(
+          '''
+          SELECT id, branch_id, rep_id, invoice_id, invoice_number,
+                 customer_name, delivery_address, delivery_fee_minor, status,
+                 assigned_at, delivered_at, note, idempotency_key, created_at,
+                 sync_version
+          FROM delivery_assignments
+          WHERE company_id = ? AND sync_status = 'LOCAL_ONLY';
+          ''',
+          variables: [Variable.withString(companyId)],
+        ).get();
+
+        for (final d in deliveryRows) {
+          final assignmentId = d.read<String>('id');
+          final syncVer = d.read<int>('sync_version');
+          final idemKey = 'local-delivery:$assignmentId:v$syncVer';
+          final exists = await _db.customSelect(
+            'SELECT operation_id FROM sync_outbox_operations WHERE company_id = ? AND idempotency_key = ? LIMIT 1;',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(idemKey),
+            ],
+          ).get();
+          if (exists.isEmpty) {
+            await _db.customStatement(
+              '''
+              INSERT INTO sync_outbox_operations (
+                operation_id, idempotency_key, company_id, branch_id,
+                source_device_id, actor_user_id, entity_type, entity_id,
+                operation_type, base_sync_version, payload_json, status,
+                retry_count, client_created_at_ms, updated_at_ms
+              ) VALUES (?, ?, ?, ?, ?, ?, 'delivery_assignment', ?, 'DELIVERY_ASSIGNMENT_UPSERT', ?, ?, 'PENDING', 0, ?, ?);
+              ''',
+              [
+                IdGenerator.newUuidV7(),
+                idemKey,
+                companyId,
+                d.read<String>('branch_id'),
+                sourceDeviceId,
+                actorContext.actorUserId,
+                assignmentId,
+                syncVer,
+                jsonEncode({
+                  'id': assignmentId,
+                  'company_id': companyId,
+                  'branch_id': d.read<String>('branch_id'),
+                  'rep_id': d.read<String>('rep_id'),
+                  'invoice_id': d.readNullable<String>('invoice_id'),
+                  'invoice_number': d.read<String>('invoice_number'),
+                  'customer_name': d.readNullable<String>('customer_name'),
+                  'delivery_address':
+                      d.readNullable<String>('delivery_address'),
+                  'delivery_fee_minor': d.read<int>('delivery_fee_minor'),
+                  'status': d.read<String>('status'),
+                  'assigned_at': d.read<int>('assigned_at'),
+                  'delivered_at': d.readNullable<int>('delivered_at'),
+                  'note': d.readNullable<String>('note'),
+                  'idempotency_key': d.read<String>('idempotency_key'),
+                }),
+                d.read<int>('created_at'),
+                DateTime.now().millisecondsSinceEpoch,
+              ],
+            );
+          }
+        }
+
+        final loyaltyRows = await _db.customSelect(
+          '''
+          SELECT id, branch_id, customer_id, invoice_id, invoice_number,
+                 transaction_type, points_delta, balance_after, net_total_minor,
+                 note, computed_at, idempotency_key, created_at, sync_version
+          FROM loyalty_point_transactions
+          WHERE company_id = ? AND sync_status = 'LOCAL_ONLY';
+          ''',
+          variables: [Variable.withString(companyId)],
+        ).get();
+
+        for (final l in loyaltyRows) {
+          final loyaltyId = l.read<String>('id');
+          final syncVer = l.read<int>('sync_version');
+          final idemKey = 'local-loyalty:$loyaltyId:v$syncVer';
+          final exists = await _db.customSelect(
+            'SELECT operation_id FROM sync_outbox_operations WHERE company_id = ? AND idempotency_key = ? LIMIT 1;',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(idemKey),
+            ],
+          ).get();
+          if (exists.isEmpty) {
+            await _db.customStatement(
+              '''
+              INSERT INTO sync_outbox_operations (
+                operation_id, idempotency_key, company_id, branch_id,
+                source_device_id, actor_user_id, entity_type, entity_id,
+                operation_type, base_sync_version, payload_json, status,
+                retry_count, client_created_at_ms, updated_at_ms
+              ) VALUES (?, ?, ?, ?, ?, ?, 'loyalty_points', ?, 'LOYALTY_POINTS_UPSERT', ?, ?, 'PENDING', 0, ?, ?);
+              ''',
+              [
+                IdGenerator.newUuidV7(),
+                idemKey,
+                companyId,
+                l.readNullable<String>('branch_id') ?? branchId,
+                sourceDeviceId,
+                actorContext.actorUserId,
+                loyaltyId,
+                syncVer,
+                jsonEncode({
+                  'id': loyaltyId,
+                  'company_id': companyId,
+                  'branch_id': l.readNullable<String>('branch_id'),
+                  'customer_id': l.read<String>('customer_id'),
+                  'invoice_id': l.readNullable<String>('invoice_id'),
+                  'invoice_number': l.readNullable<String>('invoice_number'),
+                  'transaction_type': l.read<String>('transaction_type'),
+                  'points_delta': l.read<int>('points_delta'),
+                  'balance_after': l.read<int>('balance_after'),
+                  'net_total_minor': l.read<int>('net_total_minor'),
+                  'note': l.readNullable<String>('note'),
+                  'computed_at': l.read<int>('computed_at'),
+                  'idempotency_key': l.read<String>('idempotency_key'),
+                }),
+                l.read<int>('created_at'),
+                DateTime.now().millisecondsSinceEpoch,
+              ],
+            );
+          }
+        }
+
+        final commissionRows = await _db.customSelect(
+          '''
+          SELECT id, branch_id, employee_id, invoice_id, invoice_number,
+                 commission_type, rate_bps, fixed_minor, base_amount_minor,
+                 item_count, commission_minor, computed_at, idempotency_key,
+                 created_at, sync_version
+          FROM employee_commissions
+          WHERE company_id = ? AND sync_status = 'LOCAL_ONLY';
+          ''',
+          variables: [Variable.withString(companyId)],
+        ).get();
+
+        for (final c in commissionRows) {
+          final commissionId = c.read<String>('id');
+          final syncVer = c.read<int>('sync_version');
+          final idemKey = 'local-emp-comm:$commissionId:v$syncVer';
+          final exists = await _db.customSelect(
+            'SELECT operation_id FROM sync_outbox_operations WHERE company_id = ? AND idempotency_key = ? LIMIT 1;',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(idemKey),
+            ],
+          ).get();
+          if (exists.isEmpty) {
+            await _db.customStatement(
+              '''
+              INSERT INTO sync_outbox_operations (
+                operation_id, idempotency_key, company_id, branch_id,
+                source_device_id, actor_user_id, entity_type, entity_id,
+                operation_type, base_sync_version, payload_json, status,
+                retry_count, client_created_at_ms, updated_at_ms
+              ) VALUES (?, ?, ?, ?, ?, ?, 'employee_commission', ?, 'EMPLOYEE_COMMISSION_UPSERT', ?, ?, 'PENDING', 0, ?, ?);
+              ''',
+              [
+                IdGenerator.newUuidV7(),
+                idemKey,
+                companyId,
+                c.read<String>('branch_id'),
+                sourceDeviceId,
+                actorContext.actorUserId,
+                commissionId,
+                syncVer,
+                jsonEncode({
+                  'id': commissionId,
+                  'company_id': companyId,
+                  'branch_id': c.read<String>('branch_id'),
+                  'employee_id': c.read<String>('employee_id'),
+                  'invoice_id': c.read<String>('invoice_id'),
+                  'invoice_number': c.read<String>('invoice_number'),
+                  'commission_type': c.read<String>('commission_type'),
+                  'rate_bps': c.read<int>('rate_bps'),
+                  'fixed_minor': c.read<int>('fixed_minor'),
+                  'base_amount_minor': c.read<int>('base_amount_minor'),
+                  'item_count': c.read<int>('item_count'),
+                  'commission_minor': c.read<int>('commission_minor'),
+                  'computed_at': c.read<int>('computed_at'),
+                  'idempotency_key': c.read<String>('idempotency_key'),
+                }),
+                c.read<int>('created_at'),
+                DateTime.now().millisecondsSinceEpoch,
+              ],
+            );
           }
         }
 
@@ -1285,9 +1614,34 @@ class SyncRepositoryImpl implements ISyncRepository {
 
       if (pushEither.isLeft()) {
         final failure = pushEither.getLeft().toNullable()!;
-        // Network or server error: schedule exponential backoff retry for all IN_FLIGHT ops
+        final action = SyncFailurePolicy.classify(failure);
         await _db.transaction(() async {
           for (final op in candidateOps) {
+            if (SyncFailurePolicy.keepsOperationsPending(action)) {
+              // The block is not the operation's fault (device credentials are
+              // stale, or the permission was revoked on the server). The
+              // operations go back to PENDING with no retry time, so the app
+              // stops polling instead of retrying a rejection forever.
+              await _db.customStatement(
+                '''
+                UPDATE sync_outbox_operations
+                SET status = 'PENDING',
+                    next_retry_at_ms = NULL,
+                    last_error_code = ?,
+                    last_error_message = ?,
+                    updated_at_ms = ?
+                WHERE company_id = ? AND operation_id = ?;
+                ''',
+                [
+                  failure.code,
+                  failure.messageAr,
+                  nowMs,
+                  companyId,
+                  op.operationId,
+                ],
+              );
+              continue;
+            }
             final nextRetryCount = op.retryCount + 1;
             final backoffMs = math.min(300000, 2000 * (1 << math.min(nextRetryCount, 7)));
             final nextRetryAt = nowMs + backoffMs;
@@ -1528,6 +1882,35 @@ class SyncRepositoryImpl implements ISyncRepository {
                 origOp.operationId,
               ],
             );
+            if (DeviceInvoiceNumbering.isDuplicateInvoiceNumber(res.errorCode)) {
+              // Surface the duplicate number as its own audit entry so the sale
+              // is visible in the sync screen with a reason, not retried and not
+              // silently renumbered.
+              await _db.customStatement(
+                '''
+                INSERT INTO audit_logs (
+                  id, company_id, branch_id, actor_user_id, action_key,
+                  entity_type, entity_id, details_json, created_at
+                ) VALUES (?, ?, ?, ?, 'SYNC_DUPLICATE_INVOICE_NUMBER', ?, ?, ?, ?);
+                ''',
+                [
+                  IdGenerator.newUuidV7(),
+                  companyId,
+                  branchId,
+                  actorContext.actorUserId,
+                  origOp.entityType,
+                  origOp.entityId,
+                  jsonEncode({
+                    'operation_id': origOp.operationId,
+                    'error_code': res.errorCode,
+                    'error_message': res.errorMessage,
+                    'invoice_number':
+                        (origOp.payload['invoice_number'] as Object?)?.toString(),
+                  }),
+                  nowMs,
+                ],
+              );
+            }
           }
         }
       });
@@ -1682,12 +2065,19 @@ class SyncRepositoryImpl implements ISyncRepository {
               Variable.withString(ev.entityId),
             ],
           ).get();
-          final code = ev.payload['code']?.toString() ?? 'CUST-${ev.entityId}';
-          final nameAr = ev.payload['name_ar']?.toString() ?? code;
+          // Opening balances are local-only. The hardened backend creates a
+          // customer with a zero opening balance, so inbound balance fields are
+          // stripped before they can overwrite the ledger this branch keeps.
+          final inboundCustomer = SyncLocalOnlyBalanceFields.strip(ev.payload);
+          final code =
+              inboundCustomer['code']?.toString() ?? 'CUST-${ev.entityId}';
+          final nameAr = inboundCustomer['name_ar']?.toString() ?? code;
           final creditLimitMinor =
-              (ev.payload['credit_limit_minor'] as num?)?.toInt() ?? 0;
-          final currentBalMinor =
-              (ev.payload['current_balance_minor'] as num?)?.toInt() ?? 0;
+              (inboundCustomer['credit_limit_minor'] as num?)?.toInt() ?? 0;
+          final currentBalMinor = SyncLocalOnlyBalanceFields.readLocal(
+            ev.payload,
+            'current_balance_minor',
+          );
 
           if (existingCust.isNotEmpty) {
             await _db.customStatement(
@@ -1742,6 +2132,154 @@ class SyncRepositoryImpl implements ISyncRepository {
               ],
             );
           }
+        } else if (ev.operationType == 'DELIVERY_REP_UPSERT') {
+          final existingRep = await _db.customSelect(
+            'SELECT id FROM delivery_reps WHERE company_id = ? AND id = ? LIMIT 1;',
+            variables: [
+              Variable.withString(companyId),
+              Variable.withString(ev.entityId),
+            ],
+          ).get();
+          final values = [
+            ev.payload['code']?.toString() ?? 'REP-${ev.entityId}',
+            ev.payload['name_ar']?.toString() ?? '',
+            ev.payload['phone']?.toString(),
+            ev.payload['vehicle_type']?.toString(),
+            (ev.payload['fee_per_delivery_minor'] as num?)?.toInt() ?? 0,
+            (ev.payload['is_active'] as num?)?.toInt() ?? 1,
+            ev.payload['notes']?.toString(),
+            ev.appliedSyncVersion,
+          ];
+          if (existingRep.isEmpty) {
+            await _db.customStatement(
+              '''
+              INSERT INTO delivery_reps (
+                id, company_id, branch_id, code, name_ar, phone, vehicle_type,
+                fee_per_delivery_minor, is_active, notes, created_at,
+                updated_at, sync_version, sync_status
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED');
+              ''',
+              [
+                ev.entityId,
+                companyId,
+                ev.payload['branch_id']?.toString(),
+                ...values.sublist(0, 7),
+                ev.clientCreatedAtMs,
+                ev.clientCreatedAtMs,
+                ev.appliedSyncVersion,
+              ],
+            );
+          } else {
+            await _db.customStatement(
+              '''
+              UPDATE delivery_reps
+              SET code = ?, name_ar = ?, phone = ?, vehicle_type = ?,
+                  fee_per_delivery_minor = ?, is_active = ?, notes = ?,
+                  sync_version = ?, sync_status = 'SYNCED'
+              WHERE company_id = ? AND id = ?;
+              ''',
+              [...values, companyId, ev.entityId],
+            );
+          }
+        } else if (ev.operationType == 'DELIVERY_ASSIGNMENT_UPSERT') {
+          await _db.customStatement(
+            '''
+            INSERT INTO delivery_assignments (
+              id, company_id, branch_id, rep_id, invoice_id, invoice_number,
+              customer_name, delivery_address, delivery_fee_minor, status,
+              assigned_at, delivered_at, note, idempotency_key, created_at,
+              updated_at, sync_version, sync_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+            ON CONFLICT(company_id, id) DO UPDATE SET
+              status = excluded.status,
+              delivered_at = excluded.delivered_at,
+              note = excluded.note,
+              delivery_fee_minor = excluded.delivery_fee_minor,
+              sync_version = excluded.sync_version,
+              sync_status = 'SYNCED';
+            ''',
+            [
+              ev.payload['id']?.toString() ?? ev.entityId,
+              companyId,
+              ev.payload['branch_id']?.toString() ?? '',
+              ev.payload['rep_id']?.toString() ?? '',
+              ev.payload['invoice_id']?.toString(),
+              ev.payload['invoice_number']?.toString() ?? '',
+              ev.payload['customer_name']?.toString(),
+              ev.payload['delivery_address']?.toString(),
+              (ev.payload['delivery_fee_minor'] as num?)?.toInt() ?? 0,
+              ev.payload['status']?.toString() ?? 'ASSIGNED',
+              (ev.payload['assigned_at'] as num?)?.toInt() ?? ev.clientCreatedAtMs,
+              (ev.payload['delivered_at'] as num?)?.toInt(),
+              ev.payload['note']?.toString(),
+              ev.payload['idempotency_key']?.toString() ??
+                  'server-delivery-${ev.entityId}',
+              ev.clientCreatedAtMs,
+              DateTime.now().millisecondsSinceEpoch,
+              ev.appliedSyncVersion,
+            ],
+          );
+        } else if (ev.operationType == 'LOYALTY_POINTS_UPSERT') {
+          await _db.customStatement(
+            '''
+            INSERT INTO loyalty_point_transactions (
+              id, company_id, branch_id, customer_id, invoice_id, invoice_number,
+              transaction_type, points_delta, balance_after, net_total_minor,
+              note, computed_at, idempotency_key, created_at,
+              sync_version, sync_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+            ON CONFLICT(company_id, idempotency_key) DO NOTHING;
+            ''',
+            [
+              ev.payload['id']?.toString() ?? ev.entityId,
+              companyId,
+              ev.payload['branch_id']?.toString(),
+              ev.payload['customer_id']?.toString() ?? '',
+              ev.payload['invoice_id']?.toString(),
+              ev.payload['invoice_number']?.toString(),
+              ev.payload['transaction_type']?.toString() ?? 'EARN',
+              (ev.payload['points_delta'] as num?)?.toInt() ?? 0,
+              (ev.payload['balance_after'] as num?)?.toInt() ?? 0,
+              (ev.payload['net_total_minor'] as num?)?.toInt() ?? 0,
+              ev.payload['note']?.toString(),
+              (ev.payload['computed_at'] as num?)?.toInt() ?? ev.clientCreatedAtMs,
+              ev.payload['idempotency_key']?.toString() ??
+                  'server-loyalty-${ev.entityId}',
+              ev.clientCreatedAtMs,
+              ev.appliedSyncVersion,
+            ],
+          );
+        } else if (ev.operationType == 'EMPLOYEE_COMMISSION_UPSERT') {
+          await _db.customStatement(
+            '''
+            INSERT INTO employee_commissions (
+              id, company_id, branch_id, employee_id, invoice_id, invoice_number,
+              commission_type, rate_bps, fixed_minor, base_amount_minor,
+              item_count, commission_minor, computed_at, idempotency_key,
+              created_at, sync_version, sync_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+            ON CONFLICT(company_id, idempotency_key) DO NOTHING;
+            ''',
+            [
+              ev.payload['id']?.toString() ?? ev.entityId,
+              companyId,
+              ev.payload['branch_id']?.toString() ?? '',
+              ev.payload['employee_id']?.toString() ?? '',
+              ev.payload['invoice_id']?.toString() ?? '',
+              ev.payload['invoice_number']?.toString() ?? '',
+              ev.payload['commission_type']?.toString() ?? 'NONE',
+              (ev.payload['rate_bps'] as num?)?.toInt() ?? 0,
+              (ev.payload['fixed_minor'] as num?)?.toInt() ?? 0,
+              (ev.payload['base_amount_minor'] as num?)?.toInt() ?? 0,
+              (ev.payload['item_count'] as num?)?.toInt() ?? 0,
+              (ev.payload['commission_minor'] as num?)?.toInt() ?? 0,
+              (ev.payload['computed_at'] as num?)?.toInt() ?? ev.clientCreatedAtMs,
+              ev.payload['idempotency_key']?.toString() ??
+                  'server-emp-comm-${ev.entityId}',
+              ev.clientCreatedAtMs,
+              ev.appliedSyncVersion,
+            ],
+          );
         } else if (ev.operationType == 'EMPLOYEE_UPSERT') {
           final existingEmp = await _db.customSelect(
             'SELECT id FROM employees WHERE company_id = ? AND id = ? LIMIT 1;',

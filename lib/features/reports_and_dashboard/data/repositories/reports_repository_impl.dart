@@ -189,12 +189,16 @@ class ReportsRepositoryImpl implements IReportsRepository {
           l.line_net_minor,
           i.invoice_type,
           i.status,
+          p.category_id,
+          IFNULL(c.name_ar, 'بدون تصنيف') AS category_name_ar,
           IFNULL(u.name_ar, l.unit_name_ar_snapshot) AS base_unit_name_ar
         FROM sales_invoice_lines l
         INNER JOIN sales_invoices i
           ON i.company_id = l.company_id AND i.id = l.invoice_id
         LEFT JOIN products p
           ON p.company_id = l.company_id AND p.id = l.product_id
+        LEFT JOIN categories c
+          ON c.company_id = p.company_id AND c.id = p.category_id
         LEFT JOIN units_of_measure u
           ON u.company_id = p.company_id AND u.id = p.base_unit_id
         ${salesWhereBuffer.toString()}
@@ -205,6 +209,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
       // Pre-compute line COGS per invoiceId, and aggregate product performance
       final invoiceCogsMap = <String, int>{};
       final productAggMap = <String, _ProductSalesAccumulator>{};
+      final categoryAggMap = <String, _CategoryProfitAccumulator>{};
 
       for (final row in linesRows) {
         final status = row.read<String>('status');
@@ -254,7 +259,48 @@ class ReportsRepositoryImpl implements IReportsRepository {
           acc.netRevenueExclTaxMinor -= lineNetExclTax;
           acc.netCogsMinor -= lineCogsMinor;
         }
+
+        final categoryId = row.readNullable<String>('category_id') ?? '';
+        final categoryNameAr =
+            row.readNullable<String>('category_name_ar') ?? 'بدون تصنيف';
+        final catAcc = categoryAggMap.putIfAbsent(
+          categoryId,
+          () => _CategoryProfitAccumulator(
+            categoryId: categoryId,
+            categoryNameAr: categoryNameAr,
+          ),
+        );
+        catAcc.lineCount += 1;
+        if (invoiceType == 'SALE') {
+          catAcc.soldBaseQtyScaled += baseQtyScaled;
+          catAcc.netRevenueInclTaxMinor += lineNetInclTax;
+          catAcc.netRevenueExclTaxMinor += lineNetExclTax;
+          catAcc.netCogsMinor += lineCogsMinor;
+        } else if (invoiceType == 'RETURN') {
+          catAcc.soldBaseQtyScaled -= baseQtyScaled;
+          catAcc.netRevenueInclTaxMinor -= lineNetInclTax;
+          catAcc.netRevenueExclTaxMinor -= lineNetExclTax;
+          catAcc.netCogsMinor -= lineCogsMinor;
+        }
       }
+
+      final categoryProfitItems = categoryAggMap.values
+          .map(
+            (a) => CategoryProfitReportItem.fromTotals(
+              categoryId: a.categoryId,
+              categoryNameAr: a.categoryNameAr,
+              netRevenueInclTaxMinor: a.netRevenueInclTaxMinor,
+              netRevenueExclTaxMinor: a.netRevenueExclTaxMinor,
+              netCogsMinor: a.netCogsMinor,
+              soldBaseQtyScaled: a.soldBaseQtyScaled,
+              lineCount: a.lineCount,
+            ),
+          )
+          .toList()
+        ..sort(
+          (a, b) =>
+              b.estimatedGrossProfitMinor.compareTo(a.estimatedGrossProfitMinor),
+        );
 
       // Accumulators for Daily, Monthly, Branch, Cashier, Sales Returns, and Profit
       final dailyBucketsMap = <String, _PeriodSalesAccumulator>{};
@@ -1134,6 +1180,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
           : 0;
 
       final estimatedProfitReport = EstimatedProfitReportEntity(
+        profitByCategory: categoryProfitItems,
         grossSalesSubtotalMinor: grossSalesSubtotalMinor,
         salesLineDiscountsMinor: salesLineDiscountsMinor,
         salesInvoiceDiscountsMinor: salesInvoiceDiscountsMinor,
@@ -1497,7 +1544,36 @@ class ReportsRepositoryImpl implements IReportsRepository {
 
       int totalActiveEmployeesCount = 0;
       int totalOutstandingAdvancesMinor = 0;
+      int totalCommissionEarnedMinor = 0;
       final employeeBreakdowns = <EmployeePayrollReportRow>[];
+
+      // Commission earned in the same period as the payroll report. A missing
+      // table on an old install must not break the whole report.
+      final empCommissionMap = <String, int>{};
+      try {
+        final commissionRows = await _db.customSelect(
+          '''
+          SELECT employee_id, SUM(commission_minor) AS total_minor
+          FROM employee_commissions
+          WHERE company_id = ?
+            AND computed_at >= ?
+            AND computed_at <= ?
+          GROUP BY employee_id;
+          ''',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withInt(filter.fromEpochMs ??
+                DateTime(2000).millisecondsSinceEpoch),
+            Variable.withInt(filter.toEpochMs ??
+                DateTime.now().millisecondsSinceEpoch),
+          ],
+        ).get();
+        for (final row in commissionRows) {
+          final total = row.read<int>('total_minor');
+          empCommissionMap[row.read<String>('employee_id')] = total;
+          totalCommissionEarnedMinor += total;
+        }
+      } catch (_) {}
 
       for (final e in employeeRowsDb) {
         final eid = e.read<String>('id');
@@ -1520,6 +1596,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
             deductionsMinor: empDeductionsMap[eid] ?? 0,
             salariesPaidMinor: empSalariesMap[eid] ?? 0,
             currentAdvanceBalanceMinor: advBal,
+            commissionEarnedMinor: empCommissionMap[eid] ?? 0,
           ),
         );
       }
@@ -1533,6 +1610,7 @@ class ReportsRepositoryImpl implements IReportsRepository {
         totalDeductionsMinor: totalDeductionsMinor,
         totalSalariesPaidMinor: totalSalariesPaidMinor,
         totalOutstandingAdvancesMinor: totalOutstandingAdvancesMinor,
+        totalCommissionEarnedMinor: totalCommissionEarnedMinor,
         employeeBreakdowns: employeeBreakdowns,
       );
 
@@ -1765,6 +1843,21 @@ class _CashierSalesAccumulator {
       netSalesExclTaxMinor: netExclTax,
     );
   }
+}
+
+class _CategoryProfitAccumulator {
+  final String categoryId;
+  final String categoryNameAr;
+  int netRevenueInclTaxMinor = 0;
+  int netRevenueExclTaxMinor = 0;
+  int netCogsMinor = 0;
+  int soldBaseQtyScaled = 0;
+  int lineCount = 0;
+
+  _CategoryProfitAccumulator({
+    required this.categoryId,
+    required this.categoryNameAr,
+  });
 }
 
 class _ProductSalesAccumulator {

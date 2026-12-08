@@ -1,0 +1,15 @@
+# Railway build and deploy settings.
+#
+# Railway reads this from the repository root. The image is built from the
+# root Dockerfile, which copies only backend/ (see .dockerignore), so the
+# Flutter app and the static menu page never enter the build context.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

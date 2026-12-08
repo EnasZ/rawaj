@@ -1,0 +1,76 @@
+# ============================================================================
+# render.yaml — خدمة واحدة بس على Render Free، وقاعدة البيانات على Neon.
+#
+# الخدمة مبنية من Dockerfile اللي في جذر الريبو (runtime: docker)، ومفيش أي
+# database resource هنا: قاعدة البيانات على Neon وبتتظبط بالمتغيرين دول:
+#
+#   BIZFLOW_DATABASE_URL            رابط Neon المجمّع (pooled)  — الـ host بينتهي بـ -pooler
+#   BIZFLOW_MIGRATION_DATABASE_URL  رابط Neon المباشر (direct) — من غير -pooler
+#
+# الميجريشن بيشتغل عند الإقلاع على الرابط المباشر، والـ API نفسه بيستخدم
+# الرابط المجمّع. الاتنين لازم يكون فيهم ?sslmode=require.
+#
+# الخطة المجانية بتوقف الخدمة بعد 15 دقيقة من غير أي traffic، عشان كده
+# healthCheckPath على /api/v1/health: الراوت ده بيرد من غير ما يفتح اتصال
+# بقاعدة البيانات، فالـ ping الخارجي بيصحّي Render من غير ما يصحّي Neon.
+#
+# ملاحظة: Render بيحقن PORT لوحده (10000). متحطيهاش في envVars.
+# ============================================================================
+services:
+  - type: web
+    name: rawaj-api
+    runtime: docker
+    plan: free
+    region: frankfurt # نفس منطقة Neon (AWS Europe - Frankfurt) عشان أقل latency
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+
+    # الـ auto-deploy عند كل push على الفرع مربوط افتراضيًا.
+    # لو عايزة تقفليه: autoDeployTrigger: 'off'
+
+    envVars:
+      # --- الكيت بيحطها لوحده، مش محتاجة تلمسيها --------------------------
+      - key: BIZFLOW_ENV
+        value: production # بيفعّل فحص قوة مفتاح التوقيع + إجبار HTTPS
+      - key: BIZFLOW_ENFORCE_HTTPS
+        value: "true"
+      - key: BIZFLOW_TRUST_PROXY_HEADERS
+        value: "true" # Render بيقف قدام الخدمة وبيحط X-Forwarded-Proto
+      - key: BIZFLOW_AUTH_SECRET_KEY
+        generateValue: true # Render بيولّد 256-bit عشوائي، والكود بيرفض أي مفتاح أقصر من 32 حرف
+
+      # --- ⚠️ دول لازم تحدّديهم إنتِ في الداشبورد (sync: false) ------------
+      - key: BIZFLOW_DATABASE_URL
+        sync: false # رابط Neon الـ POOLED (الـ host فيه -pooler) + ?sslmode=require
+      - key: BIZFLOW_MIGRATION_DATABASE_URL
+        sync: false # رابط Neon الـ DIRECT (من غير -pooler) + ?sslmode=require
+      - key: PUBLIC_CORS_ORIGIN
+        sync: false # https://rawaj-menu.pages.dev  (أكتر من أوريجن: مفصولين بفاصلة)
+
+    # --- اختياري: القيم اللي تحت دي هي الافتراضية في الكود -------------------
+    # سيبها معلّقة إلا لو عندك سبب تغيّريها. التفاصيل في .env.example
+    # - key: BIZFLOW_ACCESS_TOKEN_TTL_SECONDS
+    #   value: "28800"
+    # - key: BIZFLOW_RATE_LIMIT_MAX_REQUESTS
+    #   value: "120"
+    # - key: BIZFLOW_RATE_LIMIT_WINDOW_SECONDS
+    #   value: "60"
+    # - key: BIZFLOW_MAX_SYNC_BATCH_SIZE
+    #   value: "250"
+    # - key: BIZFLOW_DEVICE_TOUCH_INTERVAL_SECONDS
+    #   value: "30"
+    # - key: BIZFLOW_MAX_REQUEST_BODY_BYTES
+    #   value: "2097152"
+    # - key: BIZFLOW_DB_POOL_MIN
+    #   value: "1"
+    # - key: BIZFLOW_DB_POOL_MAX
+    #   value: "5"          # 512MB RAM على الخطة المجانية، متزوّديش عن كده
+    # - key: BIZFLOW_DB_CONNECT_ATTEMPTS
+    #   value: "3"
+    # - key: BIZFLOW_DB_CONNECT_TIMEOUT
+    #   value: "10"
+    # - key: BIZFLOW_DB_IDLE_PROBE_SECONDS
+    #   value: "45"
+    # - key: BIZFLOW_EXPOSE_ERROR_DETAILS
+    #   value: "false"      # متخليهاش true على production أبدًا

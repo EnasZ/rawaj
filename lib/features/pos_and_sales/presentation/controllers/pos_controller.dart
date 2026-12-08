@@ -38,6 +38,36 @@ final managePosUseCasesProvider = Provider<ManagePosUseCases>((ref) {
   );
 });
 
+/// Picks the warehouse the POS opens on: the cashier's previous choice while it
+/// is still valid, otherwise the default POS warehouse of their own branch, then
+/// the branch's first warehouse, then the company's default POS warehouse.
+///
+/// This used to be `warehouses.first`, which is whatever the company created
+/// first, so a cashier in a second branch could open the POS standing in the main
+/// branch's warehouse with that branch's products.
+String? resolvePosWarehouseId({
+  required List<WarehouseEntity> warehouses,
+  String? previousWarehouseId,
+  String? preferredBranchId,
+}) {
+  if (warehouses.isEmpty) return null;
+  if (previousWarehouseId != null &&
+      warehouses.any((w) => w.id == previousWarehouseId)) {
+    return previousWarehouseId;
+  }
+  if (preferredBranchId != null && preferredBranchId.isNotEmpty) {
+    final branchWarehouses =
+        warehouses.where((w) => w.branchId == preferredBranchId).toList();
+    final branchDefault =
+        branchWarehouses.where((w) => w.isDefaultPosWarehouse).firstOrNull;
+    if (branchDefault != null) return branchDefault.id;
+    if (branchWarehouses.isNotEmpty) return branchWarehouses.first.id;
+  }
+  final anyDefault =
+      warehouses.where((w) => w.isDefaultPosWarehouse).firstOrNull;
+  return anyDefault?.id ?? warehouses.first.id;
+}
+
 class PosState {
   final String companyId;
   final String companyNameAr;
@@ -64,6 +94,7 @@ class PosState {
   final List<SalesInvoiceEntity> salesHistory;
   final List<CashMovementEntity> cashMovements;
   final ReceiptDocument? lastPrintedReceipt;
+  final bool showUnstockedProducts;
   final bool isCheckingOut;
   final String? errorMessage;
   final String? successMessage;
@@ -94,6 +125,7 @@ class PosState {
     this.salesHistory = const [],
     this.cashMovements = const [],
     this.lastPrintedReceipt,
+    this.showUnstockedProducts = false,
     this.isCheckingOut = false,
     this.errorMessage,
     this.successMessage,
@@ -129,6 +161,7 @@ class PosState {
     List<SalesInvoiceEntity>? salesHistory,
     List<CashMovementEntity>? cashMovements,
     ReceiptDocument? lastPrintedReceipt,
+    bool? showUnstockedProducts,
     bool? isCheckingOut,
     String? errorMessage,
     String? successMessage,
@@ -165,6 +198,8 @@ class PosState {
       salesHistory: salesHistory ?? this.salesHistory,
       cashMovements: cashMovements ?? this.cashMovements,
       lastPrintedReceipt: lastPrintedReceipt ?? this.lastPrintedReceipt,
+      showUnstockedProducts:
+          showUnstockedProducts ?? this.showUnstockedProducts,
       isCheckingOut: isCheckingOut ?? this.isCheckingOut,
       errorMessage:
           clearMessages ? null : (errorMessage ?? this.errorMessage),
@@ -181,6 +216,7 @@ final posControllerProvider = AsyncNotifierProvider<PosController, PosState>(
 class PosController extends AsyncNotifier<PosState> {
   String? _selectedBranchId;
   String? _selectedWarehouseId;
+  bool _showUnstockedProducts = false;
   String? _selectedCustomerId;
   PosPaymentMode _paymentMode = PosPaymentMode.cash;
   int? _selectedDueDate;
@@ -209,6 +245,7 @@ class PosController extends AsyncNotifier<PosState> {
   Future<PosState> _loadWorkspace(
     AccessContext ctx, {
     required String cashierName,
+    String? preferredBranchId,
   }) async {
     final companyId = ctx.actorCompanyId;
     final companyRepo = ref.read(companyRepositoryProvider);
@@ -264,9 +301,11 @@ class PosController extends AsyncNotifier<PosState> {
 
     final hasValidSelectedWh = _selectedWarehouseId != null &&
         warehouses.any((w) => w.id == _selectedWarehouseId);
-    final resolvedWhId = hasValidSelectedWh
-        ? _selectedWarehouseId
-        : (warehouses.isNotEmpty ? warehouses.first.id : null);
+    final resolvedWhId = resolvePosWarehouseId(
+      warehouses: warehouses,
+      previousWarehouseId: hasValidSelectedWh ? _selectedWarehouseId : null,
+      preferredBranchId: preferredBranchId ?? _selectedBranchId,
+    );
     final selectedWh =
         warehouses.where((w) => w.id == resolvedWhId).firstOrNull;
     final resolvedBranchId =
@@ -280,7 +319,7 @@ class PosController extends AsyncNotifier<PosState> {
       companyId: companyId,
       filter: ProductFilterQuery(
         activeOnly: true,
-        warehouseId: resolvedWhId,
+        warehouseId: _showUnstockedProducts ? null : resolvedWhId,
       ),
     );
     final scopedProducts =
@@ -372,6 +411,7 @@ class PosController extends AsyncNotifier<PosState> {
       salesHistory: salesRes.fold((_) => const [], (r) => r),
       cashMovements: cashRes.fold((_) => const [], (r) => r),
       lastPrintedReceipt: _lastPrintedReceipt,
+      showUnstockedProducts: _showUnstockedProducts,
       errorMessage: _lastErrorMessage,
       successMessage: _lastSuccessMessage,
     );
@@ -467,6 +507,17 @@ class PosController extends AsyncNotifier<PosState> {
       cashierName: current?.cashierName ?? user?.fullName ?? 'كاشير النظام',
     );
     state = AsyncData(refreshed);
+  }
+
+  /// Shows every product in the company instead of only the products stocked in
+  /// the selected warehouse, so an item that was never stocked here is reachable
+  /// instead of silently vanishing from the grid.
+  Future<void> setShowUnstockedProducts(bool show) async {
+    if (_showUnstockedProducts == show) return;
+    _showUnstockedProducts = show;
+    _lastErrorMessage = null;
+    _lastSuccessMessage = null;
+    ref.invalidateSelf();
   }
 
   Future<void> selectWarehouse(String warehouseId) async {

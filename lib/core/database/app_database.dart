@@ -595,6 +595,9 @@ class AppDatabase extends GeneratedDatabase {
           if (from < 12) {
             await _migrateToV12();
           }
+          if (from < 13) {
+            await _migrateToV13();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON;');
@@ -674,6 +677,12 @@ class AppDatabase extends GeneratedDatabase {
       );
     ''');
 
+    // NOTE (P0-3 fix): this DDL previously diverged from
+    // `_ensureRawDemoTablesExist` — `commercial_registration`, `currency_code`,
+    // `fiscal_year_start_month`, `phone`, `email` and `address` existed only in
+    // the demo DDL, so any writer touching them failed with
+    // "table companies has no column named ...". Both definitions are now
+    // identical, and `_ensureCompanyProfileColumns` backfills existing DBs.
     await customStatement('''
       CREATE TABLE IF NOT EXISTS companies (
         id TEXT PRIMARY KEY NOT NULL,
@@ -681,7 +690,13 @@ class AppDatabase extends GeneratedDatabase {
         name_ar TEXT NOT NULL,
         name_en TEXT,
         tax_number TEXT,
+        commercial_registration TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
         base_currency TEXT NOT NULL DEFAULT 'SAR',
+        currency_code TEXT DEFAULT 'SAR',
+        fiscal_year_start_month INTEGER DEFAULT 1,
         allow_negative_stock INTEGER NOT NULL DEFAULT 1,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
@@ -1149,6 +1164,16 @@ class AppDatabase extends GeneratedDatabase {
     ''');
 
     await customStatement('''
+      CREATE TABLE IF NOT EXISTS device_invoice_sequences (
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        device_id TEXT NOT NULL,
+        last_number INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, device_id)
+      );
+    ''');
+
+    await customStatement('''
       CREATE TABLE IF NOT EXISTS customers (
         id TEXT PRIMARY KEY NOT NULL,
         company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
@@ -1168,6 +1193,7 @@ class AppDatabase extends GeneratedDatabase {
         total_paid_minor INTEGER NOT NULL DEFAULT 0,
         current_balance_minor INTEGER NOT NULL DEFAULT 0,
         payment_terms_days INTEGER NOT NULL DEFAULT 30,
+        loyalty_points INTEGER NOT NULL DEFAULT 0,
         notes TEXT,
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL,
@@ -1229,6 +1255,9 @@ class AppDatabase extends GeneratedDatabase {
     ''');
 
     await _upgradeSalesInvoicesToV11IfNeeded();
+    await _ensureDeviceInvoicePrefixColumn();
+    await _ensureEmployeeCommissionColumns();
+    await _ensureCustomerLoyaltyColumns();
 
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_sales_invoices_branch_date ON sales_invoices(company_id, branch_id, created_at DESC);',
@@ -1783,6 +1812,7 @@ class AppDatabase extends GeneratedDatabase {
         platform TEXT NOT NULL DEFAULT 'WINDOWS',
         app_version TEXT NOT NULL DEFAULT '1.0.0',
         server_base_url TEXT NOT NULL DEFAULT 'https://sync.bizflow.local',
+        invoice_prefix TEXT,
         status TEXT NOT NULL DEFAULT 'ACTIVE',
         registered_by_user_id TEXT NOT NULL,
         revoked_by_user_id TEXT,
@@ -2329,6 +2359,10 @@ class AppDatabase extends GeneratedDatabase {
         outstanding_advances_minor INTEGER NOT NULL DEFAULT 0,
         total_advances_minor INTEGER NOT NULL DEFAULT 0,
         total_salaries_paid_minor INTEGER NOT NULL DEFAULT 0,
+        linked_user_id TEXT,
+        commission_type TEXT NOT NULL DEFAULT 'NONE',
+        commission_rate_bps INTEGER NOT NULL DEFAULT 0,
+        commission_fixed_minor INTEGER NOT NULL DEFAULT 0,
         is_active INTEGER NOT NULL DEFAULT 1,
         notes TEXT,
         created_at INTEGER NOT NULL,
@@ -2344,6 +2378,112 @@ class AppDatabase extends GeneratedDatabase {
 
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_employees_company_branch ON employees(company_id, branch_id, is_active);',
+    );
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS employee_commissions (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        employee_id TEXT NOT NULL,
+        invoice_id TEXT NOT NULL,
+        invoice_number TEXT NOT NULL,
+        commission_type TEXT NOT NULL,
+        rate_bps INTEGER NOT NULL DEFAULT 0,
+        fixed_minor INTEGER NOT NULL DEFAULT 0,
+        base_amount_minor INTEGER NOT NULL DEFAULT 0,
+        item_count INTEGER NOT NULL DEFAULT 0,
+        commission_minor INTEGER NOT NULL DEFAULT 0,
+        computed_at INTEGER NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'PENDING',
+        UNIQUE(company_id, idempotency_key),
+        UNIQUE(company_id, invoice_id, employee_id)
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_employee_commissions_employee_date ON employee_commissions(company_id, employee_id, computed_at DESC);',
+    );
+
+    // Loyalty points ledger: every change to a customer's balance, so the
+    // balance can always be explained and a replayed sale cannot double-count.
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS loyalty_point_transactions (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        branch_id TEXT,
+        customer_id TEXT NOT NULL,
+        invoice_id TEXT,
+        invoice_number TEXT,
+        transaction_type TEXT NOT NULL DEFAULT 'EARN',
+        points_delta INTEGER NOT NULL DEFAULT 0,
+        balance_after INTEGER NOT NULL DEFAULT 0,
+        net_total_minor INTEGER NOT NULL DEFAULT 0,
+        note TEXT,
+        computed_at INTEGER NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, idempotency_key)
+      );
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_loyalty_customer ON loyalty_point_transactions(company_id, customer_id, computed_at DESC);',
+    );
+
+    // Delivery reps and their assignments. A rep is a driver the shop hands an
+    // invoice to; the assignment is what happened to it.
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS delivery_reps (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        branch_id TEXT,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        phone TEXT,
+        vehicle_type TEXT,
+        fee_per_delivery_minor INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code)
+      );
+    ''');
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS delivery_assignments (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        rep_id TEXT NOT NULL,
+        invoice_id TEXT,
+        invoice_number TEXT NOT NULL,
+        customer_name TEXT,
+        delivery_address TEXT,
+        delivery_fee_minor INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ASSIGNED',
+        assigned_at INTEGER NOT NULL,
+        delivered_at INTEGER,
+        note TEXT,
+        idempotency_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, idempotency_key)
+      );
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_delivery_assignments_rep ON delivery_assignments(company_id, rep_id, assigned_at DESC);',
     );
 
     await customStatement('''
@@ -2554,7 +2694,397 @@ class AppDatabase extends GeneratedDatabase {
       'CREATE INDEX IF NOT EXISTS idx_branch_suppliers_lookup ON branch_suppliers(company_id, branch_id, supplier_id);',
     );
 
+    await _createGrowthTables();
+    await _ensureCompanyProfileColumns();
+
     await _upgradeCatalogAndErpToV12IfNeeded();
+  }
+
+  /// Adds company profile columns to databases created before Schema v13.
+  /// `CREATE TABLE IF NOT EXISTS` cannot add a column to an existing table, so
+  /// every column added to `_createAllTables` also needs a guarded ALTER here.
+  Future<void> _ensureCompanyProfileColumns() async {
+    try {
+      final cols = await customSelect('PRAGMA table_info(companies);').get();
+      if (cols.isEmpty) return;
+      final existing = cols.map((c) => c.read<String>('name')).toSet();
+      const additions = <String, String>{
+        'commercial_registration': 'TEXT',
+        'phone': 'TEXT',
+        'email': 'TEXT',
+        'address': 'TEXT',
+        'currency_code': "TEXT DEFAULT 'SAR'",
+        'fiscal_year_start_month': 'INTEGER DEFAULT 1',
+      };
+      for (final entry in additions.entries) {
+        if (!existing.contains(entry.key)) {
+          await customStatement(
+            'ALTER TABLE companies ADD COLUMN ${entry.key} ${entry.value};',
+          );
+        }
+      }
+    } catch (_) {
+      // `companies` does not exist yet on a brand-new database.
+    }
+  }
+
+  /// Schema v13 tables for the three new modules: coffee roasting, electronic
+  /// menu with order follow-up, and license / device binding.
+  ///
+  /// All tables follow the same conventions as the rest of the schema:
+  /// company isolation through composite foreign keys, integer minor units for
+  /// money, 1e4 scaled integers for quantities, soft deletes and sync metadata.
+  Future<void> _createGrowthTables() async {
+    // ---------------------------------------------------------------- roasting
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS roast_profiles (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        roast_level TEXT NOT NULL DEFAULT 'MEDIUM',
+        charge_temp_c_milli INTEGER NOT NULL DEFAULT 200000,
+        target_drop_temp_c_milli INTEGER NOT NULL DEFAULT 210000,
+        target_duration_seconds INTEGER NOT NULL DEFAULT 720,
+        target_weight_loss_bps INTEGER NOT NULL DEFAULT 1500,
+        notes TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, code),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS roast_batches (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        warehouse_id TEXT NOT NULL,
+        batch_number TEXT NOT NULL,
+        profile_id TEXT,
+        green_product_id TEXT NOT NULL,
+        roasted_product_id TEXT,
+        machine_code TEXT,
+        operator_user_id TEXT,
+        operator_name_snapshot TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        charge_temp_c_milli INTEGER,
+        drop_temp_c_milli INTEGER,
+        started_at INTEGER,
+        finished_at INTEGER,
+        duration_seconds INTEGER,
+        green_weight_scaled INTEGER NOT NULL DEFAULT 0,
+        roasted_weight_scaled INTEGER NOT NULL DEFAULT 0,
+        weight_loss_scaled INTEGER NOT NULL DEFAULT 0,
+        weight_loss_bps INTEGER NOT NULL DEFAULT 0,
+        planned_yield_bps INTEGER NOT NULL DEFAULT 0,
+        yield_variance_bps INTEGER NOT NULL DEFAULT 0,
+        total_cost_minor INTEGER NOT NULL DEFAULT 0,
+        cost_per_kg_minor INTEGER NOT NULL DEFAULT 0,
+        roast_notes TEXT,
+        cupping_score_bps INTEGER,
+        stock_applied INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, batch_number),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, warehouse_id) REFERENCES warehouses(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, green_product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, profile_id) REFERENCES roast_profiles(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS roast_batch_inputs (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        batch_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+        total_cost_minor INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, batch_id) REFERENCES roast_batches(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS roast_batch_outputs (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        batch_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        quantity_scaled INTEGER NOT NULL DEFAULT 0,
+        unit_cost_minor INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, batch_id) REFERENCES roast_batches(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    // ----------------------------------------------------------- electronic menu
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS emenus (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        description_ar TEXT,
+        description_en TEXT,
+        currency_code TEXT NOT NULL DEFAULT 'SAR',
+        is_published INTEGER NOT NULL DEFAULT 0,
+        accepts_orders INTEGER NOT NULL DEFAULT 1,
+        requires_table_number INTEGER NOT NULL DEFAULT 0,
+        whatsapp_phone TEXT,
+        accent_color TEXT,
+        cover_image_path TEXT,
+        tax_bps INTEGER NOT NULL DEFAULT 0,
+        service_fee_bps INTEGER NOT NULL DEFAULT 0,
+        min_order_minor INTEGER NOT NULL DEFAULT 0,
+        public_url TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, slug),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS emenus_sections (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        emenu_id TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_visible INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, emenu_id) REFERENCES emenus(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS emenus_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        emenu_id TEXT NOT NULL,
+        section_id TEXT,
+        product_id TEXT,
+        name_ar TEXT NOT NULL,
+        name_en TEXT,
+        description_ar TEXT,
+        price_minor INTEGER NOT NULL DEFAULT 0,
+        is_available INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        image_path TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, emenu_id) REFERENCES emenus(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, section_id) REFERENCES emenus_sections(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS emenus_orders (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        branch_id TEXT NOT NULL,
+        emenu_id TEXT,
+        order_number TEXT NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'EMENU',
+        order_type TEXT NOT NULL DEFAULT 'TAKEAWAY',
+        customer_name TEXT,
+        customer_phone TEXT,
+        table_number TEXT,
+        delivery_address TEXT,
+        status TEXT NOT NULL DEFAULT 'NEW',
+        payment_status TEXT NOT NULL DEFAULT 'UNPAID',
+        payment_method TEXT,
+        subtotal_minor INTEGER NOT NULL DEFAULT 0,
+        tax_minor INTEGER NOT NULL DEFAULT 0,
+        service_fee_minor INTEGER NOT NULL DEFAULT 0,
+        delivery_fee_minor INTEGER NOT NULL DEFAULT 0,
+        discount_minor INTEGER NOT NULL DEFAULT 0,
+        total_minor INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        rejection_reason TEXT,
+        source TEXT NOT NULL DEFAULT 'APP',
+        external_ref TEXT,
+        accepted_at INTEGER,
+        ready_at INTEGER,
+        fulfilled_at INTEGER,
+        cancelled_at INTEGER,
+        sales_invoice_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, order_number),
+        FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id) ON DELETE RESTRICT,
+        FOREIGN KEY (company_id, emenu_id) REFERENCES emenus(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS emenus_order_lines (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL,
+        product_id TEXT,
+        item_name_snapshot TEXT NOT NULL,
+        quantity_scaled INTEGER NOT NULL DEFAULT 10000,
+        unit_price_minor INTEGER NOT NULL DEFAULT 0,
+        line_total_minor INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, order_id) REFERENCES emenus_orders(company_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id) ON DELETE RESTRICT
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS emenus_order_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL,
+        from_status TEXT,
+        to_status TEXT NOT NULL,
+        actor_user_id TEXT,
+        actor_name_snapshot TEXT NOT NULL DEFAULT '',
+        note TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, order_id) REFERENCES emenus_orders(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_emenus_order_event_update
+      BEFORE UPDATE ON emenus_order_events
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_EMENU_ORDER_EVENT: Order timeline entries cannot be modified.');
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS trg_prevent_emenus_order_event_delete
+      BEFORE DELETE ON emenus_order_events
+      BEGIN
+        SELECT RAISE(ABORT, 'ERR_IMMUTABLE_EMENU_ORDER_EVENT: Order timeline entries cannot be deleted.');
+      END;
+    ''');
+
+    // -------------------------------------------------------- license / devices
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS license_state (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        license_key TEXT,
+        device_fingerprint TEXT NOT NULL DEFAULT '',
+        device_name TEXT,
+        device_platform TEXT,
+        status TEXT NOT NULL DEFAULT 'UNACTIVATED',
+        seats_total INTEGER NOT NULL DEFAULT 1,
+        seats_used INTEGER NOT NULL DEFAULT 0,
+        activated_at INTEGER,
+        last_check_in_at INTEGER,
+        grace_days INTEGER NOT NULL DEFAULT 7,
+        last_error TEXT,
+        server_signature TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id)
+      );
+    ''');
+
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS license_devices (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+        device_fingerprint TEXT NOT NULL,
+        device_name TEXT NOT NULL DEFAULT '',
+        device_platform TEXT NOT NULL DEFAULT '',
+        app_version TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        activated_at INTEGER,
+        last_seen_at INTEGER,
+        revoked_at INTEGER,
+        revocation_reason TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, device_fingerprint)
+      );
+    ''');
+
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_roast_batches_company_status ON roast_batches(company_id, status, started_at DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_emenus_orders_company_status ON emenus_orders(company_id, status, created_at DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_emenus_items_emenu ON emenus_items(company_id, emenu_id, sort_order);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_license_devices_company ON license_devices(company_id, status);',
+    );
+  }
+
+  /// Schema v13 migration: additive only. The new tables are created by
+  /// `_createAllTables` (which also runs on every open through `beforeOpen`),
+  /// so this migration only backfills rows the new modules need to be usable.
+  Future<void> _migrateToV13() async {
+    await _createAllTables();
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existingCompanies =
+        await customSelect('SELECT id, created_at FROM companies').get();
+    for (final row in existingCompanies) {
+      final companyId = row.read<String>('id');
+      // Every company gets a license_state row in UNACTIVATED state so the
+      // activation screen has something to write to.
+      await customStatement('''
+        INSERT INTO license_state (id, company_id, status, seats_total, seats_used, grace_days, created_at, updated_at)
+        VALUES (?, ?, 'UNACTIVATED', 1, 0, 7, ?, ?)
+        ON CONFLICT(id) DO NOTHING;
+      ''', [companyId, companyId, now, now]);
+    }
   }
 
   Future<void> _migrateToV2() async {
@@ -2756,6 +3286,64 @@ class AppDatabase extends GeneratedDatabase {
   /// Safely upgrades a pre-existing v10 `sales_invoices` table by adding the
   /// Schema v11 customer and payment tracking columns and backfilling existing
   /// cash invoices so `paid_amount_minor = net_total_minor` and `payment_status = 'PAID'`.
+  /// Adds `registered_devices.invoice_prefix` to databases created before the
+  /// device-assigned invoice prefix existed. The column is nullable: a device
+  /// registered earlier simply keeps using the branch prefix until it registers
+  /// again.
+  Future<void> _ensureDeviceInvoicePrefixColumn() async {
+    final cols =
+        await customSelect('PRAGMA table_info(registered_devices);').get();
+    if (cols.isEmpty) return;
+    final names = cols.map((c) => c.read<String>('name')).toSet();
+    if (!names.contains('invoice_prefix')) {
+      await customStatement(
+        'ALTER TABLE registered_devices ADD COLUMN invoice_prefix TEXT;',
+      );
+    }
+  }
+
+  /// Adds the commission and linked-user columns to databases created before
+  /// staff sales commission existed. Every column is nullable or defaulted, so
+  /// existing employees keep working with no commission.
+  /// Adds customers.loyalty_points on databases created before it existed.
+  Future<void> _ensureCustomerLoyaltyColumns() async {
+    try {
+      final columns = await customSelect('PRAGMA table_info(customers);').get();
+      final names = columns.map((row) => row.read<String>('name')).toSet();
+      if (!names.contains('loyalty_points')) {
+        await customStatement(
+          'ALTER TABLE customers ADD COLUMN loyalty_points INTEGER NOT NULL DEFAULT 0;',
+        );
+      }
+    } catch (_) {
+      // A fresh database already has the column; nothing to do.
+    }
+  }
+
+  Future<void> _ensureEmployeeCommissionColumns() async {
+    final cols = await customSelect('PRAGMA table_info(employees);').get();
+    if (cols.isEmpty) return;
+    final names = cols.map((c) => c.read<String>('name')).toSet();
+    if (!names.contains('linked_user_id')) {
+      await customStatement('ALTER TABLE employees ADD COLUMN linked_user_id TEXT;');
+    }
+    if (!names.contains('commission_type')) {
+      await customStatement(
+        "ALTER TABLE employees ADD COLUMN commission_type TEXT NOT NULL DEFAULT 'NONE';",
+      );
+    }
+    if (!names.contains('commission_rate_bps')) {
+      await customStatement(
+        'ALTER TABLE employees ADD COLUMN commission_rate_bps INTEGER NOT NULL DEFAULT 0;',
+      );
+    }
+    if (!names.contains('commission_fixed_minor')) {
+      await customStatement(
+        'ALTER TABLE employees ADD COLUMN commission_fixed_minor INTEGER NOT NULL DEFAULT 0;',
+      );
+    }
+  }
+
   Future<void> _upgradeSalesInvoicesToV11IfNeeded() async {
     final cols = await customSelect('PRAGMA table_info(sales_invoices);').get();
     if (cols.isEmpty) {
@@ -2778,22 +3366,33 @@ class AppDatabase extends GeneratedDatabase {
         "ALTER TABLE sales_invoices ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'PAID';",
       );
     }
+    // P0-1 fix: add every column BEFORE the backfill. The old order ran an
+    // UPDATE that referenced `remaining_amount_minor` before that column was
+    // added, which threw `no such column` on any pre-v11 database and aborted
+    // the whole upgrade (silently, because the caller swallowed the error).
     if (!existingNames.contains('paid_amount_minor')) {
       await customStatement(
         'ALTER TABLE sales_invoices ADD COLUMN paid_amount_minor INTEGER NOT NULL DEFAULT 0;',
       );
-      // Backfill existing pre-v11 cash sales so paid_amount_minor matches net_total_minor
-      await customStatement('''
-        UPDATE sales_invoices
-        SET paid_amount_minor = net_total_minor,
-            payment_status = CASE WHEN status = 'VOIDED' THEN 'VOIDED' ELSE 'PAID' END
-        WHERE paid_amount_minor = 0 AND remaining_amount_minor = 0;
-      ''');
     }
     if (!existingNames.contains('remaining_amount_minor')) {
       await customStatement(
         'ALTER TABLE sales_invoices ADD COLUMN remaining_amount_minor INTEGER NOT NULL DEFAULT 0;',
       );
+    }
+    if (!existingNames.contains('paid_amount_minor') ||
+        !existingNames.contains('payment_status')) {
+      // Backfill existing pre-v11 cash sales so paid_amount_minor matches
+      // net_total_minor. Runs only when a column was actually missing, so it
+      // never rewrites legitimate partial-payment rows on a healthy database.
+      await customStatement('''
+        UPDATE sales_invoices
+        SET paid_amount_minor = net_total_minor,
+            payment_status = CASE WHEN status = 'VOIDED' THEN 'VOIDED' ELSE 'PAID' END
+        WHERE paid_amount_minor = 0
+          AND remaining_amount_minor = 0
+          AND net_total_minor > 0;
+      ''');
     }
     if (!existingNames.contains('due_date')) {
       await customStatement(

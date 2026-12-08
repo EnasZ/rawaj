@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:bizflow/features/customer_messaging/presentation/widgets/customer_message_button.dart';
 import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
@@ -599,6 +601,19 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen>
                                 ],
                               ),
                               const SizedBox(width: 6),
+                              CustomerMessageButton.forPhone(
+                                phone: c.phone,
+                                template:
+                                    CustomerMessageTemplate.paymentReminder,
+                                buildMessage: (shopName) =>
+                                    CustomerMessaging.balanceReminderMessage(
+                                  shopName: shopName,
+                                  customerName: c.nameAr,
+                                  balanceMinor: c.currentBalanceMinor,
+                                  currency: currency,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               IconButton(
                                 tooltip: 'تسجيل سند قبض',
                                 icon: const Icon(
@@ -694,7 +709,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen>
                       fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 Text(
-                  'الفواتير: ${_formatMinor(c.totalInvoicedMinor, currency)} | المسدد: ${_formatMinor(c.totalPaidMinor, currency)} | المتبقي: ${_formatMinor(c.currentBalanceMinor, currency)}',
+                  'الفواتير: ${_formatMinor(c.totalInvoicedMinor, currency)} | المسدد: ${_formatMinor(c.totalPaidMinor, currency)} | المتبقي: ${_formatMinor(c.currentBalanceMinor, currency)} | نقاط الولاء: ${c.loyaltyPoints}',
                   style: const TextStyle(fontSize: 12.5, color: Colors.blueGrey),
                 ),
               ],

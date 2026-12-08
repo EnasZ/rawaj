@@ -11,6 +11,14 @@ abstract interface class IAuthRepository {
     required String username,
   });
 
+  /// Rewrites a user's stored password hash, used to move a row from a legacy
+  /// hashing scheme onto the canonical one after a successful login.
+  Future<Either<Failure, Unit>> updatePasswordHash({
+    required String companyId,
+    required String userId,
+    required String passwordHash,
+  });
+
   Future<Either<Failure, UserEntity?>> getUserById({
     required String companyId,
     required String userId,

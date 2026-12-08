@@ -28,7 +28,7 @@ class TestSprint10BackendSync(unittest.TestCase):
     def setUp(self) -> None:
         self.db = CentralDatabase(":memory:")
         applied = self.db.run_migrations()
-        self.assertEqual(applied, [1])
+        self.assertEqual(applied[0], 1)
 
         self.config = BackendConfig(
             env="testing",

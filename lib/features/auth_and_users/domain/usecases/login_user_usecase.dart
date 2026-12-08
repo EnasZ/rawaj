@@ -48,19 +48,31 @@ class LoginUserUseCase {
           );
         }
 
-        final isValid = await _passwordHasher.verifySecret(
+        final verification = await _passwordHasher.verifyWithUpgrade(
           candidatePlaintext: plaintextPassword,
           storedHashHex: stored.passwordHash,
           storedSaltHex: stored.passwordSalt,
         );
 
-        if (!isValid) {
+        if (!verification.isValid) {
           return const Left(
             AuthenticationFailure(
               code: 'ERR_INVALID_CREDENTIALS',
               messageAr: 'بيانات تسجيل الدخول غير صحيحة.',
               messageEn: 'Invalid username or password.',
             ),
+          );
+        }
+
+        final upgradedHash = verification.upgradedHashHex;
+        if (verification.needsRehash && upgradedHash != null) {
+          // The row was hashed by an older scheme (app 120k with a text salt, or
+          // backend 100k). The login already succeeded, so this is best effort:
+          // a failure only means the row is upgraded on the next login instead.
+          await _repository.updatePasswordHash(
+            companyId: companyId,
+            userId: stored.user.id,
+            passwordHash: upgradedHash,
           );
         }
 

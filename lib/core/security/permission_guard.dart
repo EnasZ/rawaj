@@ -115,6 +115,11 @@ abstract final class AuthorizationGuard {
           PermissionKeys.customersOperate,
           PermissionKeys.employeesManage,
           PermissionKeys.employeesPayroll,
+          PermissionKeys.roastingOperate,
+          PermissionKeys.roastingManageProfiles,
+          PermissionKeys.emenuManage,
+          PermissionKeys.emenuOrdersOperate,
+          PermissionKeys.licenseManage,
         ];
       case RoleCodes.cashier:
         return const [
@@ -122,6 +127,7 @@ abstract final class AuthorizationGuard {
           PermissionKeys.cashOperate,
           PermissionKeys.restaurantOperate,
           PermissionKeys.customersOperate,
+          PermissionKeys.emenuOrdersOperate,
         ];
       case RoleCodes.warehouseKeeper:
         return const [
@@ -131,6 +137,7 @@ abstract final class AuthorizationGuard {
           PermissionKeys.inventoryAdjust,
           PermissionKeys.purchasesManage,
           PermissionKeys.restaurantManageRecipes,
+          PermissionKeys.roastingOperate,
         ];
       case RoleCodes.accountant:
         return const [

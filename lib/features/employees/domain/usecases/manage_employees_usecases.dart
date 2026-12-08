@@ -1,4 +1,5 @@
 import 'package:fpdart/fpdart.dart';
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
 
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
@@ -214,6 +215,22 @@ class ManageEmployeesUseCases {
       companyId: companyId,
       branchId: branchId,
       employeeId: employeeId,
+    );
+  }
+
+  Future<Either<Failure, EmployeeEntity>> setEmployeeCommissionRule({
+    required AccessContext accessContext,
+    required String companyId,
+    required String employeeId,
+    EmployeeCommissionRule rule = EmployeeCommissionRule.none,
+    String? linkedUserId,
+  }) {
+    return _repository.setEmployeeCommissionRule(
+      accessContext: accessContext,
+      companyId: companyId,
+      employeeId: employeeId,
+      rule: rule,
+      linkedUserId: linkedUserId,
     );
   }
 }

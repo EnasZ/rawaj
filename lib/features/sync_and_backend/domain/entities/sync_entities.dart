@@ -35,7 +35,11 @@ enum SyncOperationType {
   customerReceipt('CUSTOMER_RECEIPT'),
   employeeUpsert('EMPLOYEE_UPSERT'),
   employeeAttendance('EMPLOYEE_ATTENDANCE'),
-  employeeTransaction('EMPLOYEE_TRANSACTION');
+  employeeTransaction('EMPLOYEE_TRANSACTION'),
+  employeeCommissionUpsert('EMPLOYEE_COMMISSION_UPSERT'),
+  loyaltyPointsUpsert('LOYALTY_POINTS_UPSERT'),
+  deliveryRepUpsert('DELIVERY_REP_UPSERT'),
+  deliveryAssignmentUpsert('DELIVERY_ASSIGNMENT_UPSERT');
 
   final String code;
   const SyncOperationType(this.code);

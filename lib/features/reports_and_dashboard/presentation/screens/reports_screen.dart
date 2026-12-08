@@ -807,6 +807,103 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen>
             ),
           ],
         ),
+        if (p.profitByCategory.isNotEmpty) ...[
+          const SizedBox(height: BizDesignTokens.spaceLg),
+          _ReportCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'الربح التقديري لكل تصنيف',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: BizDesignTokens.spaceXs),
+                Text(
+                  'الإيراد صافي من الضريبة، والتكلفة هي تكلفة الصنف وقت البيع، والمرتجعات تُخصم. مجموع التصنيفات يساوي مجمل الربح أعلاه.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const Divider(height: BizDesignTokens.spaceLg),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: const [
+                      DataColumn(label: Text('التصنيف')),
+                      DataColumn(label: Text('صافي الإيراد (بدون ضريبة)')),
+                      DataColumn(label: Text('التكلفة')),
+                      DataColumn(label: Text('الربح التقديري')),
+                      DataColumn(label: Text('الهامش')),
+                      DataColumn(label: Text('الكمية المباعة')),
+                      DataColumn(label: Text('عدد السطور')),
+                    ],
+                    rows: [
+                      for (final cat in p.profitByCategory)
+                        DataRow(
+                          cells: [
+                            DataCell(Text(cat.categoryNameAr)),
+                            DataCell(Text(_fmtMoney(cat.netRevenueExclTaxMinor))),
+                            DataCell(Text(_fmtMoney(cat.netCogsMinor))),
+                            DataCell(
+                              Text(_fmtMoney(cat.estimatedGrossProfitMinor)),
+                            ),
+                            DataCell(
+                              Text('${cat.marginPercent.toStringAsFixed(2)}%'),
+                            ),
+                            DataCell(Text(cat.quantityLabel)),
+                            DataCell(Text('${cat.lineCount}')),
+                          ],
+                        ),
+                      DataRow(
+                        cells: [
+                          const DataCell(
+                            Text(
+                              'الإجمالي',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              _fmtMoney(
+                                p.profitByCategory.fold<int>(
+                                  0,
+                                  (sum, c) => sum + c.netRevenueExclTaxMinor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              _fmtMoney(
+                                p.profitByCategory.fold<int>(
+                                  0,
+                                  (sum, c) => sum + c.netCogsMinor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              _fmtMoney(
+                                p.profitByCategory.fold<int>(
+                                  0,
+                                  (sum, c) => sum + c.estimatedGrossProfitMinor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const DataCell(Text('-')),
+                          const DataCell(Text('-')),
+                          const DataCell(Text('-')),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: BizDesignTokens.spaceLg),
         _ReportCard(
           child: Column(

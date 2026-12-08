@@ -27,8 +27,9 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTT
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTTER_VERSION_PATCH}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 
-# Windows 7 SP1 compatibility definitions (NOMINMAX, WINVER=0x0601) are
-# applied globally via APPLY_STANDARD_SETTINGS in the root CMakeLists.txt.
+# NOMINMAX and WINVER/_WIN32_WINNT=0x0A00 (Windows 10) are applied globally via
+# APPLY_STANDARD_SETTINGS in the root CMakeLists.txt. Windows 7/8 are not
+# supported by Flutter 3.22+, see docs/WINDOWS_COMPATIBILITY.md.
 
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here. (dwmapi.dll is loaded dynamically in win32_window.cpp).

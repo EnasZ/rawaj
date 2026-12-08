@@ -5,6 +5,9 @@ import 'package:fpdart/fpdart.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/database/app_database.dart';
+import 'package:bizflow/features/customers/domain/services/loyalty_calculator.dart';
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
+import 'package:bizflow/core/database/invoice_number_allocator.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
@@ -12,6 +15,7 @@ import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_en
 import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
 import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
 import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:bizflow/features/pos_and_sales/domain/services/return_allocation.dart';
 import 'package:bizflow/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
 
 class _PosTxException implements Exception {
@@ -469,6 +473,34 @@ class PosRepositoryImpl implements IPosRepository {
           }
         }
 
+        // 4a. Loyalty points for the customer on this invoice. Never changes a
+        // sale total; the points are a separate ledger and balance.
+        if (resolvedCustomerId != null && resolvedCustomerId.trim().isNotEmpty) {
+          await _accrueLoyaltyPointsInTx(
+            companyId: companyId,
+            branchId: branchId,
+            customerId: resolvedCustomerId,
+            invoiceId: invoiceId,
+            invoiceNumber: invoiceNumber,
+            netTotalMinor: totals.netTotalMinor,
+            saleIdempotencyKey: idempotencyKey.trim(),
+            now: now,
+          );
+        }
+
+        // 4b. Staff sales commission ledger entry. Never changes a sale total.
+        await _accrueStaffCommissionInTx(
+          companyId: companyId,
+          branchId: branchId,
+          actorUserId: accessContext.actorUserId,
+          invoiceId: invoiceId,
+          invoiceNumber: invoiceNumber,
+          netTotalMinor: totals.netTotalMinor,
+          itemCount: totals.calculatedLines.length,
+          saleIdempotencyKey: idempotencyKey.trim(),
+          now: now,
+        );
+
         // 5. Record Cash Drawer Inflow (ONLY for the cash portion actually paid)
         if (paidAmountMinor > 0) {
           await _recordPosCashMovementInTx(
@@ -696,6 +728,11 @@ class PosRepositoryImpl implements IPosRepository {
           int lineNet,
         })>[];
 
+        // Quantities already returned earlier in this same request, per line.
+        // Without this, two entries for the same line in one return would each
+        // compute from the same starting point and refund the same money twice.
+        final returnedInThisCall = <String, int>{};
+
         for (final input in returnLines) {
           if (input.returnQuantityScaled <= 0) continue;
 
@@ -728,13 +765,28 @@ class PosRepositoryImpl implements IPosRepository {
           final origQty = origLine.quantityScaled;
           final retQty = input.returnQuantityScaled;
 
-          // Proportional calculation preserving historical prices & discounts
-          final lineGross = (origLine.lineGrossMinor * retQty) ~/ origQty;
-          final lineDisc = (origLine.lineDiscountMinor * retQty) ~/ origQty;
-          final allocInvDisc =
-              (origLine.allocatedInvoiceDiscountMinor * retQty) ~/ origQty;
-          final lineTax = (origLine.lineTaxMinor * retQty) ~/ origQty;
-          final lineNet = (origLine.lineNetMinor * retQty) ~/ origQty;
+          // Proportional calculation preserving historical prices & discounts.
+          // Cumulative rounding (see ReturnAllocation): returning the line one
+          // unit at a time must refund exactly the amount charged, which plain
+          // integer truncation does not do.
+          final alreadyReturned =
+              origQty - origLine.remainingReturnableQtyScaled;
+          final baseReturned = alreadyReturned + (returnedInThisCall[origLine.id] ?? 0);
+          returnedInThisCall[origLine.id] =
+              (returnedInThisCall[origLine.id] ?? 0) + retQty;
+
+          int allocate(int totalMinor) => ReturnAllocation.amountForStep(
+                totalMinor: totalMinor,
+                originalQtyScaled: origQty,
+                alreadyReturnedScaled: baseReturned,
+                newlyReturnedScaled: retQty,
+              );
+
+          final lineGross = allocate(origLine.lineGrossMinor);
+          final lineDisc = allocate(origLine.lineDiscountMinor);
+          final allocInvDisc = allocate(origLine.allocatedInvoiceDiscountMinor);
+          final lineTax = allocate(origLine.lineTaxMinor);
+          final lineNet = allocate(origLine.lineNetMinor);
           final retBaseQty = UnitConversionCalculator.toBaseQuantityScaled(
             unitQuantityScaled: retQty,
             conversionFactorScaled: origLine.conversionFactorScaled,
@@ -1614,69 +1666,15 @@ class PosRepositoryImpl implements IPosRepository {
     required String invoicePrefix,
     required String docType,
     required int timestamp,
-  }) async {
-    final seqRows = await _db.customSelect(
-      '''
-      SELECT id, last_number
-      FROM branch_invoice_sequences
-      WHERE company_id = ? AND branch_id = ? AND doc_type = ?
-      LIMIT 1;
-      ''',
-      variables: [
-        Variable.withString(companyId),
-        Variable.withString(branchId),
-        Variable.withString(docType),
-      ],
-    ).get();
-
-    final typeTag = docType == 'RETURN' ? 'RET' : 'INV';
-    int nextNum = seqRows.isEmpty ? 1 : (seqRows.first.read<int>('last_number') + 1);
-    String candidate = '$invoicePrefix-$typeTag-${nextNum.toString().padLeft(6, '0')}';
-
-    // Ensure candidate invoice number does not collide with any imported/seeded row.
-    for (int guard = 0; guard < 500; guard++) {
-      final existingInv = await _db.customSelect(
-        'SELECT 1 FROM sales_invoices WHERE company_id = ? AND invoice_number = ? LIMIT 1;',
-        variables: [
-          Variable.withString(companyId),
-          Variable.withString(candidate),
-        ],
-      ).get();
-      if (existingInv.isEmpty) {
-        break;
-      }
-      nextNum += 1;
-      candidate = '$invoicePrefix-$typeTag-${nextNum.toString().padLeft(6, '0')}';
-    }
-
-    if (seqRows.isEmpty) {
-      await _db.customStatement(
-        '''
-        INSERT INTO branch_invoice_sequences (
-          id, company_id, branch_id, doc_type, last_number, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?);
-        ''',
-        [
-          IdGenerator.newUuidV7(),
-          companyId,
-          branchId,
-          docType,
-          nextNum,
-          timestamp,
-        ],
-      );
-    } else {
-      await _db.customStatement(
-        '''
-        UPDATE branch_invoice_sequences
-        SET last_number = ?, updated_at = ?
-        WHERE id = ? AND company_id = ?;
-        ''',
-        [nextNum, timestamp, seqRows.first.read<String>('id'), companyId],
-      );
-    }
-
-    return candidate;
+  }) {
+    // One device counter shared with purchase invoices, so a sale and a
+    // purchase created on this device can never carry the same number.
+    return DeviceInvoiceNumberAllocator(_db).nextNumber(
+      companyId: companyId,
+      branchId: branchId,
+      branchPrefix: invoicePrefix,
+      timestamp: timestamp,
+    );
   }
 
   Future<List<SalesInvoiceLineEntity>> _loadInvoiceLines(
@@ -1811,5 +1809,169 @@ class PosRepositoryImpl implements IPosRepository {
         timestamp,
       ],
     );
+  }
+
+  /// Writes the commission an employee earned on a just-saved POS invoice.
+  ///
+  /// Commission is a payroll convenience, never part of the sale: this runs
+  /// inside the sale transaction but swallows its own errors so a missing rule,
+  /// an unlinked cashier or an old database can never roll back a real sale.
+  Future<void> _accrueStaffCommissionInTx({
+    required String companyId,
+    required String branchId,
+    required String actorUserId,
+    required String invoiceId,
+    required String invoiceNumber,
+    required int netTotalMinor,
+    required int itemCount,
+    required String saleIdempotencyKey,
+    required int now,
+  }) async {
+    try {
+      if (actorUserId.trim().isEmpty) return;
+      final rows = await _db.customSelect(
+        '''
+        SELECT id, commission_type, commission_rate_bps, commission_fixed_minor
+        FROM employees
+        WHERE company_id = ?
+          AND linked_user_id = ?
+          AND is_active = 1
+          AND deleted_at IS NULL
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(actorUserId.trim()),
+        ],
+      ).get();
+      if (rows.isEmpty) return;
+      final row = rows.first;
+      final rule = EmployeeCommissionRule(
+        type: EmployeeCommissionType.fromCode(row.read<String>('commission_type')),
+        rateBps: row.read<int>('commission_rate_bps'),
+        fixedMinor: row.read<int>('commission_fixed_minor'),
+      );
+      if (!rule.isActive) return;
+      final computed = CommissionCalculator.compute(
+        rule: rule,
+        netTotalMinor: netTotalMinor,
+        itemCount: itemCount,
+      );
+      if (computed.commissionMinor <= 0) return;
+      await _db.customStatement(
+        '''
+        INSERT INTO employee_commissions (
+          id, company_id, branch_id, employee_id, invoice_id, invoice_number,
+          commission_type, rate_bps, fixed_minor, base_amount_minor, item_count,
+          commission_minor, computed_at, idempotency_key, created_at,
+          sync_version, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'LOCAL_ONLY')
+        ON CONFLICT(company_id, idempotency_key) DO NOTHING;
+        ''',
+        [
+          IdGenerator.newUuidV7(),
+          companyId,
+          branchId,
+          row.read<String>('id'),
+          invoiceId,
+          invoiceNumber,
+          rule.type.code,
+          rule.rateBps,
+          rule.fixedMinor,
+          computed.baseMinor,
+          computed.itemCount,
+          computed.commissionMinor,
+          now,
+          '$saleIdempotencyKey:commission',
+          now,
+        ],
+      );
+    } catch (_) {
+      // Commission must never break a sale.
+    }
+  }
+
+  /// Awards loyalty points for a sale that names a customer.
+  ///
+  /// Runs inside the sale transaction and swallows its own errors: points are a
+  /// thank-you, never a condition for saving an invoice. The ledger row is
+  /// checked first, so a retried sale cannot add the same points twice.
+  Future<void> _accrueLoyaltyPointsInTx({
+    required String companyId,
+    required String branchId,
+    required String customerId,
+    required String invoiceId,
+    required String invoiceNumber,
+    required int netTotalMinor,
+    required String saleIdempotencyKey,
+    required int now,
+  }) async {
+    try {
+      final points = LoyaltyCalculator.pointsEarned(
+        netTotalMinor: netTotalMinor,
+      );
+      if (points <= 0) return;
+      final ledgerKey = '$saleIdempotencyKey:loyalty';
+      final existing = await _db.customSelect(
+        '''
+        SELECT id FROM loyalty_point_transactions
+        WHERE company_id = ? AND idempotency_key = ?
+        LIMIT 1;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(ledgerKey),
+        ],
+      ).get();
+      if (existing.isNotEmpty) return;
+
+      final rows = await _db.customSelect(
+        'SELECT loyalty_points FROM customers WHERE company_id = ? AND id = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(customerId),
+        ],
+      ).get();
+      if (rows.isEmpty) return;
+      final balanceBefore = rows.first.read<int>('loyalty_points');
+      final balanceAfter = balanceBefore + points;
+
+      await _db.customStatement(
+        '''
+        UPDATE customers
+        SET loyalty_points = ?, updated_at = ?, sync_version = sync_version + 1
+        WHERE company_id = ? AND id = ?;
+        ''',
+        [balanceAfter, now, companyId, customerId],
+      );
+      await _db.customStatement(
+        '''
+        INSERT INTO loyalty_point_transactions (
+          id, company_id, branch_id, customer_id, invoice_id, invoice_number,
+          transaction_type, points_delta, balance_after, net_total_minor,
+          note, computed_at, idempotency_key, created_at,
+          sync_version, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, 'EARN', ?, ?, ?, ?, ?, ?, ?, 1, 'LOCAL_ONLY')
+        ON CONFLICT(company_id, idempotency_key) DO NOTHING;
+        ''',
+        [
+          IdGenerator.newUuidV7(),
+          companyId,
+          branchId,
+          customerId,
+          invoiceId,
+          invoiceNumber,
+          points,
+          balanceAfter,
+          netTotalMinor,
+          'نقاط فاتورة $invoiceNumber',
+          now,
+          ledgerKey,
+          now,
+        ],
+      );
+    } catch (_) {
+      // Points must never break a sale.
+    }
   }
 }

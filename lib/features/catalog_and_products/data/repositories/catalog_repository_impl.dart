@@ -228,26 +228,34 @@ class CatalogRepositoryImpl implements ICatalogRepository {
       final hasWarehouseFilter =
           filter.warehouseId != null && filter.warehouseId!.trim().isNotEmpty;
 
+      // Plain product scan with EXISTS probes instead of JOINs: the barcode join
+      // multiplied one row per barcode and the stock join one row per balance, so
+      // every POS refresh paid for a DISTINCT sort over the whole result set.
       final buffer = StringBuffer('''
-        SELECT DISTINCT p.id, p.company_id, p.category_id, p.base_unit_id,
+        SELECT p.id, p.company_id, p.category_id, p.base_unit_id,
                p.sku, p.name_ar, p.name_en, p.description, p.image_path, p.track_inventory,
                p.has_variants, p.track_expiry, p.tax_rate_bps, p.is_tax_inclusive,
                p.reorder_level_scaled, p.is_active, p.created_at
         FROM products p
-        LEFT JOIN product_barcodes b
-          ON b.company_id = p.company_id AND b.product_id = p.id AND b.deleted_at IS NULL
       ''');
-
-      if (hasWarehouseFilter) {
-        buffer.write('''
-          INNER JOIN stock_balances sb
-            ON sb.company_id = p.company_id AND sb.product_id = p.id AND sb.warehouse_id = ?
-        ''');
-        variables.add(Variable.withString(filter.warehouseId!.trim()));
-      }
 
       buffer.write(' WHERE p.company_id = ? AND p.deleted_at IS NULL');
       variables.add(Variable.withString(effectiveCompanyId));
+
+      // Warehouse scoping: a product belongs to the selected warehouse only when
+      // that warehouse actually holds a balance row for it (zero quantity counts,
+      // so a sold-out item stays visible where it lives).
+      if (hasWarehouseFilter) {
+        buffer.write('''
+          AND EXISTS (
+            SELECT 1 FROM stock_balances sb
+            WHERE sb.company_id = p.company_id
+              AND sb.product_id = p.id
+              AND sb.warehouse_id = ?
+          )
+        ''');
+        variables.add(Variable.withString(filter.warehouseId!.trim()));
+      }
 
       if (filter.activeOnly) {
         buffer.write(' AND p.is_active = 1');
@@ -262,7 +270,10 @@ class CatalogRepositoryImpl implements ICatalogRepository {
       }
       if (query.isNotEmpty) {
         buffer.write(
-          ' AND (p.sku LIKE ? OR p.name_ar LIKE ? OR IFNULL(p.name_en, \'\') LIKE ? OR IFNULL(b.barcode, \'\') = ?)',
+          ' AND (p.sku LIKE ? OR p.name_ar LIKE ? OR IFNULL(p.name_en, \'\') LIKE ?'
+          ' OR EXISTS (SELECT 1 FROM product_barcodes b'
+          ' WHERE b.company_id = p.company_id AND b.product_id = p.id'
+          ' AND b.deleted_at IS NULL AND b.barcode = ?))',
         );
         final likePattern = '%$query%';
         variables.addAll([
@@ -283,18 +294,52 @@ class CatalogRepositoryImpl implements ICatalogRepository {
         return const Right(<ProductAggregate>[]);
       }
 
-      // Batch-load all variants and barcodes for the company in 2 fast queries (eliminating 2*N queries)
-      final allVariantRows = await _db.customSelect(
-        '''
-        SELECT id, company_id, product_id, variant_code, name_ar, name_en,
-               size_label, color_label, purchase_price_minor, sale_price_minor,
-               min_sale_price_minor, wholesale_price_minor, reorder_level_scaled, is_active
-        FROM product_variants
-        WHERE company_id = ? AND deleted_at IS NULL
-        ORDER BY created_at ASC;
-        ''',
-        variables: [Variable.withString(effectiveCompanyId)],
-      ).get();
+      // Batch-load variants and barcodes for exactly the products just selected.
+      // This used to load every variant and barcode in the company on every POS
+      // refresh and then discard the ones outside the selected warehouse.
+      final productIds = productRows.map((r) => r.read<String>('id')).toList();
+      const idChunkSize = 400;
+      final allVariantRows = <QueryRow>[];
+      final allBarcodeRows = <QueryRow>[];
+      for (var start = 0; start < productIds.length; start += idChunkSize) {
+        final end = (start + idChunkSize < productIds.length)
+            ? start + idChunkSize
+            : productIds.length;
+        final chunk = productIds.sublist(start, end);
+        final placeholders = List.filled(chunk.length, '?').join(',');
+        final chunkVars = <Variable<Object>>[
+          Variable.withString(effectiveCompanyId),
+          ...chunk.map((id) => Variable.withString(id)),
+        ];
+
+        allVariantRows.addAll(
+          await _db.customSelect(
+            '''
+            SELECT id, company_id, product_id, variant_code, name_ar, name_en,
+                   size_label, color_label, purchase_price_minor, sale_price_minor,
+                   min_sale_price_minor, wholesale_price_minor, reorder_level_scaled, is_active
+            FROM product_variants
+            WHERE company_id = ? AND deleted_at IS NULL AND product_id IN ($placeholders)
+            ORDER BY created_at ASC;
+            ''',
+            variables: chunkVars,
+          ).get(),
+        );
+
+        allBarcodeRows.addAll(
+          await _db.customSelect(
+            '''
+            SELECT id, company_id, product_id, variant_id, unit_id, barcode,
+                   conversion_factor_scaled, unit_purchase_price_minor,
+                   unit_sale_price_minor, is_primary, is_active
+            FROM product_barcodes
+            WHERE company_id = ? AND deleted_at IS NULL AND product_id IN ($placeholders)
+            ORDER BY is_primary DESC, created_at ASC;
+            ''',
+            variables: chunkVars,
+          ).get(),
+        );
+      }
 
       final variantsByProduct = <String, List<ProductVariantEntity>>{};
       for (final r in allVariantRows) {
@@ -318,18 +363,6 @@ class CatalogRepositoryImpl implements ICatalogRepository {
           ),
         );
       }
-
-      final allBarcodeRows = await _db.customSelect(
-        '''
-        SELECT id, company_id, product_id, variant_id, unit_id, barcode,
-               conversion_factor_scaled, unit_purchase_price_minor,
-               unit_sale_price_minor, is_primary, is_active
-        FROM product_barcodes
-        WHERE company_id = ? AND deleted_at IS NULL
-        ORDER BY is_primary DESC, created_at ASC;
-        ''',
-        variables: [Variable.withString(effectiveCompanyId)],
-      ).get();
 
       final barcodesByProduct = <String, List<ProductBarcodeEntity>>{};
       for (final r in allBarcodeRows) {

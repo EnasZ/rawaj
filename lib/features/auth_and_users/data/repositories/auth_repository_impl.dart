@@ -84,6 +84,38 @@ class AuthRepositoryImpl implements IAuthRepository {
   }
 
   @override
+  Future<Either<Failure, Unit>> updatePasswordHash({
+    required String companyId,
+    required String userId,
+    required String passwordHash,
+  }) async {
+    try {
+      await _db.customStatement(
+        '''
+        UPDATE users
+        SET password_hash = ?, updated_at = ?
+        WHERE company_id = ? AND id = ?;
+        ''',
+        [
+          passwordHash,
+          DateTime.now().millisecondsSinceEpoch,
+          companyId,
+          userId,
+        ],
+      );
+      return const Right(unit);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_USER_PASSWORD_HASH_UPDATE',
+          messageAr: 'تعذر تحديث بصمة كلمة المرور.',
+          messageEn: 'Failed to update the stored password hash: $e',
+        ),
+      );
+    }
+  }
+
+  @override
   Future<Either<Failure, UserEntity?>> getUserById({
     required String companyId,
     required String userId,

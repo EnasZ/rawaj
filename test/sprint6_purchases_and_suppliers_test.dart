@@ -301,7 +301,7 @@ void main() {
         final draftInv = createRes1.getRight().toNullable()!;
         expect(draftInv.id, createRes2.getRight().toNullable()!.id);
         expect(draftInv.status, PurchaseInvoiceStatus.draft);
-        expect(draftInv.invoiceNumber, 'RYD-PUR-000001');
+        expect(draftInv.invoiceNumber, 'RYD-000001');
         expect(draftInv.netTotalMinor, 24000); // 240.00 SAR
 
         // While in DRAFT: warehouse stock is still 0, and supplier balance is still opening balance (10000)

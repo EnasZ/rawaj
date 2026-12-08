@@ -149,7 +149,7 @@ bool Win32Window::Create(const std::wstring& title,
   int window_h = Scale(size.height, scale_factor);
 
   // Clamp window dimensions to the target monitor's work area so smaller
-  // Windows 7 / POS screens (e.g., 1024x768, 1366x768) never clip off-screen.
+  // POS screens (e.g., 1024x768, 1366x768) never clip off-screen.
   MONITORINFO monitor_info{};
   monitor_info.cbSize = sizeof(monitor_info);
   if (monitor != nullptr && GetMonitorInfoW(monitor, &monitor_info)) {

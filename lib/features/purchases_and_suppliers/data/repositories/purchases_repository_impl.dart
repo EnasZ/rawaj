@@ -5,6 +5,7 @@ import 'package:fpdart/fpdart.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
 import 'package:bizflow/core/database/app_database.dart';
+import 'package:bizflow/core/database/invoice_number_allocator.dart';
 import 'package:bizflow/core/error/failures.dart';
 import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
@@ -2206,6 +2207,17 @@ class PurchasesRepositoryImpl implements IPurchasesRepository {
       'SPAY' => 'SUPPLIER_PAYMENT',
       _ => docTag,
     };
+
+    if (docTag == 'PUR' || docTag == 'PRET') {
+      // Purchase invoices and purchase returns share the device invoice
+      // counter with sales: <prefix>-<sequence>, one series per device.
+      return DeviceInvoiceNumberAllocator(_db).nextNumber(
+        companyId: companyId,
+        branchId: branchId,
+        branchPrefix: branchPrefix,
+        timestamp: now,
+      );
+    }
 
     await _db.customStatement(
       '''

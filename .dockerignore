@@ -1,0 +1,43 @@
+# Keep the build context to the backend. The image never needs the Flutter app,
+# the React applet, the static menu page or any local database.
+
+.git
+.gitignore
+.github
+
+# Flutter app
+build
+.dart_tool
+.flutter-plugins
+.flutter-plugins-dependencies
+android
+ios
+linux
+macos
+windows
+web
+lib
+test
+assets
+docs
+src
+node_modules
+*.iml
+
+# Static menu page (deployed separately to Cloudflare Pages)
+web_menu
+
+# Backend bits that must not ship
+backend/.env
+backend/.env.*
+backend/**/__pycache__
+backend/**/*.pyc
+backend/**/*.db
+backend/**/*.sqlite
+backend/**/*.sqlite3
+backend/tests
+
+# Local noise
+*.zip
+*.log
+.env

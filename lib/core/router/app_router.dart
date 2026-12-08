@@ -14,9 +14,14 @@ import 'package:bizflow/features/company_and_branches/presentation/controllers/c
 import 'package:bizflow/features/company_and_branches/presentation/screens/branches_overview_screen.dart';
 import 'package:bizflow/features/company_and_branches/presentation/screens/company_setup_screen.dart';
 import 'package:bizflow/features/customers/presentation/screens/customers_screen.dart';
-import 'package:bizflow/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:bizflow/features/dashboard/presentation/screens/dashboard_host.dart';
+import 'package:bizflow/features/emenus/presentation/screens/emenus_orders_screen.dart';
+import 'package:bizflow/features/emenus/presentation/screens/emenus_screen.dart';
+import 'package:bizflow/features/licensing/presentation/screens/licensing_screen.dart';
+import 'package:bizflow/features/roasting/presentation/screens/roasting_screen.dart';
 import 'package:bizflow/features/demo_data/presentation/screens/demo_data_manager_screen.dart';
 import 'package:bizflow/features/electronic_scale/presentation/screens/scale_settings_screen.dart';
+import 'package:bizflow/features/delivery/presentation/screens/delivery_screen.dart';
 import 'package:bizflow/features/employees/presentation/screens/employees_screen.dart';
 import 'package:bizflow/features/inventory/presentation/screens/inventory_screen.dart';
 import 'package:bizflow/features/pos_and_sales/presentation/screens/pos_screen.dart';
@@ -71,11 +76,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             RouteNames.inventory => PermissionKeys.inventoryOperate,
             RouteNames.customers => PermissionKeys.customersOperate,
             RouteNames.employees => PermissionKeys.employeesManage,
+            RouteNames.delivery => PermissionKeys.posOperate,
             RouteNames.reports => PermissionKeys.accountingViewReports,
             RouteNames.usersAndRoles => PermissionKeys.userManage,
             RouteNames.backupAndSync => PermissionKeys.backupManage,
             RouteNames.electronicScale => PermissionKeys.scaleConfigure,
             RouteNames.demoDataManager => PermissionKeys.demoDataManage,
+            RouteNames.roasting => PermissionKeys.roastingOperate,
+            RouteNames.emenus => PermissionKeys.emenuManage,
+            RouteNames.emenusOrders => PermissionKeys.emenuOrdersOperate,
+            RouteNames.licensing => PermissionKeys.licenseManage,
             _ => null,
           };
           if (requiredPerm != null && !ctx.hasPermission(requiredPerm)) {
@@ -128,7 +138,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: RouteNames.dashboard,
-            builder: (context, state) => const DashboardScreen(),
+            builder: (context, state) => const DashboardHost(),
+          ),
+          GoRoute(
+            path: RouteNames.roasting,
+            builder: (context, state) => const RoastingScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.emenus,
+            builder: (context, state) => const EMenuScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.emenusOrders,
+            builder: (context, state) => const EMenuOrdersScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.licensing,
+            builder: (context, state) => const LicensingScreen(),
           ),
           GoRoute(
             path: RouteNames.pos,
@@ -161,6 +187,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RouteNames.employees,
             builder: (context, state) => const EmployeesScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.delivery,
+            builder: (context, state) => const DeliveryScreen(),
           ),
           GoRoute(
             path: RouteNames.branches,

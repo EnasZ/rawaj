@@ -3,10 +3,11 @@ abstract final class AppConstants {
   static const String appName = 'RAWAJ';
   static const String appVersion = '2.5.0';
 
-  /// Incremented to 12 in Sprint 15 (RAWAJ ERP Phase 3) for:
-  /// Product Image Storage, Per-Branch Credit Settings, Per-Branch Customer Limits,
-  /// Multi-Branch Supplier Assignments, and Audited Shift Notes.
-  static const int schemaVersion = 12;
+  /// Incremented to 13 for:
+  /// Coffee Roasting (roast profiles, batches, yield & green-bean consumption),
+  /// Electronic Menu (menus, sections, items, orders, order timeline) and
+  /// License / Device Binding (license state and activated device registry).
+  static const int schemaVersion = 17;
 
   /// Default currency code for new companies (can be changed during setup).
   static const String defaultCurrency = 'SAR';
@@ -14,6 +15,23 @@ abstract final class AppConstants {
   /// Fixed-point scaling factor for quantities and unit costs (4 decimal places).
   static const int quantityScaleFactor = 10000;
   static const int quantityScale = 10000;
+
+  /// Base address of the public e-menu page (the static site in `web_menu/`).
+  ///
+  /// The app appends the menu slug to this. Override it at build time when the
+  /// page lives on another domain:
+  ///   flutter build windows --dart-define=PUBLIC_MENU_BASE_URL=https://menu.shop.com/?m=
+  static const String publicMenuBaseUrl = String.fromEnvironment(
+    'PUBLIC_MENU_BASE_URL',
+    defaultValue: 'https://menu.rawaj.app/?m=',
+  );
+
+  /// Where the backend's public e-menu API lives. Used to tell the owner which
+  /// URL to test, and by nothing else: the page calls the API itself.
+  static const String publicMenuApiBaseUrl = String.fromEnvironment(
+    'PUBLIC_MENU_API_BASE_URL',
+    defaultValue: 'https://api.rawaj.app',
+  );
 
   /// Responsive layout breakpoints (Windows Desktop vs Android Tablet vs Mobile).
   static const double desktopBreakpoint = 1024.0;
@@ -67,6 +85,11 @@ abstract final class PermissionKeys {
   static const String customersOperate = 'customers.operate';
   static const String employeesManage = 'employees.manage';
   static const String employeesPayroll = 'employees.payroll';
+  static const String roastingOperate = 'roasting.operate';
+  static const String roastingManageProfiles = 'roasting.manage_profiles';
+  static const String emenuManage = 'emenus.manage';
+  static const String emenuOrdersOperate = 'emenus.orders_operate';
+  static const String licenseManage = 'license.manage';
   static const String reportsView = accountingViewReports;
 
   static const List<String> allPermissions = [
@@ -97,5 +120,10 @@ abstract final class PermissionKeys {
     customersOperate,
     employeesManage,
     employeesPayroll,
+    roastingOperate,
+    roastingManageProfiles,
+    emenuManage,
+    emenuOrdersOperate,
+    licenseManage,
   ];
 }

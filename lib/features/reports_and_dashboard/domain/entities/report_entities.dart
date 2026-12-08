@@ -576,6 +576,67 @@ class ReturnsReportSummaryEntity {
 /// 9) Estimated Gross Profit = Net Sales Revenue (Excl. Tax) - Net COGS
 /// 10) Operating Cash Expenses (active, non-reversed cash_expenses)
 /// 11) Estimated Operating Profit = Estimated Gross Profit - Operating Cash Expenses
+/// Estimated profit for one product category over the report period.
+///
+/// Revenue and cost use the same line-level snapshot cost as the overall profit
+/// report, so the categories add up to it: a sale line adds, a return line
+/// subtracts.
+class CategoryProfitReportItem {
+  final String categoryId;
+  final String categoryNameAr;
+  final int netRevenueInclTaxMinor;
+  final int netRevenueExclTaxMinor;
+  final int netCogsMinor;
+  final int estimatedGrossProfitMinor;
+  final int marginBps;
+  final int soldBaseQtyScaled;
+  final int lineCount;
+
+  const CategoryProfitReportItem({
+    required this.categoryId,
+    required this.categoryNameAr,
+    required this.netRevenueInclTaxMinor,
+    required this.netRevenueExclTaxMinor,
+    required this.netCogsMinor,
+    required this.estimatedGrossProfitMinor,
+    required this.marginBps,
+    required this.soldBaseQtyScaled,
+    required this.lineCount,
+  });
+
+  /// Builds a row from raw totals: profit and margin are derived here only, so
+  /// the report and any future caller cannot disagree on the arithmetic.
+  factory CategoryProfitReportItem.fromTotals({
+    required String categoryId,
+    required String categoryNameAr,
+    required int netRevenueInclTaxMinor,
+    required int netRevenueExclTaxMinor,
+    required int netCogsMinor,
+    required int soldBaseQtyScaled,
+    required int lineCount,
+  }) {
+    final profit = netRevenueExclTaxMinor - netCogsMinor;
+    return CategoryProfitReportItem(
+      categoryId: categoryId,
+      categoryNameAr: categoryNameAr,
+      netRevenueInclTaxMinor: netRevenueInclTaxMinor,
+      netRevenueExclTaxMinor: netRevenueExclTaxMinor,
+      netCogsMinor: netCogsMinor,
+      estimatedGrossProfitMinor: profit,
+      marginBps: netRevenueExclTaxMinor > 0
+          ? (profit * 10000) ~/ netRevenueExclTaxMinor
+          : 0,
+      soldBaseQtyScaled: soldBaseQtyScaled,
+      lineCount: lineCount,
+    );
+  }
+
+  double get marginPercent => marginBps / 100.0;
+
+  /// Quantity in whole base units, for display.
+  String get quantityLabel => (soldBaseQtyScaled / 10000).toStringAsFixed(3);
+}
+
 class EstimatedProfitReportEntity {
   final CostingMethodDocumentation costingDocumentation;
   final int grossSalesSubtotalMinor;
@@ -607,6 +668,9 @@ class EstimatedProfitReportEntity {
   final int estimatedOperatingProfitMinor;
   final int operatingMarginBps;
 
+  /// Profit split by product category, biggest profit first.
+  final List<CategoryProfitReportItem> profitByCategory;
+
   const EstimatedProfitReportEntity({
     this.costingDocumentation = const CostingMethodDocumentation(),
     required this.grossSalesSubtotalMinor,
@@ -632,6 +696,7 @@ class EstimatedProfitReportEntity {
     required this.operatingCashExpensesMinor,
     required this.estimatedOperatingProfitMinor,
     required this.operatingMarginBps,
+    this.profitByCategory = const [],
   });
 
   double get grossMarginPercent => grossMarginBps / 100.0;
@@ -756,6 +821,7 @@ class EmployeePayrollReportRow {
   final int deductionsMinor;
   final int salariesPaidMinor;
   final int currentAdvanceBalanceMinor;
+  final int commissionEarnedMinor;
 
   const EmployeePayrollReportRow({
     required this.employeeId,
@@ -771,7 +837,17 @@ class EmployeePayrollReportRow {
     required this.deductionsMinor,
     required this.salariesPaidMinor,
     required this.currentAdvanceBalanceMinor,
+    this.commissionEarnedMinor = 0,
   });
+
+  /// Salary + commission - advances - deductions + bonuses: what the employee
+  /// is actually owed for the period.
+  int get netPayableMinor =>
+      salaryAmountMinor +
+      commissionEarnedMinor +
+      bonusesPaidMinor -
+      advancesIssuedMinor -
+      deductionsMinor;
 }
 
 class EmployeesReportSummaryEntity {
@@ -783,6 +859,7 @@ class EmployeesReportSummaryEntity {
   final int totalDeductionsMinor;
   final int totalSalariesPaidMinor;
   final int totalOutstandingAdvancesMinor;
+  final int totalCommissionEarnedMinor;
   final List<EmployeePayrollReportRow> employeeBreakdowns;
 
   const EmployeesReportSummaryEntity({
@@ -794,6 +871,7 @@ class EmployeesReportSummaryEntity {
     required this.totalDeductionsMinor,
     required this.totalSalariesPaidMinor,
     required this.totalOutstandingAdvancesMinor,
+    this.totalCommissionEarnedMinor = 0,
     required this.employeeBreakdowns,
   });
 
@@ -806,6 +884,7 @@ class EmployeesReportSummaryEntity {
         totalDeductionsMinor = 0,
         totalSalariesPaidMinor = 0,
         totalOutstandingAdvancesMinor = 0,
+        totalCommissionEarnedMinor = 0,
         employeeBreakdowns = const [];
 }
 

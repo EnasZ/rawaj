@@ -1,3 +1,4 @@
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
 import 'package:fpdart/fpdart.dart';
 
 import 'package:bizflow/core/error/failures.dart';
@@ -117,5 +118,34 @@ abstract interface class IEmployeesRepository {
     required String companyId,
     String? branchId,
     String? employeeId,
+  });
+
+  /// Stores the commission rule for an employee, and optionally links the
+  /// employee to the system user who rings up sales, so a POS sale can be
+  /// attributed to them.
+  Future<Either<Failure, EmployeeEntity>> setEmployeeCommissionRule({
+    required AccessContext accessContext,
+    required String companyId,
+    required String employeeId,
+    EmployeeCommissionRule rule = EmployeeCommissionRule.none,
+    String? linkedUserId,
+  });
+
+  /// The commission ledger, newest first.
+  Future<Either<Failure, List<EmployeeCommissionEntity>>> listEmployeeCommissions({
+    required AccessContext accessContext,
+    required String companyId,
+    String? employeeId,
+    int? fromEpochMs,
+    int? toEpochMs,
+  });
+
+  /// Total commission earned in a period, for the payroll report.
+  Future<Either<Failure, int>> totalEmployeeCommissions({
+    required AccessContext accessContext,
+    required String companyId,
+    String? employeeId,
+    int? fromEpochMs,
+    int? toEpochMs,
   });
 }

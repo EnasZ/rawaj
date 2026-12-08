@@ -1829,6 +1829,7 @@ class CustomersRepositoryImpl implements ICustomersRepository {
       totalReturnedMinor: row.read<int>('total_returned_minor'),
       totalPaidMinor: row.read<int>('total_paid_minor'),
       currentBalanceMinor: row.read<int>('current_balance_minor'),
+        loyaltyPoints: row.read<int>('loyalty_points'),
       paymentTermsDays: row.read<int>('payment_terms_days'),
       notes: row.readNullable<String>('notes'),
       isActive: row.read<int>('is_active') == 1,

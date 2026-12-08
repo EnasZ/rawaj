@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#8B5E34" />
+  <title>المنيو</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="shop" id="shop-header">
+    <div class="shop__cover" id="shop-cover" hidden></div>
+    <div class="shop__text">
+      <h1 id="shop-name">جارٍ التحميل…</h1>
+      <p id="shop-desc" class="shop__desc" hidden></p>
+    </div>
+  </header>
+
+  <main id="menu" class="menu" aria-live="polite">
+    <p class="state" id="loading">بنحمّل المنيو…</p>
+    <p class="state state--error" id="error" hidden></p>
+  </main>
+
+  <!-- Cart bar -->
+  <div class="cartbar" id="cartbar" hidden>
+    <button class="cartbar__btn" id="open-cart" type="button">
+      <span id="cart-count">0</span> أصناف ·
+      <span id="cart-total">0</span>
+    </button>
+  </div>
+
+  <!-- Cart + checkout -->
+  <section class="sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheet-title">
+    <div class="sheet__panel">
+      <div class="sheet__head">
+        <h2 id="sheet-title">طلبك</h2>
+        <button class="icon-btn" id="close-cart" type="button" aria-label="إغلاق">✕</button>
+      </div>
+
+      <div id="sheet-body">
+        <ul class="lines" id="cart-lines"></ul>
+
+        <form id="order-form" class="form" novalidate>
+          <label class="field">
+            <span>الاسم</span>
+            <input id="customer-name" name="name" type="text" autocomplete="name" required />
+          </label>
+          <label class="field">
+            <span>رقم الموبايل</span>
+            <input id="customer-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="01xxxxxxxxx" />
+          </label>
+
+          <fieldset class="types">
+            <legend>نوع الطلب</legend>
+            <label><input type="radio" name="order_type" value="TAKEAWAY" checked /> <span>تيك أواي</span></label>
+            <label><input type="radio" name="order_type" value="DINE_IN" /> <span>على الطاولة</span></label>
+            <label><input type="radio" name="order_type" value="DELIVERY" /> <span>دليفري</span></label>
+          </fieldset>
+
+          <label class="field" id="table-field" hidden>
+            <span>رقم الطاولة</span>
+            <input id="table-number" name="table" type="text" inputmode="numeric" />
+          </label>
+
+          <label class="field" id="address-field" hidden>
+            <span>العنوان</span>
+            <input id="delivery-address" name="address" type="text" autocomplete="street-address" />
+          </label>
+
+          <label class="field">
+            <span>ملاحظات (اختياري)</span>
+            <input id="order-notes" name="notes" type="text" maxlength="500" />
+          </label>
+
+          <p class="form__error" id="form-error" hidden></p>
+
+          <dl class="totals">
+            <div><dt>الإجمالي قبل الضريبة</dt><dd id="sum-subtotal">0</dd></div>
+            <div><dt>الضريبة</dt><dd id="sum-tax">0</dd></div>
+            <div><dt>خدمة</dt><dd id="sum-service">0</dd></div>
+            <div class="totals__total"><dt>الإجمالي</dt><dd id="sum-total">0</dd></div>
+          </dl>
+
+          <button class="primary" id="submit-order" type="submit">تأكيد الطلب</button>
+          <p class="hint">الأسعار النهائية بتتحسب على السيرفر وقت التأكيد.</p>
+        </form>
+      </div>
+
+      <div id="sheet-done" class="done" hidden>
+        <div class="done__mark">✓</div>
+        <h3>طلبك وصل</h3>
+        <p>رقم الطلب: <strong id="done-number"></strong></p>
+        <p>الإجمالي: <strong id="done-total"></strong></p>
+        <p class="hint" id="done-note">هنكلمك على الرقم اللي كتبته لو احتجنا حاجة.</p>
+        <button class="primary" id="done-close" type="button">تمام</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

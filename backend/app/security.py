@@ -46,20 +46,82 @@ class AuthenticatedActor:
         return target_branch_id in self.permitted_branches
 
 
-def hash_password(password: str, salt_hex: str) -> str:
-    """Computes PBKDF2-HMAC-SHA256 password hash matching client security standards."""
-    derived = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        bytes.fromhex(salt_hex),
-        100_000,
-    )
-    return derived.hex()
+# --- Password hashing -------------------------------------------------------
+#
+# The canonical scheme, implemented identically in the Flutter app
+# (lib/core/security/password_hasher.dart) and here:
+#   PBKDF2-HMAC-SHA256, 256-bit key, salt = the RAW BYTES of the hex salt
+#   string (bytes.fromhex), 210,000 iterations.
+#
+# Before this the app used the UTF-8 bytes of the hex text at 120k iterations
+# and the backend used raw bytes at 100k, so the same password produced two
+# different hashes and a user created in the app could not authenticate against
+# the server. Both legacy variants are still accepted below, and
+# verify_password_with_upgrade tells the login path when to rewrite the row.
+
+# Used to burn the same CPU when the account does not exist, so login timing
+# cannot be used to discover which usernames are real.
+_DUMMY_SALT_HEX = "00" * 16
+_DUMMY_HASH_HEX = "0" * 64
+
+CANONICAL_ITERATIONS = 210_000
+LEGACY_APP_ITERATIONS = 120_000
+LEGACY_BACKEND_ITERATIONS = 100_000
+
+
+def _derive(password: str, salt_hex: str, iterations: int, salt_as_raw_bytes: bool) -> str:
+    if salt_as_raw_bytes:
+        try:
+            salt = bytes.fromhex(salt_hex.strip())
+        except ValueError:
+            salt = salt_hex.encode("utf-8")
+    else:
+        salt = salt_hex.encode("utf-8")
+    return hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt, iterations
+    ).hex()
+
+
+def hash_password(
+    password: str, salt_hex: str, iterations: int = CANONICAL_ITERATIONS
+) -> str:
+    """Computes the canonical PBKDF2-HMAC-SHA256 password hash."""
+    return _derive(password, salt_hex, iterations, True)
+
+
+def verify_password_with_upgrade(
+    password: str, salt_hex: str, expected_hash_hex: str
+) -> Tuple[bool, bool, str]:
+    """Checks a password against a stored hash.
+
+    Returns (is_valid, needs_rehash, canonical_hash). The canonical hash is only
+    populated when the stored one used a legacy scheme, so the caller can store
+    it on the successful login without asking the user for anything.
+    """
+    if not password or not salt_hex or not expected_hash_hex:
+        return False, False, ""
+
+    if hmac.compare_digest(
+        _derive(password, salt_hex, CANONICAL_ITERATIONS, True), expected_hash_hex
+    ):
+        return True, False, ""
+
+    for iterations, salt_as_raw_bytes in (
+        (LEGACY_APP_ITERATIONS, False),
+        (LEGACY_BACKEND_ITERATIONS, True),
+    ):
+        if hmac.compare_digest(
+            _derive(password, salt_hex, iterations, salt_as_raw_bytes),
+            expected_hash_hex,
+        ):
+            return True, True, hash_password(password, salt_hex)
+
+    return False, False, ""
 
 
 def verify_password(password: str, salt_hex: str, expected_hash_hex: str) -> bool:
-    computed = hash_password(password, salt_hex)
-    return hmac.compare_digest(computed, expected_hash_hex)
+    """Backwards-compatible boolean check; accepts canonical and legacy hashes."""
+    return verify_password_with_upgrade(password, salt_hex, expected_hash_hex)[0]
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -119,6 +181,16 @@ def verify_device_bound_jwt(
         raise SecurityError(401, "ERR_INVALID_TOKEN", "Malformed authentication token.")
 
     header_b64, payload_b64, sig_b64 = token.split(".")
+    try:
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
+    except Exception as exc:
+        raise SecurityError(401, "ERR_INVALID_TOKEN", "Token decoding failed.") from exc
+    if not isinstance(header, dict) or str(header.get("alg")) != "HS256":
+        # This implementation only ever signs HS256. Rejecting anything else
+        # explicitly rules out an "alg: none" or algorithm-confusion token
+        # instead of relying on the signature check to fail.
+        raise SecurityError(401, "ERR_INVALID_TOKEN", "Unsupported token algorithm.")
+
     signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
     expected_sig = hmac.new(
         secret_key.encode("utf-8"), signing_input, hashlib.sha256
@@ -151,7 +223,16 @@ def verify_device_bound_jwt(
 
 
 class SlidingWindowRateLimiter:
-    """In-memory per-key sliding-window rate limiter protecting auth and sync endpoints."""
+    """In-memory per-key sliding-window rate limiter.
+
+    Scope: one Python process. Under `uvicorn --workers 4` the effective limit
+    is four times the configured value, and a restart forgets the window. That
+    is acceptable for protecting against a runaway client loop, and it is not
+    a defence against a distributed attacker. The authoritative limit for
+    internet-facing traffic is the platform's (Render/Railway) edge. For a
+    single-process deployment the numbers are exact; see
+    docs/BACKEND_REVIEW_AR.md.
+    """
 
     def __init__(self, max_requests: int = 120, window_seconds: int = 60) -> None:
         self.max_requests = max_requests

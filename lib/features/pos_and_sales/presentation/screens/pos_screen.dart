@@ -1,10 +1,14 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:bizflow/core/config/app_constants.dart';
+import 'package:bizflow/core/database/database_provider.dart';
+import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:bizflow/features/customer_messaging/presentation/widgets/customer_message_button.dart';
 import 'package:bizflow/core/localization/app_localizations.dart';
 import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/services/product_image_storage_service.dart';
@@ -340,7 +344,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ],
                 ),
               SizedBox(
-                width: isVeryCompact ? 115 : (isCompact ? 145 : 195),
+                width: isVeryCompact ? 115 : (isCompact ? 165 : 235),
                 child: DropdownButtonFormField<String>(
                   initialValue: state.selectedWarehouseId,
                   isExpanded: true,
@@ -350,18 +354,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     border: OutlineInputBorder(),
                   ),
-                  items: state.warehouses
-                      .map(
-                        (w) => DropdownMenuItem(
-                          value: w.id,
-                          child: Text(
-                            w.nameAr,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                        ),
-                      )
-                      .toList(),
+                  items: state.warehouses.map((w) {
+                    final branchName = state.branches
+                            .where((b) => b.id == w.branchId)
+                            .map((b) => b.nameAr)
+                            .firstOrNull ??
+                        '';
+                    return DropdownMenuItem(
+                      value: w.id,
+                      child: Text(
+                        branchName.isEmpty ? w.nameAr : '${w.nameAr} · $branchName',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    );
+                  }).toList(),
                   onChanged: (whId) {
                     if (whId != null) {
                       ref.read(posControllerProvider.notifier).selectWarehouse(whId);
@@ -411,6 +418,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
           agg.product.sku.toLowerCase().contains(q) ||
           agg.barcodes.any((b) => b.barcode.toLowerCase().contains(q));
     }).toList();
+
+    final selectedWarehouseName = state.warehouses
+            .where((w) => w.id == state.selectedWarehouseId)
+            .map((w) => w.nameAr)
+            .firstOrNull ??
+        'هذا المستودع';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -632,30 +645,89 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 ),
               ),
               const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.inventory_2_outlined,
+                    size: 14,
+                    color: RawajColors.royalBlue,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '${filteredProducts.length} صنف في $selectedWarehouseName',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: RawajColors.deepNavy,
+                      ),
+                    ),
+                  ),
+                  FilterChip(
+                    label: const Text(
+                      'عرض غير المخزّن',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    selected: state.showUnstockedProducts,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onSelected: (value) => ref
+                        .read(posControllerProvider.notifier)
+                        .setShowUnstockedProducts(value),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               Expanded(
                 child: filteredProducts.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('لا توجد أصناف مسجلة في هذا المستودع أو مطابقة للبحث.'),
-                            const SizedBox(height: 8),
-                            FilledButton.tonalIcon(
-                              icon: const Icon(Icons.add_box_outlined),
-                              label: const Text('إضافة صنف جديد لهذا المستودع'),
-                              onPressed: () =>
-                                  _showQuickAddProductInPosDialog(context, state),
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'لا توجد أصناف مخزّنة في $selectedWarehouseName أو مطابقة للبحث.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  FilledButton.tonalIcon(
+                                    icon: const Icon(Icons.add_box_outlined),
+                                    label: const Text('إضافة صنف جديد لهذا المستودع'),
+                                    onPressed: () =>
+                                        _showQuickAddProductInPosDialog(context, state),
+                                  ),
+                                  if (!state.showUnstockedProducts)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(
+                                        Icons.inventory_2_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text('عرض كل الأصناف'),
+                                      onPressed: () => ref
+                                          .read(posControllerProvider.notifier)
+                                          .setShowUnstockedProducts(true),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       )
                     : GridView.builder(
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 196,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
-                          mainAxisExtent: 192,
+                          maxCrossAxisExtent: 140,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                          mainAxisExtent: 168,
                         ),
                         itemCount: filteredProducts.length,
                         itemBuilder: (context, idx) => _buildProductTile(
@@ -681,9 +753,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(flex: 6, child: catalogPane),
+              Expanded(flex: 64, child: catalogPane),
               const SizedBox(width: 10),
-              Expanded(flex: 4, child: cartPane),
+              Expanded(flex: 36, child: cartPane),
             ],
           );
         }
@@ -752,6 +824,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
       accentColor: catVisual.accent,
       borderColor: catVisual.border,
       borderWidth: 2.0,
+      // Category colour, not a panel colour: each card is tinted by its own
+      // category so the grid groups by category at a glance.
+      backgroundColor: isDark
+          ? catVisual.tint.withValues(alpha: 0.18)
+          : catVisual.tint.withValues(alpha: 0.32),
       padding: const EdgeInsets.all(7),
       borderRadius: RawajRadius.md,
       onTap: () {
@@ -771,9 +848,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Large product visual banner occupying ~42% of card height (~1/3+ of square)
-          Expanded(
-            flex: 5,
+          // Compact image strip: with five cards per row the photo is a band at
+          // the top of the card, and the name/price get the space instead.
+          SizedBox(
+            height: 52,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Stack(
@@ -790,49 +868,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     )
                   else
                     _buildLargeProductFallbackBanner(catVisual, isCoffee),
-                  if (isCoffee)
-                    PositionedDirectional(
-                      top: 4,
-                      start: 4,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _showAddCoffeeWithGramsDialog(
-                          context,
-                          agg,
-                          variant,
-                          state.currencyCode,
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (isDark ? Colors.black : Colors.white)
-                                .withValues(alpha: 0.88),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: catVisual.accent.withValues(alpha: 0.6),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.scale, size: 11, color: catVisual.accent),
-                              const SizedBox(width: 2),
-                              Text(
-                                'بالجرام',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: catVisual.accent,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
                   PositionedDirectional(
                     top: 4,
                     end: 4,
@@ -917,6 +952,38 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 ),
               ],
+            ),
+          ),
+          // "بالجرام" sits under the price, not on top of the photo. The slot is
+          // always reserved so gram and non-gram cards keep the same height.
+          SizedBox(
+            height: 15,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: isCoffee
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: catVisual.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.scale, size: 9.5, color: catVisual.accent),
+                          const SizedBox(width: 2),
+                          Text(
+                            'بالجرام',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: catVisual.accent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
         ],
@@ -2396,6 +2463,18 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
+  /// The customer's phone for a message: the invoice stores only the customer id
+  /// and a name snapshot, so the number is read when the user actually sends.
+  Future<String?> _customerPhone(String? customerId) async {
+    if (customerId == null) return null;
+    final rows = await ref.read(appDatabaseProvider).customSelect(
+          'SELECT phone FROM customers WHERE id = ? LIMIT 1;',
+          variables: [Variable.withString(customerId)],
+        ).get();
+    if (rows.isEmpty) return null;
+    return rows.first.readNullable<String>('phone');
+  }
+
   void _showInvoiceDetailsDialog(
     BuildContext context,
     SalesInvoiceEntity inv,
@@ -2503,6 +2582,29 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ),
         ),
         actions: [
+          CustomerMessageButton(
+            resolvePhone: () => _customerPhone(inv.customerId),
+            template: CustomerMessageTemplate.invoice,
+            iconSize: 22,
+            buildMessage: (shopName) => CustomerMessaging.invoiceMessage(
+              shopName: shopName,
+              invoiceNumber: inv.invoiceNumber,
+              netTotalMinor: inv.netTotalMinor,
+              currency: inv.currencyCode,
+              remainingMinor: inv.remainingAmountMinor,
+              dueDateLabel:
+                  inv.dueDate == null ? null : _formatDate(inv.dueDate!),
+              lines: [
+                for (final line in inv.lines)
+                  CustomerMessageLine(
+                    name: line.productNameArSnapshot,
+                    quantity: line.quantityScaled /
+                        AppConstants.quantityScaleFactor,
+                    lineTotalMinor: line.lineNetMinor,
+                  ),
+              ],
+            ),
+          ),
           if (inv.remainingAmountMinor > 0 && inv.customerId != null)
             TextButton.icon(
               icon: const Icon(Icons.payments_outlined),

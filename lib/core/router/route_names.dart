@@ -13,12 +13,17 @@ abstract final class RouteNames {
   static const String inventory = '/inventory';
   static const String customers = '/customers';
   static const String employees = '/employees';
+  static const String delivery = '/delivery';
   static const String branches = '/branches';
   static const String reports = '/reports';
   static const String usersAndRoles = '/users-roles';
   static const String backupAndSync = '/backup-sync';
   static const String electronicScale = '/electronic-scale';
   static const String demoDataManager = '/demo-data-manager';
+  static const String roasting = '/roasting';
+  static const String emenus = '/emenus';
+  static const String emenusOrders = '/emenus-orders';
+  static const String licensing = '/licensing';
   static const String settings = '/settings';
 }
 

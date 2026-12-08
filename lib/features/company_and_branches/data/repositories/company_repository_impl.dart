@@ -922,20 +922,26 @@ class CompanyRepositoryImpl implements ICompanyRepository {
             ).get();
             final whCount = whCountRows.first.read<int>('cnt');
             if (whCount == 0) {
-              var whCode = 'WH-$bCode';
-              final dupCodeRows = await _db.customSelect(
-                '''
-                SELECT COUNT(*) AS cnt
-                FROM warehouses
-                WHERE company_id = ? AND code = ?;
-                ''',
-                variables: [
-                  Variable.withString(companyId),
-                  Variable.withString(whCode),
-                ],
-              ).get();
-              if (dupCodeRows.first.read<int>('cnt') > 0) {
-                whCode = 'WH-$bCode-${now % 1000}';
+              // The backend seeds every tenant with a warehouse coded `main`, so a
+              // freshly created branch uses the same code and the two sides line up
+              // instead of each keeping its own default warehouse.
+              var whCode = 'main';
+              for (var attempt = 0; attempt < 6; attempt++) {
+                final dupCodeRows = await _db.customSelect(
+                  '''
+                  SELECT COUNT(*) AS cnt
+                  FROM warehouses
+                  WHERE company_id = ? AND code = ?;
+                  ''',
+                  variables: [
+                    Variable.withString(companyId),
+                    Variable.withString(whCode),
+                  ],
+                ).get();
+                if (dupCodeRows.first.read<int>('cnt') == 0) break;
+                whCode = attempt == 0
+                    ? 'main-$bCode'
+                    : 'main-$bCode-${now % 1000}-$attempt';
               }
               await _db.customStatement(
                 '''

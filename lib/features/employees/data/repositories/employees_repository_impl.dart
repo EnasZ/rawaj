@@ -10,6 +10,7 @@ import 'package:bizflow/core/security/permission_guard.dart';
 import 'package:bizflow/core/utils/id_generator.dart';
 import 'package:bizflow/features/employees/domain/entities/employee_entities.dart';
 import 'package:bizflow/features/employees/domain/repositories/i_employees_repository.dart';
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
 
 class EmployeesRepositoryImpl implements IEmployeesRepository {
   final AppDatabase _db;
@@ -162,8 +163,9 @@ class EmployeesRepositoryImpl implements IEmployeesRepository {
             phone, national_id, job_title_ar, department_ar, employment_type,
             base_salary_minor, currency_code, hire_date,
             outstanding_advances_minor, total_advances_minor, total_salaries_paid_minor,
+            linked_user_id, commission_type, commission_rate_bps, commission_fixed_minor,
             is_active, notes, created_at, updated_at, sync_version, sync_status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 1, ?, ?, ?, 1, 'PENDING');
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, NULL, 'NONE', 0, 0, 1, ?, ?, ?, 1, 'PENDING');
           ''',
           [
             empId,
@@ -210,6 +212,10 @@ class EmployeesRepositoryImpl implements IEmployeesRepository {
             'currency_code': currencyCode,
             'hire_date': resolvedHireDate,
             'is_active': 1,
+            'linked_user_id': null,
+            'commission_type': 'NONE',
+            'commission_rate_bps': 0,
+            'commission_fixed_minor': 0,
           },
           timestampMs: now,
         );
@@ -1259,6 +1265,10 @@ class EmployeesRepositoryImpl implements IEmployeesRepository {
       id: row.read<String>('id'),
       companyId: row.read<String>('company_id'),
       branchId: row.read<String>('branch_id'),
+      linkedUserId: row.readNullable<String>('linked_user_id'),
+      commissionType: row.read<String>('commission_type'),
+      commissionRateBps: row.read<int>('commission_rate_bps'),
+      commissionFixedMinor: row.read<int>('commission_fixed_minor'),
       code: row.read<String>('code'),
       fullNameAr: row.read<String>('full_name_ar'),
       fullNameEn: row.readNullable<String>('full_name_en'),
@@ -1326,6 +1336,159 @@ class EmployeesRepositoryImpl implements IEmployeesRepository {
       reversalReason: row.readNullable<String>('reversal_reason'),
       reversedAt: row.readNullable<int>('reversed_at'),
       createdAt: row.read<int>('created_at'),
+    );
+  }
+
+  @override
+  Future<Either<Failure, EmployeeEntity>> setEmployeeCommissionRule({
+    required AccessContext accessContext,
+    required String companyId,
+    required String employeeId,
+    EmployeeCommissionRule rule = EmployeeCommissionRule.none,
+    String? linkedUserId,
+  }) async {
+    try {
+      AuthorizationGuard.enforcePermission(
+        accessContext,
+        PermissionKeys.employeesManage,
+      );
+      final invalid = rule.validate();
+      if (invalid != null) {
+        return Left(ValidationFailure(
+          code: 'ERR_EMPLOYEE_COMMISSION_RULE_INVALID',
+          messageAr: invalid,
+          messageEn: invalid,
+        ));
+      }
+      final linked = linkedUserId?.trim();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _db.customStatement(
+        '''
+        UPDATE employees
+        SET linked_user_id = ?, commission_type = ?, commission_rate_bps = ?,
+            commission_fixed_minor = ?, updated_at = ?,
+            sync_version = sync_version + 1, sync_status = 'LOCAL_ONLY'
+        WHERE company_id = ? AND id = ? AND deleted_at IS NULL;
+        ''',
+        [
+          (linked == null || linked.isEmpty) ? null : linked,
+          rule.type.code,
+          rule.rateBps,
+          rule.fixedMinor,
+          now,
+          companyId,
+          employeeId,
+        ],
+      );
+      final rows = await _db.customSelect(
+        'SELECT * FROM employees WHERE company_id = ? AND id = ? LIMIT 1;',
+        variables: [
+          Variable.withString(companyId),
+          Variable.withString(employeeId),
+        ],
+      ).get();
+      if (rows.isEmpty) {
+        return const Left(DatabaseFailure(
+          code: 'ERR_EMPLOYEE_NOT_FOUND',
+          messageAr: 'الموظف غير موجود.',
+          messageEn: 'Employee not found.',
+        ));
+      }
+      return Right(_mapEmployee(rows.first));
+    } catch (e) {
+      return Left(DatabaseFailure(
+        code: 'ERR_EMPLOYEE_COMMISSION_RULE_SET',
+        messageAr: 'تعذر حفظ قاعدة العمولة: $e',
+        messageEn: 'Failed to save the commission rule: $e',
+      ));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<EmployeeCommissionEntity>>>
+      listEmployeeCommissions({
+    required AccessContext accessContext,
+    required String companyId,
+    String? employeeId,
+    int? fromEpochMs,
+    int? toEpochMs,
+  }) async {
+    try {
+      final canView =
+          accessContext.hasPermission(PermissionKeys.employeesManage) ||
+              accessContext.hasPermission(PermissionKeys.employeesPayroll) ||
+              accessContext.hasPermission(PermissionKeys.accountingViewReports);
+      if (!canView) {
+        return Left(AuthorizationFailure(
+          requiredPermission: PermissionKeys.employeesManage,
+        ));
+      }
+      final rows = await _db.customSelect(
+        '''
+        SELECT * FROM employee_commissions
+        WHERE company_id = ?
+          AND (? IS NULL OR employee_id = ?)
+          AND (? IS NULL OR computed_at >= ?)
+          AND (? IS NULL OR computed_at <= ?)
+        ORDER BY computed_at DESC, created_at DESC
+        LIMIT 500;
+        ''',
+        variables: [
+          Variable.withString(companyId),
+          Variable<String>(employeeId),
+          Variable<String>(employeeId),
+          Variable<int>(fromEpochMs),
+          Variable<int>(fromEpochMs),
+          Variable<int>(toEpochMs),
+          Variable<int>(toEpochMs),
+        ],
+      ).get();
+      return Right(rows
+          .map((r) => EmployeeCommissionEntity(
+                id: r.read<String>('id'),
+                companyId: r.read<String>('company_id'),
+                branchId: r.read<String>('branch_id'),
+                employeeId: r.read<String>('employee_id'),
+                invoiceId: r.read<String>('invoice_id'),
+                invoiceNumber: r.read<String>('invoice_number'),
+                commissionType: r.read<String>('commission_type'),
+                rateBps: r.read<int>('rate_bps'),
+                fixedMinor: r.read<int>('fixed_minor'),
+                baseAmountMinor: r.read<int>('base_amount_minor'),
+                itemCount: r.read<int>('item_count'),
+                commissionMinor: r.read<int>('commission_minor'),
+                computedAtEpochMs: r.read<int>('computed_at'),
+              ))
+          .toList(growable: false));
+    } catch (e) {
+      return Left(DatabaseFailure(
+        code: 'ERR_EMPLOYEE_COMMISSIONS_LIST',
+        messageAr: 'تعذر تحميل سجل العمولات: $e',
+        messageEn: 'Failed to load the commission ledger: $e',
+      ));
+    }
+  }
+
+  @override
+  Future<Either<Failure, int>> totalEmployeeCommissions({
+    required AccessContext accessContext,
+    required String companyId,
+    String? employeeId,
+    int? fromEpochMs,
+    int? toEpochMs,
+  }) async {
+    final listed = await listEmployeeCommissions(
+      accessContext: accessContext,
+      companyId: companyId,
+      employeeId: employeeId,
+      fromEpochMs: fromEpochMs,
+      toEpochMs: toEpochMs,
+    );
+    return listed.fold(
+      (failure) => Left(failure),
+      (rows) => Right(CommissionCalculator.total(
+        rows.map((row) => row.commissionMinor),
+      )),
     );
   }
 }

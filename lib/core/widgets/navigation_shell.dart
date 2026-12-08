@@ -113,6 +113,35 @@ class _BizNavigationShellState extends State<BizNavigationShell> {
           selectedIcon: Icons.badge_rounded,
           label: strings.isAr ? 'الموظفون والرواتب' : 'Employees & HR',
         ),
+      if (can(PermissionKeys.posOperate))
+        (
+          route: RouteNames.delivery,
+          icon: Icons.local_shipping_outlined,
+          selectedIcon: Icons.local_shipping_rounded,
+          label: strings.isAr ? 'مندوبو التوصيل' : 'Delivery Reps',
+        ),
+      if (can(PermissionKeys.roastingOperate))
+        (
+          route: RouteNames.roasting,
+          icon: Icons.local_fire_department_outlined,
+          selectedIcon: Icons.local_fire_department_rounded,
+          label: strings.isAr ? 'التحميص' : 'Roasting',
+        ),
+      if (can(PermissionKeys.emenuOrdersOperate) ||
+          can(PermissionKeys.emenuManage))
+        (
+          route: RouteNames.emenus,
+          icon: Icons.qr_code_2_outlined,
+          selectedIcon: Icons.qr_code_2_rounded,
+          label: strings.isAr ? 'المنيو الإلكتروني' : 'Electronic Menu',
+        ),
+      if (can(PermissionKeys.emenuOrdersOperate))
+        (
+          route: RouteNames.emenusOrders,
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long_rounded,
+          label: strings.isAr ? 'طلبات المنيو' : 'Menu Orders',
+        ),
       if (can(PermissionKeys.accountingViewReports))
         (
           route: RouteNames.reports,
@@ -140,6 +169,13 @@ class _BizNavigationShellState extends State<BizNavigationShell> {
           icon: Icons.cloud_sync_outlined,
           selectedIcon: Icons.cloud_sync_rounded,
           label: strings.isAr ? 'النسخ الاحتياطي والمزامنة' : 'Backup & Sync',
+        ),
+      if (can(PermissionKeys.licenseManage))
+        (
+          route: RouteNames.licensing,
+          icon: Icons.verified_user_outlined,
+          selectedIcon: Icons.verified_user_rounded,
+          label: strings.isAr ? 'الترخيص والأجهزة' : 'License & Devices',
         ),
       (
         route: RouteNames.settings,

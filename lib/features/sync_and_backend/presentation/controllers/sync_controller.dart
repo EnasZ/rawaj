@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:bizflow/core/database/database_provider.dart';
@@ -8,6 +10,7 @@ import 'package:bizflow/features/sync_and_backend/data/repositories/sync_reposit
 import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
 import 'package:bizflow/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
 import 'package:bizflow/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
+import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 class MultiBranchSyncState {
   final SyncDiagnosticsSummary diagnostics;
@@ -59,6 +62,19 @@ final syncControllerProvider =
 );
 
 class SyncController extends AsyncNotifier<MultiBranchSyncState> {
+  Timer? _autoSyncTimer;
+  Duration _autoSyncInterval = SyncCadencePolicy.defaultAutoSyncInterval;
+  SyncFailureAction? _pausedBy;
+
+  /// The interval the automatic sync actually runs at. Never shorter than
+  /// [SyncCadencePolicy.minimumAutoSyncInterval].
+  Duration get autoSyncInterval => _autoSyncInterval;
+
+  bool get isAutoSyncRunning => _autoSyncTimer != null;
+
+  /// Set when the sync stopped itself because only a person can clear the block
+  /// (device credentials, or a permission revoked on the server).
+  SyncFailureAction? get pausedBy => _pausedBy;
   AccessContext _resolveAccessContext(CompanyWorkspaceState org) {
     final company = org.activeCompany;
     final user = ref.read(authControllerProvider).valueOrNull;
@@ -70,6 +86,10 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
 
   @override
   Future<MultiBranchSyncState> build() async {
+    ref.onDispose(() {
+      _autoSyncTimer?.cancel();
+      _autoSyncTimer = null;
+    });
     final orgState = await ref.watch(companyControllerProvider.future);
     final company = orgState.activeCompany;
     if (company == null) {
@@ -266,23 +286,66 @@ class SyncController extends AsyncNotifier<MultiBranchSyncState> {
     final diag = diagEither.getRight().toNullable() ?? current.diagnostics;
 
     syncEither.fold(
-      (f) => state = AsyncData(
-        current.copyWith(
-          diagnostics: diag,
-          isSyncing: false,
-          errorMessage: f.messageAr,
-        ),
-      ),
-      (summary) => state = AsyncData(
-        current.copyWith(
-          diagnostics: diag,
-          lastCycleSummary: summary,
-          isSyncing: false,
-          successMessage:
-              'اكتملت دورة المزامنة: تم تأكيد ${summary.ackedCount} عملية وسحب ${summary.pulledEventsAppliedCount} تحديث (العلامة المائية #${summary.newServerWatermark}).',
-        ),
-      ),
+      (f) {
+        final action = SyncFailurePolicy.classify(f);
+        if (SyncFailurePolicy.pausesSync(action)) {
+          // A revoked permission or stale device credentials are not worth
+          // retrying: stop the automatic loop and keep the queued operations
+          // pending until a person clears the block.
+          _pausedBy = action;
+          stopAutoSync();
+        }
+        state = AsyncData(
+          current.copyWith(
+            diagnostics: diag,
+            isSyncing: false,
+            errorMessage: SyncFailurePolicy.requiresUserAction(action)
+                ? SyncFailurePolicy.userMessageAr(action)
+                : f.messageAr,
+          ),
+        );
+      },
+      (summary) {
+        _pausedBy = null;
+        state = AsyncData(
+          current.copyWith(
+            diagnostics: diag,
+            lastCycleSummary: summary,
+            isSyncing: false,
+            successMessage:
+                'اكتملت دورة المزامنة: تم تأكيد ${summary.ackedCount} عملية وسحب ${summary.pulledEventsAppliedCount} تحديث (العلامة المائية #${summary.newServerWatermark}).',
+          ),
+        );
+      },
     );
+  }
+
+  /// Starts the periodic sync.
+  ///
+  /// The interval is clamped to [SyncCadencePolicy.minimumAutoSyncInterval]:
+  /// the backend runs on a free managed Postgres plan whose compute budget is
+  /// consumed by polling, so anything faster than five minutes is refused even
+  /// when a caller asks for it.
+  void startAutoSync({Duration? interval}) {
+    _autoSyncInterval =
+        SyncCadencePolicy.clamp(interval ?? _autoSyncInterval);
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = Timer.periodic(_autoSyncInterval, (_) {
+      if (_pausedBy != null) return;
+      unawaited(enqueueLocalChangesAndSyncNow());
+    });
+  }
+
+  void stopAutoSync() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
+  }
+
+  /// Clears a block after the device was registered again or the permission was
+  /// restored, and restarts the loop when it was running before.
+  void clearBlock({bool restartAutoSync = false}) {
+    _pausedBy = null;
+    if (restartAutoSync) startAutoSync();
   }
 
   Future<void> resolveSyncConflict({

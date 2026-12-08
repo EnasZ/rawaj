@@ -18,6 +18,9 @@ class CustomerEntity {
   final int totalReturnedMinor;
   final int totalPaidMinor;
   final int currentBalanceMinor;
+
+  /// Loyalty points this customer currently holds.
+  final int loyaltyPoints;
   final int paymentTermsDays;
   final String? notes;
   final bool isActive;
@@ -42,6 +45,7 @@ class CustomerEntity {
     this.totalReturnedMinor = 0,
     this.totalPaidMinor = 0,
     this.currentBalanceMinor = 0,
+    this.loyaltyPoints = 0,
     this.paymentTermsDays = 30,
     this.notes,
     this.isActive = true,

@@ -1,3 +1,5 @@
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
+
 /// Domain entities for Employees & HR (الموظفون والحضور والانصراف والسلفيات والرواتب).
 /// Employees are independent from system `users` (no login account required).
 class EmployeeEntity {
@@ -18,6 +20,14 @@ class EmployeeEntity {
   final int outstandingAdvancesMinor;
   final int totalAdvancesMinor;
   final int totalSalariesPaidMinor;
+
+  /// Linked system user, so a sale rung up by that user earns this employee's
+  /// commission. Null when the employee has no login account.
+  final String? linkedUserId;
+  final String commissionType;
+  final int commissionRateBps;
+  final int commissionFixedMinor;
+
   final bool isActive;
   final String? notes;
   final int createdAt;
@@ -41,11 +51,22 @@ class EmployeeEntity {
     this.outstandingAdvancesMinor = 0,
     this.totalAdvancesMinor = 0,
     this.totalSalariesPaidMinor = 0,
+    this.linkedUserId,
+    this.commissionType = 'NONE',
+    this.commissionRateBps = 0,
+    this.commissionFixedMinor = 0,
     this.isActive = true,
     this.notes,
     required this.createdAt,
     required this.updatedAt,
   });
+
+  /// The commission rule as the calculator understands it.
+  EmployeeCommissionRule get commissionRule => EmployeeCommissionRule(
+        type: EmployeeCommissionType.fromCode(commissionType),
+        rateBps: commissionRateBps,
+        fixedMinor: commissionFixedMinor,
+      );
 
   /// Net payable salary after deducting outstanding advances.
   int get netPayableAfterAdvancesMinor {
@@ -142,4 +163,47 @@ class EmployeeFinancialTransactionEntity {
     this.reversedAt,
     required this.createdAt,
   });
+}
+
+/// One row of the employee commission ledger: the commission an employee
+/// earned on one sales invoice, stored when the sale is saved so payroll never
+/// has to recompute history from rules that may have changed since.
+class EmployeeCommissionEntity {
+  final String id;
+  final String companyId;
+  final String branchId;
+  final String employeeId;
+  final String invoiceId;
+  final String invoiceNumber;
+  final String commissionType;
+  final int rateBps;
+  final int fixedMinor;
+  final int baseAmountMinor;
+  final int itemCount;
+  final int commissionMinor;
+  final int computedAtEpochMs;
+
+  const EmployeeCommissionEntity({
+    required this.id,
+    required this.companyId,
+    required this.branchId,
+    required this.employeeId,
+    required this.invoiceId,
+    required this.invoiceNumber,
+    required this.commissionType,
+    required this.rateBps,
+    required this.fixedMinor,
+    required this.baseAmountMinor,
+    required this.itemCount,
+    required this.commissionMinor,
+    required this.computedAtEpochMs,
+  });
+
+  EmployeeCommissionRule get rule => EmployeeCommissionRule(
+        type: EmployeeCommissionType.fromCode(commissionType),
+        rateBps: rateBps,
+        fixedMinor: fixedMinor,
+      );
+
+  String get ruleDescription => CommissionCalculator.describe(rule);
 }

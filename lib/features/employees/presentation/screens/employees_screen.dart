@@ -6,6 +6,7 @@ import 'package:bizflow/core/router/route_names.dart';
 import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
 import 'package:bizflow/core/theme/rawaj_design_system.dart';
 import 'package:bizflow/features/employees/domain/entities/employee_entities.dart';
+import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
 import 'package:bizflow/features/employees/presentation/controllers/employees_controller.dart';
 
 class EmployeesScreen extends ConsumerWidget {
@@ -238,7 +239,7 @@ class EmployeesScreen extends ConsumerWidget {
                                               ),
                                             ),
                                             subtitle: Text(
-                                              'الفرع: $branchName | الراتب: ${_formatMinor(emp.baseSalaryMinor)} | سلف قائمة: ${_formatMinor(emp.outstandingAdvancesMinor)} | حالة اليوم: ${todayAtt?.status ?? "غير مسجل"}',
+                                              'الفرع: $branchName | الراتب: ${_formatMinor(emp.baseSalaryMinor)} | سلف قائمة: ${_formatMinor(emp.outstandingAdvancesMinor)} | حالة اليوم: ${todayAtt?.status ?? "غير مسجل"} | عمولة: ${CommissionCalculator.describe(emp.commissionRule)}',
                                             ),
                                             trailing: Wrap(
                                               spacing: 6,
@@ -499,6 +500,14 @@ class EmployeesScreen extends ConsumerWidget {
         ? emp.branchId
         : (state.branches.firstOrNull?.id ?? emp.branchId);
     bool isActive = emp.isActive;
+    EmployeeCommissionType commissionType = emp.commissionRule.type;
+    final commissionValueCtrl = TextEditingController(
+      text: emp.commissionRule.type == EmployeeCommissionType.percentOfSales
+          ? (emp.commissionRule.rateBps / 100).toStringAsFixed(2)
+          : emp.commissionRule.fixedMinor > 0
+              ? (emp.commissionRule.fixedMinor / 100).toStringAsFixed(2)
+              : '',
+    );
 
     await showDialog<void>(
       context: context,
@@ -555,6 +564,39 @@ class EmployeesScreen extends ConsumerWidget {
                       labelText: 'الراتب الأساسي الشهري (ر.س)',
                     ),
                   ),
+                  DropdownButtonFormField<EmployeeCommissionType>(
+                    initialValue: commissionType,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'عمولة المبيعات',
+                    ),
+                    items: EmployeeCommissionType.values
+                        .map(
+                          (t) => DropdownMenuItem<EmployeeCommissionType>(
+                            value: t,
+                            child: Text(t.labelAr),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => commissionType = val);
+                      }
+                    },
+                  ),
+                  if (commissionType != EmployeeCommissionType.none) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: commissionValueCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: commissionType ==
+                                EmployeeCommissionType.percentOfSales
+                            ? 'نسبة العمولة % (مثال 2.5)'
+                            : 'قيمة العمولة (ر.س) لكل فاتورة أو صنف',
+                      ),
+                    ),
+                  ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: isActive,
@@ -584,7 +626,19 @@ class EmployeesScreen extends ConsumerWidget {
                   baseSalaryMinor: salaryMinor,
                   isActive: isActive,
                 );
-                if (ok && ctx.mounted) {
+                if (!ok) return;
+                final commissionValueMinor =
+                    ((double.tryParse(commissionValueCtrl.text.trim()) ?? 0) *
+                            100)
+                        .round();
+                final commissionSaved =
+                    await controller.setEmployeeCommissionRule(
+                  employee: emp,
+                  type: commissionType,
+                  rateBps: commissionValueMinor,
+                  fixedMinor: commissionValueMinor,
+                );
+                if (commissionSaved && ctx.mounted) {
                   Navigator.of(ctx).pop();
                 }
               },

@@ -42,12 +42,16 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!window.Create(L"RAWAJ", origin, size)) {
     ::MessageBoxW(
         nullptr,
-        L"\u062a\u0639\u0630\u0631 \u062a\u0634\u063a\u064a\u0644 \u0628\u0631\u0646\u0627\u0645\u062c RAWAJ \u0639\u0644\u0649 \u0647\u0630\u0627 \u0627\u0644\u062c\u0647\u0627\u0632.\n"
-        L"\u0639\u0644\u0649 Windows 7\u060c \u064a\u0631\u062c\u0649 \u0627\u0644\u062a\u0623\u0643\u062f \u0645\u0646 \u062a\u062b\u0628\u064a\u062a:\n"
-        L"1) Windows 7 Service Pack 1 (SP1)\n"
-        L"2) Universal CRT (KB2999226)\n"
-        L"3) Platform Update (KB2670838)\n"
-        L"4) Visual C++ Redistributable 2015-2022 (x64)",
+        // Windows 7/8 are not supported: Flutter 3.22+ dropped them, so the
+        // advice here is about the supported targets only.
+        L"RAWAJ could not start on this device.\n"
+        L"RAWAJ requires Windows 10 or later (Windows 10/11, x64).\n"
+        L"Windows 7, 8 and 8.1 are not supported by Flutter 3.22+.\n"
+        L"If you are on Windows 10 or 11, check that:\n"
+        L"1) the whole Release folder was copied, not just the .exe\n"
+        L"2) Visual C++ Redistributable 2015-2022 (x64) is installed\n"
+        L"3) the graphics driver is up to date\n"
+        L"See docs/WINDOWS_COMPATIBILITY.md.",
         L"RAWAJ - Startup Error",
         MB_OK | MB_ICONERROR);
     if (SUCCEEDED(com_init)) {
