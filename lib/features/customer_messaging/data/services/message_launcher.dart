@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/customer_messaging/domain/services/customer_messaging.dart';
 
 /// Opens a deep link in the device's own app.
 typedef ExternalUriLauncher = Future<bool> Function(Uri uri);

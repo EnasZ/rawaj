@@ -1,4 +1,4 @@
-import 'package:bizflow/core/config/app_constants.dart';
+import 'package:rawaj/core/config/app_constants.dart';
 
 /// Connection transport modes supported by RAWAJ Electronic Weighing Scale architecture.
 enum ScaleConnectionType {

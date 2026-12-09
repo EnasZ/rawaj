@@ -4,22 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/password_hasher.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/backup_and_restore/data/repositories/backup_repository_impl.dart';
-import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
-import 'package:bizflow/features/backup_and_restore/domain/services/backup_crypto_service.dart';
-import 'package:bizflow/features/backup_and_restore/domain/services/i_google_drive_backup_client.dart';
-import 'package:bizflow/features/backup_and_restore/domain/usecases/manage_backup_usecases.dart';
-import 'package:bizflow/features/catalog_and_products/data/repositories/catalog_repository_impl.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/catalog_and_products/domain/usecases/manage_catalog_usecases.dart';
-import 'package:bizflow/features/company_and_branches/data/repositories/company_repository_impl.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/domain/usecases/create_initial_company_usecase.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/password_hasher.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/backup_and_restore/data/repositories/backup_repository_impl.dart';
+import 'package:rawaj/features/backup_and_restore/domain/entities/backup_entities.dart';
+import 'package:rawaj/features/backup_and_restore/domain/services/backup_crypto_service.dart';
+import 'package:rawaj/features/backup_and_restore/domain/services/i_google_drive_backup_client.dart';
+import 'package:rawaj/features/backup_and_restore/domain/usecases/manage_backup_usecases.dart';
+import 'package:rawaj/features/catalog_and_products/data/repositories/catalog_repository_impl.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/catalog_and_products/domain/usecases/manage_catalog_usecases.dart';
+import 'package:rawaj/features/company_and_branches/data/repositories/company_repository_impl.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/domain/usecases/create_initial_company_usecase.dart';
 
 /// Configurable fake/test double for [IGoogleDriveBackupClient] to test
 /// missing credentials, quota exhaustion, API errors, upload verification,

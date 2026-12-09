@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/invoice_numbering.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/invoice_numbering.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 void main() {
   group('DeviceInvoiceNumbering.format', () {

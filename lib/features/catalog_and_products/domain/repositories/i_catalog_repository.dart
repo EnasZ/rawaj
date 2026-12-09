@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
 
 /// Repository contract for Product Catalog, Categories, Units, Variants,
 /// Barcodes, and Catalog JSON Import/Export.

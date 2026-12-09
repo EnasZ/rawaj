@@ -1,14 +1,14 @@
 import 'package:drift/drift.dart' hide isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/security/password_hasher.dart';
-import 'package:bizflow/features/catalog_and_products/data/repositories/catalog_repository_impl.dart';
-import 'package:bizflow/features/catalog_and_products/domain/usecases/manage_catalog_usecases.dart';
-import 'package:bizflow/features/company_and_branches/data/repositories/company_repository_impl.dart';
-import 'package:bizflow/features/company_and_branches/domain/usecases/create_initial_company_usecase.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/security/password_hasher.dart';
+import 'package:rawaj/features/catalog_and_products/data/repositories/catalog_repository_impl.dart';
+import 'package:rawaj/features/catalog_and_products/domain/usecases/manage_catalog_usecases.dart';
+import 'package:rawaj/features/company_and_branches/data/repositories/company_repository_impl.dart';
+import 'package:rawaj/features/company_and_branches/domain/usecases/create_initial_company_usecase.dart';
 
 void main() {
   late AppDatabase db;

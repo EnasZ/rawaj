@@ -1,7 +1,7 @@
 import 'package:fpdart/fpdart.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
 
 /// Repository contract for managing Companies, Branches, Warehouses, and Audit Logs.
 /// Enforces tenant isolation and RBAC via [AccessContext].

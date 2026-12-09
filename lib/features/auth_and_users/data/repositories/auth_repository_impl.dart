@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
-import 'package:bizflow/features/auth_and_users/domain/repositories/i_auth_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/auth_and_users/domain/entities/user_entity.dart';
+import 'package:rawaj/features/auth_and_users/domain/repositories/i_auth_repository.dart';
 
 class AuthRepositoryImpl implements IAuthRepository {
   final AppDatabase _db;

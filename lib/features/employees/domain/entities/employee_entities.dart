@@ -1,4 +1,4 @@
-import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
+import 'package:rawaj/features/employees/domain/services/commission_calculator.dart';
 
 /// Domain entities for Employees & HR (الموظفون والحضور والانصراف والسلفيات والرواتب).
 /// Employees are independent from system `users` (no login account required).

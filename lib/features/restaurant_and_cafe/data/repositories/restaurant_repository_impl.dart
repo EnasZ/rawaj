@@ -3,16 +3,17 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
-import 'package:bizflow/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
-import 'package:bizflow/features/restaurant_and_cafe/domain/repositories/i_restaurant_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/inventory/domain/repositories/i_inventory_repository.dart';
+import 'package:rawaj/features/restaurant_and_cafe/data/services/recipe_deduction_service.dart';
+import 'package:rawaj/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
+import 'package:rawaj/features/restaurant_and_cafe/domain/repositories/i_restaurant_repository.dart';
 
 class _RestaurantTxException implements Exception {
   final Failure failure;
@@ -492,63 +493,13 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
     required String companyId,
     required String recipeId,
     String? warehouseId,
-  }) async {
-    final rows = await _db.customSelect(
-      '''
-      SELECT
-        ri.id, ri.company_id, ri.recipe_id,
-        ri.ingredient_product_id, ip.sku AS ing_sku, ip.name_ar AS ing_name_ar,
-        ri.ingredient_variant_id, iv.variant_code AS ing_var_code, iv.name_ar AS ing_var_name_ar,
-        iv.purchase_price_minor AS fallback_cost_minor,
-        ri.ingredient_unit_id, iu.code AS ing_unit_code, iu.name_ar AS ing_unit_name_ar,
-        ri.conversion_factor_scaled, ri.quantity_scaled, ri.wastage_percent_bps, ri.notes
-      FROM product_recipe_ingredients ri
-      INNER JOIN products ip ON ip.company_id = ri.company_id AND ip.id = ri.ingredient_product_id
-      INNER JOIN product_variants iv ON iv.company_id = ri.company_id AND iv.id = ri.ingredient_variant_id
-      INNER JOIN units_of_measure iu ON iu.company_id = ri.company_id AND iu.id = ri.ingredient_unit_id
-      WHERE ri.company_id = ? AND ri.recipe_id = ?
-      ORDER BY ri.rowid ASC;
-      ''',
-      variables: [
-        Variable.withString(companyId),
-        Variable.withString(recipeId),
-      ],
-    ).get();
-
-    final list = <RecipeIngredientEntity>[];
-    for (final r in rows) {
-      final ingVariantId = r.read<String>('ingredient_variant_id');
-      final fallbackCost = r.read<int>('fallback_cost_minor');
-      final avgCostMinor = await _resolveVariantBaseUnitCostMinor(
-        companyId: companyId,
-        variantId: ingVariantId,
-        warehouseId: warehouseId,
-        fallbackCostMinor: fallbackCost,
-      );
-
-      list.add(
-        RecipeIngredientEntity(
-          id: r.read<String>('id'),
-          companyId: r.read<String>('company_id'),
-          recipeId: r.read<String>('recipe_id'),
-          ingredientProductId: r.read<String>('ingredient_product_id'),
-          ingredientSku: r.read<String>('ing_sku'),
-          ingredientNameAr: r.read<String>('ing_name_ar'),
-          ingredientVariantId: ingVariantId,
-          ingredientVariantCode: r.read<String>('ing_var_code'),
-          ingredientVariantNameAr: r.read<String>('ing_var_name_ar'),
-          ingredientUnitId: r.read<String>('ingredient_unit_id'),
-          ingredientUnitCode: r.read<String>('ing_unit_code'),
-          ingredientUnitNameAr: r.read<String>('ing_unit_name_ar'),
-          conversionFactorScaled: r.read<int>('conversion_factor_scaled'),
-          quantityScaled: r.read<int>('quantity_scaled'),
-          wastagePercentBps: r.read<int>('wastage_percent_bps'),
-          baseUnitAvgCostMinor: avgCostMinor,
-          notes: r.readNullable<String>('notes'),
-        ),
-      );
-    }
-    return list;
+  }) {
+    return RecipeDeductionService.loadIngredients(
+      db: _db,
+      companyId: companyId,
+      recipeId: recipeId,
+      warehouseId: warehouseId,
+    );
   }
 
   Future<int> _resolveVariantBaseUnitCostMinor({
@@ -556,42 +507,14 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
     required String variantId,
     String? warehouseId,
     required int fallbackCostMinor,
-  }) async {
-    if (warehouseId != null && warehouseId.isNotEmpty) {
-      final sbRows = await _db.customSelect(
-        '''
-        SELECT weighted_avg_cost_scaled FROM stock_balances
-        WHERE company_id = ? AND warehouse_id = ? AND variant_id = ?
-        LIMIT 1;
-        ''',
-        variables: [
-          Variable.withString(companyId),
-          Variable.withString(warehouseId),
-          Variable.withString(variantId),
-        ],
-      ).get();
-      if (sbRows.isNotEmpty) {
-        final wac = sbRows.first.read<int>('weighted_avg_cost_scaled');
-        if (wac > 0) return wac;
-      }
-    }
-
-    final anySbRows = await _db.customSelect(
-      '''
-      SELECT weighted_avg_cost_scaled FROM stock_balances
-      WHERE company_id = ? AND variant_id = ? AND weighted_avg_cost_scaled > 0
-      ORDER BY updated_at DESC LIMIT 1;
-      ''',
-      variables: [
-        Variable.withString(companyId),
-        Variable.withString(variantId),
-      ],
-    ).get();
-    if (anySbRows.isNotEmpty) {
-      return anySbRows.first.read<int>('weighted_avg_cost_scaled');
-    }
-
-    return fallbackCostMinor;
+  }) {
+    return RecipeDeductionService.resolveVariantBaseUnitCostMinor(
+      db: _db,
+      companyId: companyId,
+      variantId: variantId,
+      warehouseId: warehouseId,
+      fallbackCostMinor: fallbackCostMinor,
+    );
   }
 
   @override
@@ -840,6 +763,79 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
           code: 'ERR_SAVE_RECIPE',
           messageAr: 'تعذر حفظ وصفة الصنف ومكوناتها.',
           messageEn: 'Failed to save product recipe: $e',
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> deleteProductRecipe({
+    required AccessContext accessContext,
+    required String companyId,
+    required String recipeId,
+  }) async {
+    final perm = _checkRecipePermission(
+      context: accessContext,
+      companyId: companyId,
+    );
+    if (perm.isLeft()) {
+      return perm.fold(Left.new, (_) => throw StateError('Unreachable'));
+    }
+
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      var deleted = false;
+
+      await _db.transaction(() async {
+        final rows = await _db.customSelect(
+          'SELECT id FROM product_recipes WHERE company_id = ? AND id = ? AND deleted_at IS NULL LIMIT 1;',
+          variables: [
+            Variable.withString(companyId),
+            Variable.withString(recipeId),
+          ],
+        ).get();
+        if (rows.isEmpty) return;
+
+        await _db.customStatement(
+          '''
+          UPDATE product_recipes
+          SET is_active = 0, deleted_at = ?, updated_at = ?,
+              sync_version = sync_version + 1
+          WHERE company_id = ? AND id = ?;
+          ''',
+          [now, now, companyId, recipeId],
+        );
+        deleted = true;
+
+        await _insertAuditLogInTx(
+          companyId: companyId,
+          branchId: null,
+          actorUserId: accessContext.actorUserId,
+          actionKey: 'RECIPE_DELETED',
+          entityType: 'PRODUCT_RECIPE',
+          entityId: recipeId,
+          details: const {},
+          timestamp: now,
+        );
+      });
+
+      if (!deleted) {
+        return const Left(
+          ValidationFailure(
+            code: 'ERR_RECIPE_NOT_FOUND',
+            messageAr: 'التوليفة غير موجودة أو محذوفة بالفعل.',
+            messageEn: 'Recipe not found or already deleted.',
+          ),
+        );
+      }
+
+      return const Right(unit);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_DELETE_RECIPE',
+          messageAr: 'تعذر حذف توليفة الصنف.',
+          messageEn: 'Failed to delete product recipe: $e',
         ),
       );
     }
@@ -2092,71 +2088,33 @@ class RestaurantRepositoryImpl implements IRestaurantRepository {
 
     final deductKeyPrefix = 'kds_deduct_${item.id}';
 
-    // Check if an active recipe exists for item.variantId
-    final recipeRows = await _db.customSelect(
-      '''
-      SELECT id, yield_quantity_scaled
-      FROM product_recipes
-      WHERE company_id = ? AND variant_id = ? AND is_active = 1 AND deleted_at IS NULL
-      LIMIT 1;
-      ''',
-      variables: [
-        Variable.withString(companyId),
-        Variable.withString(item.variantId),
-      ],
-    ).get();
-
-    if (recipeRows.isNotEmpty) {
-      final recipeId = recipeRows.first.read<String>('id');
-      final yieldScaled = recipeRows.first.read<int>('yield_quantity_scaled');
-      final ingredients = await _loadRecipeIngredients(
+    // A recipe for this variant replaces the item itself: its ingredients are
+    // what leaves the branch warehouse. This is the same shared expansion the
+    // POS sale flow uses, and its keys are deterministic so a retried fire
+    // never deducts the same ingredient twice.
+    var deductedByRecipe = false;
+    try {
+      deductedByRecipe = await RecipeDeductionService.deductForSoldQuantity(
+        db: _db,
+        inventoryRepository: _inventoryRepository,
+        accessContext: accessContext,
         companyId: companyId,
-        recipeId: recipeId,
+        branchId: branchId,
         warehouseId: warehouseId,
+        variantId: item.variantId,
+        soldQuantityBaseScaled: item.quantityScaled,
+        movementType: StockMovementType.kitchenConsumption,
+        referenceType: 'RESTAURANT_ORDER_ITEM',
+        referenceId: item.id,
+        idempotencyKeyPrefix: deductKeyPrefix,
+        reasonNote:
+            'استهلاك وصفة (${item.productNameArSnapshot}) - طلب رقم $orderNumber',
       );
+    } on RecipeDeductionFailure catch (e) {
+      throw _RestaurantTxException(e.failure as Failure);
+    }
 
-      for (final ing in ingredients) {
-        // Calculate total ingredient quantity in recipe units for item.quantityScaled
-        // accounting for recipe yield and preparation wastage
-        final grossPerBatchScaled = ing.grossRecipeUnitQuantityScaled;
-        final totalIngUnitQtyScaled = ((grossPerBatchScaled *
-                    item.quantityScaled) /
-                (yieldScaled <= 0
-                    ? AppConstants.quantityScaleFactor
-                    : yieldScaled))
-            .round();
-
-        final baseQtyToDeduct = UnitConversionCalculator.toBaseQuantityScaled(
-          enteredQuantityScaled: totalIngUnitQtyScaled,
-          conversionFactorScaled: ing.conversionFactorScaled,
-        );
-        if (totalIngUnitQtyScaled <= 0 || baseQtyToDeduct <= 0) continue;
-
-        final moveRes = await _inventoryRepository.recordStockMovement(
-          accessContext: accessContext,
-          companyId: companyId,
-          branchId: branchId,
-          warehouseId: warehouseId,
-          productId: ing.ingredientProductId,
-          variantId: ing.ingredientVariantId,
-          unitId: ing.ingredientUnitId,
-          movementType: StockMovementType.kitchenConsumption,
-          conversionFactorScaled: ing.conversionFactorScaled,
-          enteredQuantityScaled: totalIngUnitQtyScaled,
-          unitCostMinor: ing.baseUnitAvgCostMinor,
-          referenceType: 'RESTAURANT_ORDER_ITEM',
-          referenceId: item.id,
-          idempotencyKey: '${deductKeyPrefix}_ing_${ing.ingredientVariantId}',
-          reasonNote:
-              'استهلاك وصفة (${item.productNameArSnapshot}) - طلب رقم $orderNumber',
-        );
-
-        moveRes.fold(
-          (failure) => throw _RestaurantTxException(failure),
-          (_) {},
-        );
-      }
-    } else {
+    if (!deductedByRecipe) {
       // No recipe defined: check if the product itself tracks inventory directly
       final prodRows = await _db.customSelect(
         'SELECT track_inventory FROM products WHERE company_id = ? AND id = ? LIMIT 1;',

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
 
 /// Unified Design Tokens for RAWAJ ERP (backward-compatible with all BizFlow screens).
 /// Includes all color, spacing, and radius constants required across all modules.

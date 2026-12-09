@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/router/app_router.dart';
-import 'package:bizflow/core/theme/app_theme.dart';
-import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:rawaj/core/router/app_router.dart';
+import 'package:rawaj/core/theme/app_theme.dart';
+import 'package:rawaj/features/settings/presentation/controllers/settings_controller.dart';
 
 /// Root RAWAJ Application Widget.
 /// Reacts to persisted [AppSettingsEntity] for Arabic RTL (default) / English LTR

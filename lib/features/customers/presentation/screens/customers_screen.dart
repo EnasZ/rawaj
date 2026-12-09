@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
-import 'package:bizflow/features/customer_messaging/presentation/widgets/customer_message_button.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/customers/domain/entities/customer_entities.dart';
-import 'package:bizflow/features/customers/presentation/controllers/customers_controller.dart';
+import 'package:rawaj/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:rawaj/features/customer_messaging/presentation/widgets/customer_message_button.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/customers/domain/entities/customer_entities.dart';
+import 'package:rawaj/features/customers/presentation/controllers/customers_controller.dart';
 
 class CustomersScreen extends ConsumerStatefulWidget {
   const CustomersScreen({super.key});

@@ -1,4 +1,4 @@
-import 'package:bizflow/core/error/failures.dart';
+import 'package:rawaj/core/error/failures.dart';
 
 /// Server-side rule codes the hardened central backend returns.
 ///

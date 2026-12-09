@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/security/password_hasher.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/return_allocation.dart';
+import 'package:rawaj/core/security/password_hasher.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/return_allocation.dart';
 
 /// Cross-checks the two things the app and the backend had to agree on:
 /// the password hashing scheme, and exact refund allocation on partial returns.

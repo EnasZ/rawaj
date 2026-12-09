@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
 
 /// Compact KPI snapshot for the mobile dashboard. Kept as plain integers so the
 /// widget layer never has to reason about formatting or scaling.

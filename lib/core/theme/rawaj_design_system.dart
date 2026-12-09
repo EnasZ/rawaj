@@ -1,7 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
 
 /// Official RAWAJ Brand & Enterprise ERP Color Palette.
 /// Brand: RAWAJ — Tagline: كل أعمالك في مكان واحد

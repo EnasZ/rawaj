@@ -1,17 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/cash_and_shifts/data/repositories/cash_repository_impl.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/customers/data/repositories/customers_repository_impl.dart';
-import 'package:bizflow/features/employees/data/repositories/employees_repository_impl.dart';
-import 'package:bizflow/features/inventory/data/repositories/inventory_repository_impl.dart';
-import 'package:bizflow/features/pos_and_sales/data/repositories/pos_repository_impl.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
-import 'package:bizflow/features/reports_and_dashboard/data/repositories/reports_repository_impl.dart';
-import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/cash_and_shifts/data/repositories/cash_repository_impl.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/customers/data/repositories/customers_repository_impl.dart';
+import 'package:rawaj/features/employees/data/repositories/employees_repository_impl.dart';
+import 'package:rawaj/features/inventory/data/repositories/inventory_repository_impl.dart';
+import 'package:rawaj/features/pos_and_sales/data/repositories/pos_repository_impl.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/features/reports_and_dashboard/data/repositories/reports_repository_impl.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/entities/report_entities.dart';
 
 void main() {
   late AppDatabase db;

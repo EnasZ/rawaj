@@ -6,8 +6,8 @@ import 'package:fpdart/fpdart.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/googleapis_auth.dart' as auth;
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/features/backup_and_restore/domain/entities/backup_entities.dart';
 
 /// Abstraction for optional Google Drive v3 off-site backup integration.
 ///
@@ -251,7 +251,7 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
       final api = drive.DriveApi(client);
       final fileMetadata = drive.File()
         ..name = remoteFileName
-        ..description = 'BizFlow SQLite Consistent Backup'
+        ..description = 'RAWAJ SQLite Consistent Backup'
         ..appProperties = {
           'companyId': companyId,
           'sha256': sha256Checksum,
@@ -385,7 +385,7 @@ class GoogleapisDriveBackupClientImpl implements IGoogleDriveBackupClient {
         items.add(
           GoogleDriveRemoteBackupFile(
             driveFileId: f.id!,
-            fileName: f.name ?? 'bizflow_backup.db',
+            fileName: f.name ?? 'rawaj_backup.db',
             sizeBytes: f.size != null ? (int.tryParse(f.size!) ?? 0) : 0,
             md5Checksum: f.md5Checksum,
             createdAtEpochMs: f.createdTime?.millisecondsSinceEpoch ?? 0,

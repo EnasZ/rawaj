@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/catalog_and_products/domain/repositories/i_catalog_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/catalog_and_products/domain/repositories/i_catalog_repository.dart';
 
 class CatalogRepositoryImpl implements ICatalogRepository {
   final AppDatabase _db;
@@ -200,11 +200,16 @@ class CatalogRepositoryImpl implements ICatalogRepository {
       );
       return Right(unit);
     } catch (e) {
+      final isDuplicate = e.toString().contains('UNIQUE constraint failed');
       return Left(
         DatabaseFailure(
-          code: 'ERR_DUPLICATE_UNIT_CODE',
-          messageAr: 'رمز وحدة القياس مستخدم مسبقاً في هذه الشركة.',
-          messageEn: 'Unit code already exists in this company: $e',
+          code: isDuplicate ? 'ERR_DUPLICATE_UNIT_CODE' : 'ERR_UNIT_SAVE_FAILED',
+          messageAr: isDuplicate
+              ? 'رمز وحدة القياس مستخدم مسبقاً في هذه الشركة.'
+              : 'تعذر حفظ وحدة القياس، حاولي مرة أخرى.',
+          messageEn: isDuplicate
+              ? 'Unit code already exists in this company: $e'
+              : 'Failed to save unit of measure: $e',
         ),
       );
     }

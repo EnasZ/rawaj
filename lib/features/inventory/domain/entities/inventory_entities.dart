@@ -1,4 +1,4 @@
-import 'package:bizflow/core/config/app_constants.dart';
+import 'package:rawaj/core/config/app_constants.dart';
 
 /// Canonical Stock Movement Types for BizFlow's immutable inventory ledger.
 enum StockMovementType {

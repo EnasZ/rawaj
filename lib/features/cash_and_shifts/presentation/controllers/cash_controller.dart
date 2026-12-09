@@ -1,16 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/cash_and_shifts/data/repositories/cash_repository_impl.dart';
-import 'package:bizflow/features/cash_and_shifts/domain/entities/cash_entities.dart';
-import 'package:bizflow/features/cash_and_shifts/domain/repositories/i_cash_repository.dart';
-import 'package:bizflow/features/cash_and_shifts/domain/usecases/manage_cash_usecases.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/cash_and_shifts/data/repositories/cash_repository_impl.dart';
+import 'package:rawaj/features/cash_and_shifts/domain/entities/cash_entities.dart';
+import 'package:rawaj/features/cash_and_shifts/domain/repositories/i_cash_repository.dart';
+import 'package:rawaj/features/cash_and_shifts/domain/usecases/manage_cash_usecases.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
 
 final cashRepositoryProvider = Provider<ICashRepository>((ref) {
   return CashRepositoryImpl(ref.watch(appDatabaseProvider));

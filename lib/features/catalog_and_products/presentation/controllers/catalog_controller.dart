@@ -1,15 +1,15 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/catalog_and_products/data/repositories/catalog_repository_impl.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/catalog_and_products/domain/repositories/i_catalog_repository.dart';
-import 'package:bizflow/features/catalog_and_products/domain/usecases/manage_catalog_usecases.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/catalog_and_products/data/repositories/catalog_repository_impl.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/catalog_and_products/domain/repositories/i_catalog_repository.dart';
+import 'package:rawaj/features/catalog_and_products/domain/usecases/manage_catalog_usecases.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
 
 final catalogRepositoryProvider = Provider<ICatalogRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);

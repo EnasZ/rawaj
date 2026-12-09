@@ -1,15 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/inventory/presentation/controllers/inventory_controller.dart';
-import 'package:bizflow/features/roasting/data/repositories/roasting_repository_impl.dart';
-import 'package:bizflow/features/roasting/domain/entities/roast_entities.dart';
-import 'package:bizflow/features/roasting/domain/repositories/i_roasting_repository.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/inventory/presentation/controllers/inventory_controller.dart';
+import 'package:rawaj/features/roasting/data/repositories/roasting_repository_impl.dart';
+import 'package:rawaj/features/roasting/domain/entities/roast_entities.dart';
+import 'package:rawaj/features/roasting/domain/repositories/i_roasting_repository.dart';
 
 final roastingRepositoryProvider = Provider<IRoastingRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);

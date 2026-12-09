@@ -3,20 +3,21 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/features/customers/domain/services/loyalty_calculator.dart';
-import 'package:bizflow/features/employees/domain/services/commission_calculator.dart';
-import 'package:bizflow/core/database/invoice_number_allocator.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/return_allocation.dart';
-import 'package:bizflow/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/features/customers/domain/services/loyalty_calculator.dart';
+import 'package:rawaj/features/employees/domain/services/commission_calculator.dart';
+import 'package:rawaj/core/database/invoice_number_allocator.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/inventory/domain/repositories/i_inventory_repository.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/features/restaurant_and_cafe/data/services/recipe_deduction_service.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/return_allocation.dart';
+import 'package:rawaj/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
 
 class _PosTxException implements Exception {
   final Failure failure;
@@ -447,7 +448,34 @@ class PosRepositoryImpl implements IPosRepository {
             ],
           );
 
-          if (item.product.trackInventory) {
+          // A recipe (توليفة) for this variant replaces the item itself: what
+          // leaves the branch warehouse is its ingredients, expanded by the
+          // shared recipe service. Deterministic keys make a retried or
+          // duplicated checkout idempotent. A variant with no recipe falls
+          // through to the unchanged item-level deduction below.
+          var deductedByRecipe = false;
+          try {
+            deductedByRecipe = await RecipeDeductionService.deductForSoldQuantity(
+              db: _db,
+              inventoryRepository: _inventoryRepository,
+              accessContext: accessContext,
+              companyId: companyId,
+              branchId: branchId,
+              warehouseId: warehouseId,
+              variantId: item.variant.id,
+              soldQuantityBaseScaled: baseQtyScaled,
+              movementType: StockMovementType.posSale,
+              referenceType: 'POS_SALE_INVOICE',
+              referenceId: invoiceId,
+              idempotencyKeyPrefix: '${idempotencyKey.trim()}_line_$lineId',
+              reasonNote:
+                  'فاتورة مبيعات رقم $invoiceNumber - مكونات توليفة (${item.product.nameAr})',
+            );
+          } on RecipeDeductionFailure catch (e) {
+            throw _PosTxException(e.failure as Failure);
+          }
+
+          if (!deductedByRecipe && item.product.trackInventory) {
             final stockRes = await _inventoryRepository.recordStockMovement(
               accessContext: accessContext,
               companyId: companyId,
@@ -941,7 +969,35 @@ class PosRepositoryImpl implements IPosRepository {
           final tracksInventory = prodRow.isNotEmpty &&
               prodRow.first.read<int>('track_inventory') == 1;
 
-          if (tracksInventory) {
+          // If the sale deducted recipe ingredients, the return puts those
+          // exact ingredients back (pro rata for a partial return) instead of
+          // adding the finished item to stock, which was never taken from it.
+          var restoredByRecipe = false;
+          try {
+            restoredByRecipe =
+                await RecipeDeductionService.restoreForReturnedQuantity(
+              db: _db,
+              inventoryRepository: _inventoryRepository,
+              accessContext: accessContext,
+              companyId: companyId,
+              branchId: origInvoice.branchId,
+              warehouseId: origInvoice.warehouseId,
+              invoiceId: origInvoice.id,
+              saleLineId: orig.id,
+              ratioNumerator: prep.returnBaseQtyScaled,
+              ratioDenominator: orig.baseQuantityScaled,
+              movementType: StockMovementType.posReturn,
+              referenceType: 'POS_RETURN_INVOICE',
+              referenceId: returnInvoiceId,
+              idempotencyKeyPrefix: '${idempotencyKey.trim()}_retline_$retLineId',
+              reasonNote:
+                  'مرتجع مبيعات رقم $returnNumber (فاتورة أصلية ${origInvoice.invoiceNumber}) - إرجاع مكونات توليفة',
+            );
+          } on RecipeDeductionFailure catch (e) {
+            throw _PosTxException(e.failure as Failure);
+          }
+
+          if (!restoredByRecipe && tracksInventory) {
             final stockRes = await _inventoryRepository.recordStockMovement(
               accessContext: accessContext,
               companyId: companyId,
@@ -1244,7 +1300,32 @@ class PosRepositoryImpl implements IPosRepository {
           final tracksInventory = prodRow.isNotEmpty &&
               prodRow.first.read<int>('track_inventory') == 1;
 
-          if (tracksInventory) {
+          var restoredByRecipe = false;
+          try {
+            restoredByRecipe =
+                await RecipeDeductionService.restoreForReturnedQuantity(
+              db: _db,
+              inventoryRepository: _inventoryRepository,
+              accessContext: accessContext,
+              companyId: companyId,
+              branchId: invoice.branchId,
+              warehouseId: invoice.warehouseId,
+              invoiceId: invoice.id,
+              saleLineId: line.id,
+              ratioNumerator: 1,
+              ratioDenominator: 1,
+              movementType: StockMovementType.posVoidReversal,
+              referenceType: 'POS_VOID_INVOICE',
+              referenceId: invoice.id,
+              idempotencyKeyPrefix: '${idempotencyKey.trim()}_voidline_${line.id}',
+              reasonNote:
+                  'عكس مخزني لإلغاء الفاتورة رقم ${invoice.invoiceNumber}: $voidReason - إرجاع مكونات توليفة',
+            );
+          } on RecipeDeductionFailure catch (e) {
+            throw _PosTxException(e.failure as Failure);
+          }
+
+          if (!restoredByRecipe && tracksInventory) {
             final stockRes = await _inventoryRepository.recordStockMovement(
               accessContext: accessContext,
               companyId: companyId,

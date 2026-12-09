@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
 
 /// Repository contract for Sprint 5 Point of Sale (POS), Sales Persistence,
 /// Returns, Authorized Void/Cancellation, and Cash Drawer Movements.

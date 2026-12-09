@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_button.dart';
-import 'package:bizflow/features/electronic_scale/application/scale_service.dart';
-import 'package:bizflow/features/electronic_scale/domain/entities/scale_entities.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_button.dart';
+import 'package:rawaj/features/electronic_scale/application/scale_service.dart';
+import 'package:rawaj/features/electronic_scale/domain/entities/scale_entities.dart';
 
 /// Complete Electronic Weighing Scale Configuration, Live Weight Preview, Zero/Tare Calibration,
 /// Protocol Verification, and Troubleshooting Screen.

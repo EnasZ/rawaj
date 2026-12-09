@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
 
 /// Repository contract for Sprint 6 Purchases, Suppliers, Stock Receiving,
 /// Purchase Returns, and Supplier Payments/Balances.

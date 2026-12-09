@@ -1,5 +1,5 @@
 {
-  "appTitle": "BizFlow — Business Management & POS System",
+  "appTitle": "RAWAJ — Business Management & POS System",
   "sprint0Status": "Architecture Foundation Ready for Sprint 1",
   "companyIsolationActive": "Multi-Company Isolation Active (SQLite WAL)",
   "offlineFirstReady": "Offline-First Engine Ready"

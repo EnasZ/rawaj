@@ -1,16 +1,16 @@
 import 'package:drift/drift.dart' show QueryRow, Variable;
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
-import 'package:bizflow/features/roasting/domain/entities/roast_entities.dart';
-import 'package:bizflow/features/roasting/domain/repositories/i_roasting_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/inventory/domain/repositories/i_inventory_repository.dart';
+import 'package:rawaj/features/roasting/domain/entities/roast_entities.dart';
+import 'package:rawaj/features/roasting/domain/repositories/i_roasting_repository.dart';
 
 /// SQLite implementation of the coffee roasting module.
 ///

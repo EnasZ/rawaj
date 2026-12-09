@@ -1,10 +1,10 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/password_hasher.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/domain/repositories/i_company_repository.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/password_hasher.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/domain/repositories/i_company_repository.dart';
 
 class SetupInitialCompanyParams {
   final String companyCode;

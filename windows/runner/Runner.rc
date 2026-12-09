@@ -92,9 +92,9 @@ BEGIN
             VALUE "CompanyName", "RAWAJ ERP" "\0"
             VALUE "FileDescription", "RAWAJ Business Management System" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "bizflow" "\0"
+            VALUE "InternalName", "rawaj" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 RAWAJ. All rights reserved." "\0"
-            VALUE "OriginalFilename", "bizflow.exe" "\0"
+            VALUE "OriginalFilename", "rawaj.exe" "\0"
             VALUE "ProductName", "RAWAJ" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

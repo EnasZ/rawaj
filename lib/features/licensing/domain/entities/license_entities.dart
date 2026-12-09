@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Variable;
 
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
 
 /// License / device binding status as the app sees it.
 enum LicenseStatus {

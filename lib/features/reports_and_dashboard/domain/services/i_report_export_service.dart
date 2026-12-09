@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/entities/report_entities.dart';
 
 /// Represents a printable/exportable Arabic RTL report document.
 class PrintableReportDocument {
@@ -87,7 +87,7 @@ class ReportExportServiceImpl implements IReportExportService {
     final ret = bundle.returnsReport;
 
     return PrintableReportDocument(
-      titleAr: 'التقرير المالي والتشغيلي الشامل - BizFlow ERP',
+      titleAr: 'التقرير المالي والتشغيلي الشامل - RAWAJ ERP',
       subtitleAr:
           'الشركة: ${bundle.appliedFilter.companyId} | الفرع: ${bundle.appliedFilter.branchId ?? "جميع الفروع المصرح بها"}',
       generatedAtEpochMs: bundle.generatedAtEpochMs,

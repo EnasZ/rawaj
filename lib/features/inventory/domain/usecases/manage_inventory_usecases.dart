@@ -1,11 +1,11 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/inventory/domain/repositories/i_inventory_repository.dart';
 
 /// Domain UseCases for Sprint 4 Inventory Management:
 /// - Stock Receipts & Issues

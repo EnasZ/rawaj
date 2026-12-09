@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
 
 /// Reusable labeled text field with RTL/LTR text direction support, icons, and validation.
 /// Resolves DEF-01 and DEF-05 across POS, Catalog, and Cash & Shifts screens.

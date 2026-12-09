@@ -2,25 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_button.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
-import 'package:bizflow/features/backup_and_restore/presentation/controllers/backup_controller.dart';
-import 'package:bizflow/features/catalog_and_products/presentation/controllers/catalog_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/employees/presentation/controllers/employees_controller.dart';
-import 'package:bizflow/features/inventory/presentation/controllers/inventory_controller.dart';
-import 'package:bizflow/features/pos_and_sales/presentation/controllers/pos_controller.dart';
-import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
-import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
-import 'package:bizflow/features/sync_and_backend/presentation/controllers/sync_controller.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_button.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/backup_and_restore/domain/entities/backup_entities.dart';
+import 'package:rawaj/features/backup_and_restore/presentation/controllers/backup_controller.dart';
+import 'package:rawaj/features/catalog_and_products/presentation/controllers/catalog_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/employees/presentation/controllers/employees_controller.dart';
+import 'package:rawaj/features/inventory/presentation/controllers/inventory_controller.dart';
+import 'package:rawaj/features/pos_and_sales/presentation/controllers/pos_controller.dart';
+import 'package:rawaj/features/pos_and_sales/presentation/controllers/printer_controller.dart';
+import 'package:rawaj/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:rawaj/features/sync_and_backend/domain/entities/sync_entities.dart';
+import 'package:rawaj/features/sync_and_backend/presentation/controllers/sync_controller.dart';
 
 /// Application Settings, Local Consistent SQLite Backup, AES-256-GCM Encryption,
 /// Safe Restore, Retention Policy, Optional Google Drive Integration, and Disaster Recovery Guide.
@@ -34,9 +35,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _encryptNewBackup = false;
   bool _uploadToDriveOnBackup = false;
-  bool _autoPrintReceiptOnCheckout = true;
-  bool _showTaxBreakdownOnReceipt = true;
-  String _thermalPaperSize = '80mm';
   final TextEditingController _passphraseController = TextEditingController();
   final TextEditingController _backupNotesController = TextEditingController();
   final TextEditingController _oauthTokenController = TextEditingController();
@@ -295,6 +293,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final syncAsync = ref.watch(syncControllerProvider);
     final activeCompany = companyAsync.valueOrNull?.activeCompany;
     final activeBranches = companyAsync.valueOrNull?.branches ?? const [];
+    final printer = ref.watch(printerSettingsControllerProvider).valueOrNull;
+    final printerSummary = printer == null || !printer.hasPrinter
+        ? 'لم يتم اختيار طابعة إيصالات بعد. من هنا تختاري الطابعة الحرارية '
+            'وطريقة طباعة العربي واللوجو ودرج النقدية.'
+        : 'الطابعة: ${printer.printerName} • الورق: '
+            '${printer.paperSize.labelAr} • العربي: '
+            '${printer.arabicMode.labelAr} • الطباعة التلقائية: '
+            '${printer.autoPrintOnCheckout ? 'مفعّلة' : 'متوقفة'}';
 
     return settingsAsync.when(
       loading: () => const BizLoadingView(),
@@ -428,53 +434,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .titleSmall
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            value: _autoPrintReceiptOnCheckout,
-                            onChanged: (v) => setState(
-                              () => _autoPrintReceiptOnCheckout = v,
-                            ),
-                            title: const Text(
-                              'طباعة إيصال نقطة البيع تلقائياً فور إتمام الفاتورة',
-                            ),
+                          const SizedBox(height: BizDesignTokens.spaceSm),
+                          Text(
+                            printerSummary,
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            value: _showTaxBreakdownOnReceipt,
-                            onChanged: (v) => setState(
-                              () => _showTaxBreakdownOnReceipt = v,
+                          const SizedBox(height: BizDesignTokens.spaceMd),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: BizButton(
+                              label: 'إعدادات الطابعة والدرج واللوجو',
+                              icon: Icons.print_rounded,
+                              onPressed: () =>
+                                  context.go(RouteNames.printerSettings),
                             ),
-                            title: const Text(
-                              'إظهار تفصيل الضريبة والحد الائتماني المتبقي على إيصال العميل',
-                            ),
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('مقاس ورق الطابعة الحرارية:'),
-                              DropdownButton<String>(
-                                value: _thermalPaperSize,
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: '80mm',
-                                    child: Text('80mm قياسي'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: '58mm',
-                                    child: Text('58mm مدمج'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'A4',
-                                    child: Text('A4 فاتورة ضريبية'),
-                                  ),
-                                ],
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setState(() => _thermalPaperSize = v);
-                                  }
-                                },
-                              ),
-                            ],
                           ),
                           const Divider(height: BizDesignTokens.spaceXl),
                           const ListTile(

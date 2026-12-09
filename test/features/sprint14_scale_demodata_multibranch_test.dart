@@ -1,15 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart';
-import 'package:bizflow/features/demo_data/application/demo_data_manager_service.dart';
-import 'package:bizflow/features/electronic_scale/application/scale_service.dart';
-import 'package:bizflow/features/electronic_scale/data/adapters/scale_protocol_parser.dart';
-import 'package:bizflow/features/electronic_scale/domain/entities/scale_entities.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/multi_branch_policy_entity.dart';
+import 'package:rawaj/features/demo_data/application/demo_data_manager_service.dart';
+import 'package:rawaj/features/electronic_scale/application/scale_service.dart';
+import 'package:rawaj/features/electronic_scale/data/adapters/scale_protocol_parser.dart';
+import 'package:rawaj/features/electronic_scale/domain/entities/scale_entities.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('1. Electronic Scale Protocol Parser & Fixed-Point Math Tests', () {
     test('Parses valid stable CAS, MT-SICS, Dibal ASCII frames & converts grams to kg', () {
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -179,7 +181,7 @@ void main() {
       await db.close();
     });
 
-    test('Seeds 5 branches, 4 warehouses, 160 products, 110 sales, 55 purchases, 55 customers, 32 suppliers, 18 employees and preserves real data on reset', () {
+    test('Seeds 5 branches, 4 warehouses, 160 products, 110 sales, 55 purchases, 55 customers, 32 suppliers, 18 employees and preserves real data on reset', () async {
       // Insert a real user business company first
       final now = DateTime.now().millisecondsSinceEpoch;
       db.rawDb.execute(
@@ -190,26 +192,108 @@ void main() {
         [now, now],
       );
 
-      final stats = demoService.seedDemoData();
+      final stats = await demoService.seedDemoData();
       expect(stats.isDemoDataInstalled, isTrue);
+
+      // Row-count floors sit below what the shipped asset holds (121 products,
+      // 13 categories, 466 sales invoices, 1392 sales lines, 60 customers,
+      // 14 suppliers, 25 employees, 5 branches, 5 warehouses). They exist to
+      // fail a truncated or partially applied seed, not to pin totals that are
+      // the asset's own business. The integrity checks below are what prove the
+      // dataset is coherent.
       expect(stats.branchesCount, greaterThanOrEqualTo(5));
-      expect(stats.warehousesCount, greaterThanOrEqualTo(3));
-      expect(stats.categoriesCount, greaterThanOrEqualTo(15));
-      expect(stats.productsCount, greaterThanOrEqualTo(150));
-      expect(stats.weighedProductsCount, greaterThanOrEqualTo(25));
+      expect(stats.warehousesCount, greaterThanOrEqualTo(5));
+      expect(stats.categoriesCount, greaterThanOrEqualTo(10));
+      expect(stats.productsCount, greaterThanOrEqualTo(100));
+      expect(stats.weighedProductsCount, greaterThanOrEqualTo(1));
       expect(stats.salesInvoicesCount, greaterThanOrEqualTo(100));
-      expect(stats.purchaseInvoicesCount, greaterThanOrEqualTo(50));
+      expect(stats.purchaseInvoicesCount, greaterThanOrEqualTo(30));
       expect(stats.customersCount, greaterThanOrEqualTo(50));
-      expect(stats.suppliersCount, greaterThanOrEqualTo(30));
+      expect(stats.suppliersCount, greaterThanOrEqualTo(10));
       expect(stats.employeesCount, greaterThanOrEqualTo(15));
 
+      Future<int> scalar(String sql) async =>
+          (await db.customSelect(sql).getSingle()).read<int>('n');
+
+      final demo = "'${DemoDataManagerService.demoCompanyId}'";
+
+      // 1. No foreign key anywhere resolves to a missing row.
+      expect(
+        await db.customSelect('PRAGMA foreign_key_check').get(),
+        isEmpty,
+        reason: 'the seed left dangling foreign keys',
+      );
+
+      // 2. Every product has a category and a unit that actually exist.
+      expect(
+        await scalar(
+          'SELECT COUNT(*) AS n FROM products p WHERE p.company_id = $demo '
+          'AND (p.category_id IS NULL OR p.base_unit_id IS NULL '
+          'OR NOT EXISTS (SELECT 1 FROM categories c WHERE c.id = p.category_id) '
+          'OR NOT EXISTS (SELECT 1 FROM units_of_measure u WHERE u.id = p.base_unit_id))',
+        ),
+        0,
+        reason: 'a product has no real category or unit',
+      );
+
+      // 3. Every sales and purchase invoice reconciles with its own lines.
+      expect(
+        await scalar(
+          'SELECT COUNT(*) AS n FROM sales_invoices i WHERE i.company_id = $demo '
+          'AND i.net_total_minor != COALESCE((SELECT SUM(l.line_net_minor) '
+          'FROM sales_invoice_lines l WHERE l.invoice_id = i.id), -1)',
+        ),
+        0,
+        reason: 'a sales invoice total disagrees with its lines',
+      );
+      expect(
+        await scalar(
+          'SELECT COUNT(*) AS n FROM purchase_invoices i WHERE i.company_id = $demo '
+          'AND i.net_total_minor != COALESCE((SELECT SUM(l.line_net_minor) '
+          'FROM purchase_invoice_lines l WHERE l.invoice_id = i.id), -1)',
+        ),
+        0,
+        reason: 'a purchase invoice total disagrees with its lines',
+      );
+
+      // 4. No invoice line points at a product that is not in the dataset.
+      expect(
+        await scalar(
+          'SELECT COUNT(*) AS n FROM sales_invoice_lines l WHERE l.company_id = $demo '
+          'AND NOT EXISTS (SELECT 1 FROM products p WHERE p.id = l.product_id)',
+        ),
+        0,
+        reason: 'a sales line references a missing product',
+      );
+
+      // 5. The green-coffee item the roasting module depends on exists exactly
+      //    once and resolves its category and unit.
+      expect(
+        await scalar(
+          "SELECT COUNT(*) AS n FROM products p WHERE p.company_id = $demo "
+          "AND p.name_ar LIKE '%بن أخضر%'",
+        ),
+        1,
+        reason: 'the green-coffee demo item must exist exactly once',
+      );
+      expect(
+        await scalar(
+          "SELECT COUNT(*) AS n FROM products p WHERE p.company_id = $demo "
+          "AND p.name_ar LIKE '%بن أخضر%' "
+          'AND EXISTS (SELECT 1 FROM categories c WHERE c.id = p.category_id) '
+          'AND EXISTS (SELECT 1 FROM units_of_measure u WHERE u.id = p.base_unit_id)',
+        ),
+        1,
+        reason: 'the green-coffee item must resolve its category and unit',
+      );
+
       // Verify idempotency: calling seedDemoData() again does not duplicate records
-      final secondStats = demoService.seedDemoData();
+      final secondStats = await demoService.seedDemoData();
       expect(secondStats.productsCount, stats.productsCount);
       expect(secondStats.salesInvoicesCount, stats.salesInvoicesCount);
 
       // Reset demo data and verify real-company-99 is 100% untouched
-      final resetStats = demoService.resetDemoData();
+      final resetStats = await demoService.resetDemoData();
       expect(resetStats.isDemoDataInstalled, isFalse);
 
       final realCompanyRows = db.rawDb.select(

@@ -1,9 +1,9 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
-import 'package:bizflow/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/sync_and_backend/domain/entities/sync_entities.dart';
+import 'package:rawaj/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
 
 class RegisterSyncDeviceUseCase {
   final ISyncRepository _repository;

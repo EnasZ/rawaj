@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/core/widgets/biz_text_field.dart';
+import 'package:rawaj/features/auth_and_users/application/login_branch_selection.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/auth_and_users/presentation/widgets/login_branch_picker_dialog.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/settings/presentation/controllers/settings_controller.dart';
 
 /// Redesigned RAWAJ Glassmorphic Login Screen scoped to the selected Company.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -42,9 +45,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           username: _usernameCtrl.text,
           password: _passwordCtrl.text,
         );
-    if (ok && mounted) {
-      context.go(RouteNames.dashboard);
+    if (!ok || !mounted) return;
+    await _completeBranchStep();
+  }
+
+  /// Branch step of the login. An employee assigned to more than one branch says
+  /// which one they are working in now, and the app opens scoped to it; an
+  /// employee with a single branch goes straight through.
+  Future<void> _completeBranchStep() async {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return;
+
+    final branchesResult = await ref
+        .read(companyRepositoryProvider)
+        .getBranchesByCompany(
+          user.companyId,
+          accessContext: user.toAccessContext(),
+        );
+    if (!mounted) return;
+    final branches = branchesResult.fold(
+      (_) => const <BranchEntity>[],
+      (list) => list,
+    );
+
+    final selection = resolveLoginBranchSelection(
+      branches: branches,
+      preferredBranchId: user.defaultBranchId,
+    );
+
+    var chosen = selection.branch;
+    if (selection.needsChoice) {
+      chosen = await showLoginBranchPicker(
+        context,
+        employeeName: user.fullName,
+        branches: selection.choices,
+      );
+      if (!mounted) return;
+      if (chosen == null) {
+        // Dismissed without choosing: stay on the login screen rather than open
+        // the app on a branch the employee did not pick.
+        ref.read(authControllerProvider.notifier).logout();
+        return;
+      }
     }
+
+    if (chosen != null) {
+      await ref
+          .read(authControllerProvider.notifier)
+          .switchActiveBranch(chosen.id);
+    }
+    if (mounted) context.go(RouteNames.dashboard);
   }
 
   @override

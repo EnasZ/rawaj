@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/delivery/data/repositories/delivery_repository_impl.dart';
-import 'package:bizflow/features/delivery/domain/entities/delivery_entities.dart';
-import 'package:bizflow/features/delivery/domain/repositories/i_delivery_repository.dart';
-import 'package:bizflow/features/delivery/domain/services/delivery_calculator.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/delivery/data/repositories/delivery_repository_impl.dart';
+import 'package:rawaj/features/delivery/domain/entities/delivery_entities.dart';
+import 'package:rawaj/features/delivery/domain/repositories/i_delivery_repository.dart';
+import 'package:rawaj/features/delivery/domain/services/delivery_calculator.dart';
 
 final deliveryRepositoryProvider = Provider<IDeliveryRepository>((ref) {
   return DeliveryRepositoryImpl(ref.watch(appDatabaseProvider));

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/widgets/biz_button.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/widgets/biz_button.dart';
 
 /// Standard Loading State widget.
 class BizLoadingView extends StatelessWidget {

@@ -1,4 +1,4 @@
-import 'package:bizflow/core/security/permission_guard.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
 
 /// Domain Entity representing a Role and its granular permission keys within a Company.
 class RoleEntity {

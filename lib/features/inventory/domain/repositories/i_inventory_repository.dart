@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
 
 /// Domain repository interface for Sprint 4 Inventory, Stock Movements,
 /// Stocktaking Sessions, Stock Adjustments, and Inter-Warehouse/Branch Transfers.

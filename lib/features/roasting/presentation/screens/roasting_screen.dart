@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/roasting/domain/entities/roast_entities.dart';
-import 'package:bizflow/features/roasting/presentation/controllers/roasting_controller.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/core/widgets/biz_text_field.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/roasting/domain/entities/roast_entities.dart';
+import 'package:rawaj/features/roasting/presentation/controllers/roasting_controller.dart';
 
 /// صفحة التحميص — coffee roasting.
 ///
@@ -651,39 +651,41 @@ class _SummaryStrip extends StatelessWidget {
     final textSecondary =
         isDark ? RawajColors.darkSecondaryText : RawajColors.lightSecondaryText;
 
+    // Each card is placed inside a SizedBox(width: 260) inside the Wrap below, so
+    // it must not add its own Expanded: a ParentDataWidget whose parent is a
+    // SizedBox throws "Incorrect use of ParentDataWidget". The SizedBox already
+    // fixes the width, and the card fills it.
     Widget card(String title, String value, IconData icon, Color color) {
-      return Expanded(
-        child: RawajGlassCard(
-          child: Row(
-            children: [
-              Icon(icon, color: color, size: 26),
-              const SizedBox(width: RawajSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(fontSize: 11.5, color: textSecondary),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+      return RawajGlassCard(
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 26),
+            const SizedBox(width: RawajSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 11.5, color: textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: textPrimary,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      value,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: textPrimary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }

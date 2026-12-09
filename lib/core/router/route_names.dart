@@ -7,6 +7,7 @@ abstract final class RouteNames {
   static const String dashboardPath = '/dashboard';
   static const String pos = '/pos';
   static const String restaurant = '/restaurant';
+  static const String recipes = '/recipes';
   static const String purchases = '/purchases';
   static const String cashShifts = '/cash-shifts';
   static const String catalog = '/catalog';
@@ -14,11 +15,13 @@ abstract final class RouteNames {
   static const String customers = '/customers';
   static const String employees = '/employees';
   static const String delivery = '/delivery';
+  static const String deliveryOrders = '/delivery-orders';
   static const String branches = '/branches';
   static const String reports = '/reports';
   static const String usersAndRoles = '/users-roles';
   static const String backupAndSync = '/backup-sync';
   static const String electronicScale = '/electronic-scale';
+  static const String printerSettings = '/printer-settings';
   static const String demoDataManager = '/demo-data-manager';
   static const String roasting = '/roasting';
   static const String emenus = '/emenus';

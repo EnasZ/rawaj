@@ -1,35 +1,38 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/widgets/navigation_shell.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/auth_and_users/presentation/screens/login_screen.dart';
-import 'package:bizflow/features/auth_and_users/presentation/screens/splash_screen.dart';
-import 'package:bizflow/features/auth_and_users/presentation/screens/users_and_roles_screen.dart';
-import 'package:bizflow/features/cash_and_shifts/presentation/screens/cash_and_shifts_screen.dart';
-import 'package:bizflow/features/catalog_and_products/presentation/screens/catalog_screen.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/screens/branches_overview_screen.dart';
-import 'package:bizflow/features/company_and_branches/presentation/screens/company_setup_screen.dart';
-import 'package:bizflow/features/customers/presentation/screens/customers_screen.dart';
-import 'package:bizflow/features/dashboard/presentation/screens/dashboard_host.dart';
-import 'package:bizflow/features/emenus/presentation/screens/emenus_orders_screen.dart';
-import 'package:bizflow/features/emenus/presentation/screens/emenus_screen.dart';
-import 'package:bizflow/features/licensing/presentation/screens/licensing_screen.dart';
-import 'package:bizflow/features/roasting/presentation/screens/roasting_screen.dart';
-import 'package:bizflow/features/demo_data/presentation/screens/demo_data_manager_screen.dart';
-import 'package:bizflow/features/electronic_scale/presentation/screens/scale_settings_screen.dart';
-import 'package:bizflow/features/delivery/presentation/screens/delivery_screen.dart';
-import 'package:bizflow/features/employees/presentation/screens/employees_screen.dart';
-import 'package:bizflow/features/inventory/presentation/screens/inventory_screen.dart';
-import 'package:bizflow/features/pos_and_sales/presentation/screens/pos_screen.dart';
-import 'package:bizflow/features/purchases_and_suppliers/presentation/screens/purchases_screen.dart';
-import 'package:bizflow/features/reports_and_dashboard/presentation/screens/reports_screen.dart';
-import 'package:bizflow/features/restaurant_and_cafe/presentation/screens/restaurant_screen.dart';
-import 'package:bizflow/features/settings/presentation/screens/backup_and_sync_screen.dart';
-import 'package:bizflow/features/settings/presentation/screens/settings_screen.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/widgets/navigation_shell.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/auth_and_users/presentation/screens/login_screen.dart';
+import 'package:rawaj/features/auth_and_users/presentation/screens/splash_screen.dart';
+import 'package:rawaj/features/auth_and_users/presentation/screens/users_and_roles_screen.dart';
+import 'package:rawaj/features/cash_and_shifts/presentation/screens/cash_and_shifts_screen.dart';
+import 'package:rawaj/features/catalog_and_products/presentation/screens/catalog_screen.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/screens/branches_overview_screen.dart';
+import 'package:rawaj/features/company_and_branches/presentation/screens/company_setup_screen.dart';
+import 'package:rawaj/features/customers/presentation/screens/customers_screen.dart';
+import 'package:rawaj/features/dashboard/presentation/screens/dashboard_host.dart';
+import 'package:rawaj/features/emenus/presentation/screens/emenus_orders_screen.dart';
+import 'package:rawaj/features/emenus/presentation/screens/emenus_screen.dart';
+import 'package:rawaj/features/licensing/presentation/screens/licensing_screen.dart';
+import 'package:rawaj/features/roasting/presentation/screens/roasting_screen.dart';
+import 'package:rawaj/features/demo_data/presentation/screens/demo_data_manager_screen.dart';
+import 'package:rawaj/features/electronic_scale/presentation/screens/scale_settings_screen.dart';
+import 'package:rawaj/features/delivery/presentation/screens/delivery_screen.dart';
+import 'package:rawaj/features/delivery_orders/presentation/screens/delivery_orders_screen.dart';
+import 'package:rawaj/features/employees/presentation/screens/employees_screen.dart';
+import 'package:rawaj/features/inventory/presentation/screens/inventory_screen.dart';
+import 'package:rawaj/features/pos_and_sales/presentation/screens/pos_screen.dart';
+import 'package:rawaj/features/pos_and_sales/presentation/screens/printer_settings_screen.dart';
+import 'package:rawaj/features/purchases_and_suppliers/presentation/screens/purchases_screen.dart';
+import 'package:rawaj/features/reports_and_dashboard/presentation/screens/reports_screen.dart';
+import 'package:rawaj/features/restaurant_and_cafe/presentation/screens/restaurant_screen.dart';
+import 'package:rawaj/features/restaurant_and_cafe/presentation/screens/recipes_screen.dart';
+import 'package:rawaj/features/settings/presentation/screens/backup_and_sync_screen.dart';
+import 'package:rawaj/features/settings/presentation/screens/settings_screen.dart';
 
 /// Declarative GoRouter configuration with onboarding, authentication, and RBAC route guards (Fixes SEC-02).
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -70,6 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final requiredPerm = switch (loc) {
             RouteNames.pos => PermissionKeys.posOperate,
             RouteNames.restaurant => PermissionKeys.restaurantOperate,
+            RouteNames.recipes => PermissionKeys.restaurantManageRecipes,
             RouteNames.purchases => PermissionKeys.purchasesManage,
             RouteNames.cashShifts => PermissionKeys.cashOperate,
             RouteNames.catalog => PermissionKeys.catalogManage,
@@ -77,6 +81,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             RouteNames.customers => PermissionKeys.customersOperate,
             RouteNames.employees => PermissionKeys.employeesManage,
             RouteNames.delivery => PermissionKeys.posOperate,
+            RouteNames.deliveryOrders => PermissionKeys.posOperate,
             RouteNames.reports => PermissionKeys.accountingViewReports,
             RouteNames.usersAndRoles => PermissionKeys.userManage,
             RouteNames.backupAndSync => PermissionKeys.backupManage,
@@ -165,6 +170,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const RestaurantScreen(),
           ),
           GoRoute(
+            path: RouteNames.recipes,
+            builder: (context, state) => RecipesScreen(
+              initialProductId: state.uri.queryParameters['productId'],
+            ),
+          ),
+          GoRoute(
             path: RouteNames.purchases,
             builder: (context, state) => const PurchasesScreen(),
           ),
@@ -193,6 +204,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const DeliveryScreen(),
           ),
           GoRoute(
+            path: RouteNames.deliveryOrders,
+            builder: (context, state) => const DeliveryOrdersScreen(),
+          ),
+          GoRoute(
             path: RouteNames.branches,
             builder: (context, state) => const BranchesOverviewScreen(),
           ),
@@ -211,6 +226,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RouteNames.electronicScale,
             builder: (context, state) => const ScaleSettingsScreen(),
+          ),
+          GoRoute(
+            path: RouteNames.printerSettings,
+            builder: (context, state) => const PrinterSettingsScreen(),
           ),
           GoRoute(
             path: RouteNames.demoDataManager,

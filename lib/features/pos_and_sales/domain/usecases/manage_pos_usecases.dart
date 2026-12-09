@@ -1,11 +1,11 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
-import 'package:bizflow/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/i_receipt_printer_service.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/i_receipt_printer_service.dart';
 
 /// Outcome of a POS checkout or return operation, pairing the committed
 /// `SalesInvoiceEntity` with the optional `ReceiptDocument` or non-fatal `printWarning`.
@@ -227,6 +227,7 @@ class ManagePosUseCases {
       companyNameAr: companyNameAr,
       taxNumber: companyTaxNumber,
       isReprint: false,
+      paymentMode: paymentMode,
     );
 
     return printRes.fold(
@@ -293,6 +294,8 @@ class ManagePosUseCases {
       companyNameAr: companyNameAr,
       taxNumber: companyTaxNumber,
       isReprint: false,
+      // A refund hands cash back, so the drawer opens for it too.
+      paymentMode: PosPaymentMode.cash,
     );
 
     return printRes.fold(

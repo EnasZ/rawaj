@@ -1,9 +1,9 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/password_hasher.dart';
-import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
-import 'package:bizflow/features/auth_and_users/domain/repositories/i_auth_repository.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/password_hasher.dart';
+import 'package:rawaj/features/auth_and_users/domain/entities/user_entity.dart';
+import 'package:rawaj/features/auth_and_users/domain/repositories/i_auth_repository.dart';
 
 /// Authenticates a local user against SQLite credentials using salted PBKDF2-HMAC-SHA256.
 /// Contains zero hardcoded production credentials.

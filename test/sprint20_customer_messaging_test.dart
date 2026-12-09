@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/features/customer_messaging/data/services/message_launcher.dart';
-import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:rawaj/features/customer_messaging/data/services/message_launcher.dart';
+import 'package:rawaj/features/customer_messaging/domain/services/customer_messaging.dart';
 
 void main() {
   group('CustomerMessaging.normalizePhone', () {

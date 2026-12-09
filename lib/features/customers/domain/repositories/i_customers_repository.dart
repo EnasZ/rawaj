@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/customers/domain/entities/customer_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/customers/domain/entities/customer_entities.dart';
 
 abstract interface class ICustomersRepository {
   Future<Either<Failure, List<CustomerEntity>>> listCustomers({

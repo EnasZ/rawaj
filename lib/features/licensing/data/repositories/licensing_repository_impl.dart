@@ -4,13 +4,13 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show QueryRow, Variable;
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/licensing/domain/entities/license_entities.dart';
-import 'package:bizflow/features/licensing/domain/repositories/i_licensing_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/licensing/domain/entities/license_entities.dart';
+import 'package:rawaj/features/licensing/domain/repositories/i_licensing_repository.dart';
 
 /// SQLite + HTTP implementation of the licensing module.
 ///

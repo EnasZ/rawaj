@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/error/failures.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/error/failures.dart';
 
 typedef UserAccessContext = AccessContext;
 

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
+import 'package:rawaj/core/error/failures.dart';
 
 /// Authenticated Encryption Envelope for BizFlow SQLite Backups.
 ///
@@ -190,8 +190,8 @@ class BackupCryptoService {
       return const Left(
         ValidationFailure(
           code: 'ERR_INVALID_ENCRYPTED_HEADER',
-          messageAr: 'الملف لا يحتوي على ترويسة تشفير BizFlow صالحة.',
-          messageEn: 'File does not contain a valid BizFlow encryption header.',
+          messageAr: 'الملف لا يحتوي على ترويسة تشفير RAWAJ صالحة.',
+          messageEn: 'File does not contain a valid RAWAJ encryption header.',
         ),
       );
     }

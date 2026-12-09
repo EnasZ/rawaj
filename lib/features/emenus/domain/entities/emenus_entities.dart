@@ -1,4 +1,4 @@
-import 'package:bizflow/core/config/app_constants.dart';
+import 'package:rawaj/core/config/app_constants.dart';
 
 /// Lifecycle of an order that arrived from the electronic menu.
 ///

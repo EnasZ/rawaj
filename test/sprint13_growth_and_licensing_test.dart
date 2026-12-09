@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/features/emenus/domain/entities/emenus_entities.dart';
-import 'package:bizflow/features/licensing/domain/entities/license_entities.dart';
-import 'package:bizflow/features/roasting/domain/entities/roast_entities.dart';
+import 'package:rawaj/features/emenus/domain/entities/emenus_entities.dart';
+import 'package:rawaj/features/licensing/domain/entities/license_entities.dart';
+import 'package:rawaj/features/roasting/domain/entities/roast_entities.dart';
 
 /// Pure-logic tests for the modules added on top of the existing app:
 /// roasting yield math, the e-menu order status machine, and the license

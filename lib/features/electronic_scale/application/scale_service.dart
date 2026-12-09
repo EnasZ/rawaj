@@ -4,11 +4,11 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/electronic_scale/data/adapters/scale_protocol_parser.dart';
-import 'package:bizflow/features/electronic_scale/domain/entities/scale_entities.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/electronic_scale/data/adapters/scale_protocol_parser.dart';
+import 'package:rawaj/features/electronic_scale/domain/entities/scale_entities.dart';
 
 /// Contract for hardware scale adapters (Serial COM, RS232, TCP/IP Socket, Bluetooth SPP, Mock).
 abstract interface class IScaleHardwareAdapter {

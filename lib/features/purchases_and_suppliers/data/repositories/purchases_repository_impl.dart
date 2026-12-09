@@ -3,18 +3,18 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/database/invoice_number_allocator.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/inventory/data/repositories/inventory_repository_impl.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/inventory/domain/repositories/i_inventory_repository.dart';
-import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
-import 'package:bizflow/features/purchases_and_suppliers/domain/repositories/i_purchases_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/database/invoice_number_allocator.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/inventory/data/repositories/inventory_repository_impl.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/inventory/domain/repositories/i_inventory_repository.dart';
+import 'package:rawaj/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
+import 'package:rawaj/features/purchases_and_suppliers/domain/repositories/i_purchases_repository.dart';
 
 class _PurchaseTxException implements Exception {
   final Failure failure;

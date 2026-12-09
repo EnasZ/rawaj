@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:bizflow/core/widgets/biz_button.dart';
+import 'package:rawaj/core/widgets/biz_button.dart';
 
 /// Reusable confirmation and information dialogs for RAWAJ ERP workflows.
 abstract final class BizDialogs {

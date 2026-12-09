@@ -1,13 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/customers/data/repositories/customers_repository_impl.dart';
-import 'package:bizflow/features/customers/domain/entities/customer_entities.dart';
-import 'package:bizflow/features/customers/domain/repositories/i_customers_repository.dart';
-import 'package:bizflow/features/customers/domain/usecases/manage_customers_usecases.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/customers/data/repositories/customers_repository_impl.dart';
+import 'package:rawaj/features/customers/domain/entities/customer_entities.dart';
+import 'package:rawaj/features/customers/domain/repositories/i_customers_repository.dart';
+import 'package:rawaj/features/customers/domain/usecases/manage_customers_usecases.dart';
 
 final customersRepositoryProvider = Provider<ICustomersRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/features/customers/domain/services/loyalty_calculator.dart';
+import 'package:rawaj/features/customers/domain/services/loyalty_calculator.dart';
 
 void main() {
   group('LoyaltyRule', () {

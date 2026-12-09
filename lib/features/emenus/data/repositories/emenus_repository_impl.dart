@@ -1,15 +1,15 @@
 import 'package:drift/drift.dart' show QueryRow, Variable;
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/emenus/domain/entities/emenus_entities.dart';
-import 'package:bizflow/features/emenus/domain/repositories/i_emenus_repository.dart';
-import 'package:bizflow/features/emenus/domain/services/emenus_slug_policy.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/emenus/domain/entities/emenus_entities.dart';
+import 'package:rawaj/features/emenus/domain/repositories/i_emenus_repository.dart';
+import 'package:rawaj/features/emenus/domain/services/emenus_slug_policy.dart';
 
 /// SQLite implementation of the electronic menu module.
 ///

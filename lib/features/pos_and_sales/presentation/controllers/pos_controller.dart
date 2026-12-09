@@ -1,29 +1,25 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/catalog_and_products/presentation/controllers/catalog_controller.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/customers/domain/entities/customer_entities.dart';
-import 'package:bizflow/features/customers/presentation/controllers/customers_controller.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart'
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/catalog_and_products/presentation/controllers/catalog_controller.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/customers/domain/entities/customer_entities.dart';
+import 'package:rawaj/features/customers/presentation/controllers/customers_controller.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart'
     show WarehouseStockBalanceEntity;
-import 'package:bizflow/features/inventory/presentation/controllers/inventory_controller.dart';
-import 'package:bizflow/features/pos_and_sales/data/repositories/pos_repository_impl.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
-import 'package:bizflow/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/i_receipt_printer_service.dart';
-import 'package:bizflow/features/pos_and_sales/domain/usecases/manage_pos_usecases.dart';
-
-final receiptPrinterServiceProvider =
-    Provider<LocalThermalReceiptPrinterService>((ref) {
-  return LocalThermalReceiptPrinterService();
-});
+import 'package:rawaj/features/inventory/presentation/controllers/inventory_controller.dart';
+import 'package:rawaj/features/pos_and_sales/data/repositories/pos_repository_impl.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/features/pos_and_sales/domain/repositories/i_pos_repository.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/i_receipt_printer_service.dart';
+import 'package:rawaj/features/pos_and_sales/domain/usecases/manage_pos_usecases.dart';
+import 'package:rawaj/features/pos_and_sales/presentation/controllers/printer_controller.dart';
 
 final posRepositoryProvider = Provider<IPosRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -239,7 +235,14 @@ class PosController extends AsyncNotifier<PosState> {
   Future<PosState> build() async {
     final user = ref.watch(authControllerProvider).valueOrNull;
     final ctx = user?.toAccessContext() ?? _resolveAccessContext();
-    return _loadWorkspace(ctx, cashierName: user?.fullName ?? 'كاشير النظام');
+    return _loadWorkspace(
+      ctx,
+      cashierName: user?.fullName ?? 'كاشير النظام',
+      // The branch the employee chose at login. Without it the POS fell back to
+      // whichever warehouse the company created first, so a cashier standing in
+      // a second branch opened the main branch's warehouse and products.
+      preferredBranchId: user?.defaultBranchId,
+    );
   }
 
   Future<PosState> _loadWorkspace(

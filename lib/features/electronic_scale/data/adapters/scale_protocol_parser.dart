@@ -1,5 +1,5 @@
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/features/electronic_scale/domain/entities/scale_entities.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/features/electronic_scale/domain/entities/scale_entities.dart';
 
 /// Parsed result of an EAN-13 weight-embedded scale barcode (Prefix 20..29).
 class ParsedWeightBarcode {

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/demo_data/application/demo_data_manager_service.dart';
-import 'package:bizflow/features/demo_data/application/device_data_tools_service.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/demo_data/application/demo_data_manager_service.dart';
+import 'package:rawaj/features/demo_data/application/device_data_tools_service.dart';
 
 /// Reset and large-dataset tools: wipes this device's records and loads the
 /// packaged demo dataset. Both actions print what they did.

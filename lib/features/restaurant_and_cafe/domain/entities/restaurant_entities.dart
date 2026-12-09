@@ -1,5 +1,5 @@
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
 
 /// Dining Table Occupancy & Status Lifecycle.
 enum DiningTableStatus {

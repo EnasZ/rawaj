@@ -6,9 +6,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
 
 /// Core Drift Table Mixin enforcing Company isolation, soft-deletes,
 /// and offline synchronization metadata across all mutable business tables.
@@ -70,14 +70,20 @@ class AppDatabase extends GeneratedDatabase {
 
   /// Direct synchronous SQLite handle used by deterministic batch seeders
   /// ([DemoDataManagerService]) and synchronous unit tests.
+  /// Direct synchronous SQLite handle over the same connection the app uses.
+  ///
+  /// Available only when the handle was captured at open time
+  /// ([AppDatabase.forTesting] and [AppDatabase.openFileAt]). It never opens a
+  /// detached database: a missing handle is a programming error, not a signal to
+  /// invent an empty one, because writes to an invented database are silently lost.
   sqlite.Database get rawDb {
-    var db = _rawSqliteDb;
+    final db = _rawSqliteDb;
     if (db == null) {
-      db = sqlite.sqlite3.openInMemory();
-      db.execute('PRAGMA foreign_keys = ON;');
-      _rawSqliteDb = db;
+      throw StateError(
+        'rawDb is unavailable: this AppDatabase was built with an external '
+        'QueryExecutor. Use AppDatabase.forTesting() or AppDatabase.openFileAt().',
+      );
     }
-    _ensureRawDemoTablesExist(db);
     return db;
   }
 
@@ -85,434 +91,6 @@ class AppDatabase extends GeneratedDatabase {
   Future<void> initializeDatabase() async {
     await customSelect('SELECT 1').get();
     final _ = rawDb;
-  }
-
-  static void _ensureRawDemoTablesExist(sqlite.Database db) {
-    db.execute('''
-      CREATE TABLE IF NOT EXISTS companies (
-        id TEXT PRIMARY KEY NOT NULL,
-        code TEXT NOT NULL UNIQUE,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        tax_number TEXT,
-        commercial_registration TEXT,
-        phone TEXT,
-        email TEXT,
-        address TEXT,
-        base_currency TEXT NOT NULL DEFAULT 'SAR',
-        currency_code TEXT DEFAULT 'SAR',
-        fiscal_year_start_month INTEGER DEFAULT 1,
-        allow_negative_stock INTEGER NOT NULL DEFAULT 1,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        deleted_at INTEGER,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS branches (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        city TEXT,
-        phone TEXT,
-        address TEXT,
-        invoice_prefix TEXT NOT NULL DEFAULT 'INV',
-        is_main_branch INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        deleted_at INTEGER
-      );
-      CREATE TABLE IF NOT EXISTS warehouses (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        is_primary_for_branch INTEGER NOT NULL DEFAULT 1,
-        is_default_pos_warehouse INTEGER NOT NULL DEFAULT 1,
-        allow_negative_stock INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        deleted_at INTEGER
-      );
-      CREATE TABLE IF NOT EXISTS roles (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        is_system_role INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        default_branch_id TEXT,
-        role_id TEXT,
-        username TEXT NOT NULL,
-        full_name TEXT NOT NULL,
-        password_hash TEXT,
-        password_salt TEXT,
-        pin_hash TEXT,
-        is_owner INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS user_roles (
-        user_id TEXT NOT NULL,
-        role_id TEXT NOT NULL,
-        assigned_at INTEGER NOT NULL,
-        PRIMARY KEY (user_id, role_id)
-      );
-      CREATE TABLE IF NOT EXISTS user_branch_access (
-        id TEXT,
-        company_id TEXT,
-        user_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        is_default INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER
-      );
-      CREATE TABLE IF NOT EXISTS categories (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        parent_id TEXT,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        deleted_at INTEGER,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS units_of_measure (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        allow_decimal_qty INTEGER NOT NULL DEFAULT 0,
-        is_decimal_allowed INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        deleted_at INTEGER,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS products (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        category_id TEXT,
-        base_unit_id TEXT NOT NULL,
-        sku TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        description TEXT,
-        product_type TEXT NOT NULL DEFAULT 'STANDARD',
-        track_inventory INTEGER NOT NULL DEFAULT 1,
-        has_variants INTEGER NOT NULL DEFAULT 0,
-        track_expiry INTEGER NOT NULL DEFAULT 0,
-        sale_price_minor INTEGER NOT NULL DEFAULT 0,
-        cost_price_minor INTEGER NOT NULL DEFAULT 0,
-        average_cost_minor INTEGER NOT NULL DEFAULT 0,
-        tax_rate_bps INTEGER NOT NULL DEFAULT 1500,
-        is_tax_inclusive INTEGER NOT NULL DEFAULT 1,
-        reorder_level_scaled INTEGER NOT NULL DEFAULT 0,
-        min_stock_level_scaled INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        deleted_at INTEGER,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS product_barcodes (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        variant_id TEXT,
-        unit_id TEXT,
-        barcode TEXT NOT NULL,
-        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
-        unit_purchase_price_minor INTEGER NOT NULL DEFAULT 0,
-        unit_sale_price_minor INTEGER NOT NULL DEFAULT 0,
-        is_primary INTEGER NOT NULL DEFAULT 1,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER,
-        deleted_at INTEGER,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS product_units (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        unit_id TEXT NOT NULL,
-        conversion_factor_scaled INTEGER NOT NULL DEFAULT 10000,
-        sale_price_minor INTEGER NOT NULL DEFAULT 0,
-        cost_price_minor INTEGER NOT NULL DEFAULT 0,
-        barcode TEXT,
-        is_default_sale_unit INTEGER NOT NULL DEFAULT 0,
-        is_default_purchase_unit INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS product_variants (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        variant_code TEXT NOT NULL DEFAULT 'DEFAULT',
-        name_ar TEXT,
-        name_en TEXT,
-        size_label TEXT,
-        color_label TEXT,
-        attributes_json TEXT NOT NULL DEFAULT '{}',
-        purchase_price_minor INTEGER NOT NULL DEFAULT 0,
-        sale_price_minor INTEGER NOT NULL DEFAULT 0,
-        min_sale_price_minor INTEGER NOT NULL DEFAULT 0,
-        wholesale_price_minor INTEGER NOT NULL DEFAULT 0,
-        reorder_level_scaled INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER,
-        updated_at INTEGER,
-        deleted_at INTEGER,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS stock_balances (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        warehouse_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        variant_id TEXT,
-        quantity_on_hand_scaled INTEGER NOT NULL DEFAULT 0,
-        reserved_quantity_scaled INTEGER NOT NULL DEFAULT 0,
-        weighted_avg_cost_scaled INTEGER NOT NULL DEFAULT 0,
-        average_cost_minor INTEGER NOT NULL DEFAULT 0,
-        last_movement_at INTEGER,
-        updated_at INTEGER NOT NULL,
-        sync_version INTEGER NOT NULL DEFAULT 1,
-        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
-      );
-      CREATE TABLE IF NOT EXISTS stock_movements (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS stock_adjustments (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS stock_adjustment_lines (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS stock_transfers (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        transfer_number TEXT NOT NULL,
-        from_branch_id TEXT NOT NULL,
-        from_warehouse_id TEXT NOT NULL,
-        to_branch_id TEXT NOT NULL,
-        to_warehouse_id TEXT NOT NULL,
-        status TEXT NOT NULL,
-        transfer_date INTEGER NOT NULL,
-        notes TEXT,
-        created_by TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS stock_transfer_lines (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS stock_count_sessions (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS stock_count_lines (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS cashboxes (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        current_balance_minor INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS cash_shifts (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        cashbox_id TEXT NOT NULL,
-        opened_by_user_id TEXT NOT NULL,
-        shift_number TEXT NOT NULL,
-        status TEXT NOT NULL,
-        opened_at INTEGER NOT NULL,
-        opening_cash_minor INTEGER NOT NULL DEFAULT 0,
-        expected_closing_cash_minor INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS expense_categories (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS cash_movements (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS suppliers (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        phone TEXT,
-        tax_number TEXT,
-        current_balance_minor INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS purchase_invoices (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        warehouse_id TEXT NOT NULL,
-        supplier_id TEXT NOT NULL,
-        invoice_number TEXT NOT NULL,
-        status TEXT NOT NULL,
-        payment_type TEXT NOT NULL,
-        invoice_date INTEGER NOT NULL,
-        subtotal_minor INTEGER NOT NULL DEFAULT 0,
-        discount_total_minor INTEGER NOT NULL DEFAULT 0,
-        tax_total_minor INTEGER NOT NULL DEFAULT 0,
-        total_amount_minor INTEGER NOT NULL DEFAULT 0,
-        paid_amount_minor INTEGER NOT NULL DEFAULT 0,
-        remaining_amount_minor INTEGER NOT NULL DEFAULT 0,
-        created_by TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS purchase_invoice_items (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        purchase_invoice_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        unit_id TEXT NOT NULL,
-        quantity_scaled INTEGER NOT NULL,
-        base_quantity_scaled INTEGER NOT NULL,
-        unit_cost_minor INTEGER NOT NULL,
-        discount_amount_minor INTEGER NOT NULL DEFAULT 0,
-        tax_amount_minor INTEGER NOT NULL DEFAULT 0,
-        line_total_minor INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS supplier_payments (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS purchase_returns (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS purchase_return_items (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS customers (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT,
-        code TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        name_en TEXT,
-        phone TEXT,
-        tax_number TEXT,
-        credit_limit_minor INTEGER NOT NULL DEFAULT 0,
-        current_balance_minor INTEGER NOT NULL DEFAULT 0,
-        opening_balance_minor INTEGER NOT NULL DEFAULT 0,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS sales_invoices (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        warehouse_id TEXT NOT NULL,
-        customer_id TEXT,
-        invoice_number TEXT NOT NULL,
-        status TEXT NOT NULL,
-        payment_type TEXT NOT NULL,
-        payment_status TEXT NOT NULL,
-        invoice_date INTEGER NOT NULL,
-        subtotal_minor INTEGER NOT NULL DEFAULT 0,
-        discount_total_minor INTEGER NOT NULL DEFAULT 0,
-        tax_total_minor INTEGER NOT NULL DEFAULT 0,
-        total_amount_minor INTEGER NOT NULL DEFAULT 0,
-        paid_amount_minor INTEGER NOT NULL DEFAULT 0,
-        remaining_amount_minor INTEGER NOT NULL DEFAULT 0,
-        total_cost_minor INTEGER NOT NULL DEFAULT 0,
-        gross_profit_minor INTEGER NOT NULL DEFAULT 0,
-        notes TEXT,
-        created_by TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS sales_invoice_items (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        sales_invoice_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        unit_id TEXT NOT NULL,
-        quantity_scaled INTEGER NOT NULL,
-        base_quantity_scaled INTEGER NOT NULL,
-        unit_price_minor INTEGER NOT NULL,
-        unit_cost_at_sale_minor INTEGER NOT NULL DEFAULT 0,
-        discount_amount_minor INTEGER NOT NULL DEFAULT 0,
-        tax_amount_minor INTEGER NOT NULL DEFAULT 0,
-        line_total_minor INTEGER NOT NULL,
-        line_profit_minor INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS sales_payments (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS sales_returns (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS sales_return_items (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS customer_receipts (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS customer_ledger_entries (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS employees (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        employee_code TEXT NOT NULL,
-        full_name TEXT NOT NULL,
-        phone TEXT,
-        job_title TEXT,
-        department TEXT,
-        hire_date INTEGER,
-        salary_type TEXT,
-        base_salary_minor INTEGER NOT NULL DEFAULT 0,
-        current_balance_minor INTEGER NOT NULL DEFAULT 0,
-        status TEXT,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS employee_attendance (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS employee_financial_transactions (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS recipes (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS recipe_ingredients (id TEXT PRIMARY KEY, recipe_id TEXT);
-      CREATE TABLE IF NOT EXISTS wastage_records (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS dining_sections (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        name_ar TEXT NOT NULL,
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS dining_tables (
-        id TEXT PRIMARY KEY NOT NULL,
-        company_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        section_id TEXT NOT NULL,
-        table_number TEXT NOT NULL,
-        seats_capacity INTEGER NOT NULL DEFAULT 4,
-        status TEXT NOT NULL DEFAULT 'AVAILABLE',
-        is_active INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS restaurant_orders (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS restaurant_order_items (id TEXT PRIMARY KEY, company_id TEXT);
-      CREATE TABLE IF NOT EXISTS kitchen_tickets (id TEXT PRIMARY KEY, company_id TEXT);
-    ''');
   }
 
   static QueryExecutor _openDefault() {
@@ -598,6 +176,9 @@ class AppDatabase extends GeneratedDatabase {
           if (from < 13) {
             await _migrateToV13();
           }
+          if (from < 18) {
+            await _migrateToV18();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON;');
@@ -677,12 +258,10 @@ class AppDatabase extends GeneratedDatabase {
       );
     ''');
 
-    // NOTE (P0-3 fix): this DDL previously diverged from
-    // `_ensureRawDemoTablesExist` — `commercial_registration`, `currency_code`,
-    // `fiscal_year_start_month`, `phone`, `email` and `address` existed only in
-    // the demo DDL, so any writer touching them failed with
-    // "table companies has no column named ...". Both definitions are now
-    // identical, and `_ensureCompanyProfileColumns` backfills existing DBs.
+    // NOTE: this DDL used to be duplicated by a stale `_ensureRawDemoTablesExist`
+    // block in this file that declared the same table names with different
+    // columns, silently skipped by `CREATE TABLE IF NOT EXISTS`. That block is
+    // gone; this is the single definition of the schema.
     await customStatement('''
       CREATE TABLE IF NOT EXISTS companies (
         id TEXT PRIMARY KEY NOT NULL,
@@ -2486,6 +2065,89 @@ class AppDatabase extends GeneratedDatabase {
       'CREATE INDEX IF NOT EXISTS idx_delivery_assignments_rep ON delivery_assignments(company_id, rep_id, assigned_at DESC);',
     );
 
+    // Delivery orders handed to an outside shipping company. Separate from
+    // `delivery_reps`: here the carrier is a company with a tracking number,
+    // and the order carries its own customer, address and prices. Totals are
+    // always `subtotal + shipping`, written once by the repository.
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS shipping_companies (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        name_ar TEXT NOT NULL,
+        phone TEXT,
+        notes TEXT,
+        tracking_prefix TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id)
+      );
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_shipping_companies_company ON shipping_companies(company_id, is_active, name_ar);',
+    );
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS delivery_orders (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        order_number TEXT NOT NULL,
+        order_date INTEGER NOT NULL,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        delivery_address TEXT NOT NULL,
+        subtotal_minor INTEGER NOT NULL DEFAULT 0,
+        shipping_minor INTEGER NOT NULL DEFAULT 0,
+        total_minor INTEGER NOT NULL DEFAULT 0,
+        payment_method TEXT NOT NULL DEFAULT 'COD',
+        status TEXT NOT NULL DEFAULT 'NEW',
+        shipping_company_id TEXT,
+        tracking_number TEXT,
+        notes TEXT,
+        handed_over_at INTEGER,
+        closed_at INTEGER,
+        idempotency_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+        UNIQUE(company_id, id),
+        UNIQUE(company_id, order_number),
+        UNIQUE(company_id, idempotency_key)
+      );
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_delivery_orders_status ON delivery_orders(company_id, status, order_date DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_delivery_orders_shipper ON delivery_orders(company_id, shipping_company_id, handed_over_at DESC);',
+    );
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS delivery_order_lines (
+        id TEXT PRIMARY KEY NOT NULL,
+        company_id TEXT NOT NULL,
+        order_id TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        product_id TEXT,
+        product_name TEXT NOT NULL,
+        unit_price_minor INTEGER NOT NULL DEFAULT 0,
+        quantity_scaled INTEGER NOT NULL DEFAULT 10000,
+        line_total_minor INTEGER NOT NULL DEFAULT 0,
+        note TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(company_id, id),
+        FOREIGN KEY (company_id, order_id) REFERENCES delivery_orders(company_id, id) ON DELETE CASCADE
+      );
+    ''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_delivery_order_lines_order ON delivery_order_lines(company_id, order_id, position);',
+    );
+
     await customStatement('''
       CREATE TABLE IF NOT EXISTS employee_attendance (
         id TEXT PRIMARY KEY NOT NULL,
@@ -3064,6 +2726,16 @@ class AppDatabase extends GeneratedDatabase {
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_license_devices_company ON license_devices(company_id, status);',
     );
+  }
+
+  /// Schema v18 migration: additive only, for the delivery-orders module
+  /// (shipping companies, delivery orders and their lines).
+  ///
+  /// The three tables are created by `_createAllTables`, which also runs on
+  /// every open through `beforeOpen`, so an existing database gets them without
+  /// losing a row: nothing is dropped, renamed or rewritten here.
+  Future<void> _migrateToV18() async {
+    await _createAllTables();
   }
 
   /// Schema v13 migration: additive only. The new tables are created by

@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/features/emenus/domain/services/emenus_slug_policy.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/sale_sync_totals.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/features/emenus/domain/services/emenus_slug_policy.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/sale_sync_totals.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 void main() {
   group('SyncCadencePolicy', () {

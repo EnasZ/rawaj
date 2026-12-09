@@ -1,10 +1,10 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
-import 'package:bizflow/features/purchases_and_suppliers/domain/repositories/i_purchases_repository.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
+import 'package:rawaj/features/purchases_and_suppliers/domain/repositories/i_purchases_repository.dart';
 
 /// Domain UseCases for Sprint 6 Purchases, Suppliers, Stock Receiving,
 /// Purchase Returns, and Supplier Payments.

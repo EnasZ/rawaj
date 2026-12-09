@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/features/settings/domain/entities/app_settings_entity.dart';
-import 'package:bizflow/features/settings/domain/repositories/i_settings_repository.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/features/settings/domain/entities/app_settings_entity.dart';
+import 'package:rawaj/features/settings/domain/repositories/i_settings_repository.dart';
 
 /// SQLite-backed implementation of [ISettingsRepository].
 /// Persists key/value settings in `app_settings` so settings survive app restarts.
@@ -84,6 +84,33 @@ class SettingsRepositoryImpl implements ISettingsRepository {
           code: 'ERR_SETTINGS_SAVE',
           messageAr: 'تعذر حفظ الإعدادات المحلية في قاعدة البيانات.',
           messageEn: 'Failed to persist local settings in SQLite: $e',
+        ),
+      );
+    }
+  }
+
+  /// The keys [saveSettings] writes when a tenant is selected. They are the only
+  /// persisted trace of "which company and branch this device was last on";
+  /// they are session state, not business data and not licence state.
+  static const List<String> sessionSelectionKeys = <String>[
+    'active_company_id',
+    'active_branch_id',
+  ];
+
+  @override
+  Future<Either<Failure, Unit>> clearSessionSelection() async {
+    try {
+      await _db.customStatement(
+        'DELETE FROM app_settings '
+        "WHERE key IN ('active_company_id', 'active_branch_id');",
+      );
+      return const Right(unit);
+    } catch (e) {
+      return Left(
+        DatabaseFailure(
+          code: 'ERR_SETTINGS_CLEAR_SESSION',
+          messageAr: 'تعذر مسح بيانات الجلسة المحفوظة.',
+          messageEn: 'Failed to clear the stored session selection: $e',
         ),
       );
     }

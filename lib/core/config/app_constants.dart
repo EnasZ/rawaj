@@ -7,7 +7,10 @@ abstract final class AppConstants {
   /// Coffee Roasting (roast profiles, batches, yield & green-bean consumption),
   /// Electronic Menu (menus, sections, items, orders, order timeline) and
   /// License / Device Binding (license state and activated device registry).
-  static const int schemaVersion = 17;
+  ///
+  /// Incremented to 18 for Delivery Orders: shipping companies, the orders
+  /// handed to them and the order lines. Additive only; see `_migrateToV18`.
+  static const int schemaVersion = 18;
 
   /// Default currency code for new companies (can be changed during setup).
   static const String defaultCurrency = 'SAR';

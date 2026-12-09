@@ -1,5 +1,5 @@
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/features/auth_and_users/domain/entities/user_entity.dart';
 
 /// Domain Entities for Company, Branch, Warehouse, and Audit Logs.
 class CompanyEntity {

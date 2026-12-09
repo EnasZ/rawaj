@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/features/auth_and_users/data/repositories/auth_repository_impl.dart';
-import 'package:bizflow/features/auth_and_users/domain/entities/user_entity.dart';
-import 'package:bizflow/features/auth_and_users/domain/repositories/i_auth_repository.dart';
-import 'package:bizflow/features/auth_and_users/domain/usecases/login_user_usecase.dart';
-import 'package:bizflow/features/auth_and_users/domain/usecases/manage_users_and_roles_usecases.dart';
-import 'package:bizflow/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/features/auth_and_users/data/repositories/auth_repository_impl.dart';
+import 'package:rawaj/features/auth_and_users/domain/entities/user_entity.dart';
+import 'package:rawaj/features/auth_and_users/domain/repositories/i_auth_repository.dart';
+import 'package:rawaj/features/auth_and_users/domain/usecases/login_user_usecase.dart';
+import 'package:rawaj/features/auth_and_users/domain/usecases/manage_users_and_roles_usecases.dart';
+import 'package:rawaj/features/settings/presentation/controllers/settings_controller.dart';
 
 final authRepositoryProvider = Provider<IAuthRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -34,6 +34,11 @@ final authControllerProvider =
 class AuthController extends AsyncNotifier<UserEntity?> {
   @override
   Future<UserEntity?> build() async {
+    // The app never resumes a session by itself. The stored company/branch
+    // selection is dropped as the auth state is created, so a launch always
+    // lands on the login screen and the employee picks the branch they are
+    // working in instead of being dropped into whatever was used last.
+    await ref.read(settingsControllerProvider.notifier).clearStoredSession();
     return null;
   }
 

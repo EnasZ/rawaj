@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/features/customer_messaging/data/services/message_launcher.dart';
-import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/features/customer_messaging/data/services/message_launcher.dart';
+import 'package:rawaj/features/customer_messaging/domain/services/customer_messaging.dart';
 
 /// A small send action that opens the customer's own WhatsApp or SMS app with
 /// the message already written.

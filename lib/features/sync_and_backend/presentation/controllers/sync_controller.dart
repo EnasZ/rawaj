@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/sync_and_backend/data/repositories/sync_repository_impl.dart';
-import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
-import 'package:bizflow/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/sync_and_backend/data/repositories/sync_repository_impl.dart';
+import 'package:rawaj/features/sync_and_backend/domain/entities/sync_entities.dart';
+import 'package:rawaj/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 class MultiBranchSyncState {
   final SyncDiagnosticsSummary diagnostics;

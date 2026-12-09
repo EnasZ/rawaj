@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
-import 'package:bizflow/features/restaurant_and_cafe/presentation/controllers/restaurant_controller.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/restaurant_and_cafe/presentation/controllers/restaurant_controller.dart';
 
 class RestaurantScreen extends ConsumerStatefulWidget {
   const RestaurantScreen({super.key});
@@ -869,6 +870,23 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
   // ===========================================================================
   // TAB 4: RECIPES (BOM), INGREDIENT CONVERSIONS & KITCHEN WASTE
   // ===========================================================================
+  /// Recipes are edited in exactly one place: the توليفات screen. This tab
+  /// only shows them, and sends her there for the product she picked.
+  bool _canManageRecipes() {
+    final user = ref.read(authControllerProvider).valueOrNull;
+    if (user == null) return false;
+    if (user.roleCode == RoleCodes.owner) return true;
+    return user.permissions.contains(PermissionKeys.restaurantManageRecipes);
+  }
+
+  void _openRecipeEditorFor(String? productId) {
+    if (productId == null || productId.isEmpty) {
+      context.push(RouteNames.recipes);
+      return;
+    }
+    context.push('${RouteNames.recipes}?productId=$productId');
+  }
+
   Widget _buildRecipesAndWasteTab(
     BuildContext context,
     RestaurantWorkspaceState ws,
@@ -891,9 +909,11 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
               spacing: 8,
               children: [
                 FilledButton.icon(
-                  onPressed: () => _showRecipeEditorDialog(context, ws),
+                  onPressed: _canManageRecipes()
+                      ? () => context.push(RouteNames.recipes)
+                      : null,
                   icon: const Icon(Icons.menu_book_rounded),
-                  label: const Text('تعريف / تعديل وصفة صنف (BOM)'),
+                  label: const Text('تعريف / تعديل توليفة صنف'),
                 ),
                 FilledButton.tonalIcon(
                   onPressed: () => _showRecordWasteDialog(context, ws),
@@ -910,7 +930,7 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
             child: Padding(
               padding: EdgeInsets.all(BizDesignTokens.spaceLg),
               child: Text(
-                'لم يتم تعريف وصفات بعد. تُخصم مكونات الوصفة تلقائياً عند إرسال الطلب للمطبخ مع احتساب معاملات تحويل الوحدات ونسبة الهدر المعياري.',
+                'لم يتم تعريف توليفات بعد. التوليفة بتتعرّف من شاشة التوليفات، ومكوناتها بتتخصم من المخزن مع البيع من الكاشير ومع إرسال الطلب للمطبخ.',
               ),
             ),
           )
@@ -926,13 +946,22 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '${rec.productNameAr} (${rec.nameAr})',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
+                        Expanded(
+                          child: Text(
+                            '${rec.productNameAr} (${rec.nameAr})',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
+                        if (_canManageRecipes())
+                          IconButton(
+                            tooltip: 'تعديل التوليفة',
+                            onPressed: () =>
+                                _openRecipeEditorFor(rec.productId),
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                          ),
                         Text(
                           'سعر البيع: ${_fmtMoney(rec.salePriceMinor, ws.currencyCode)} | تكلفة الوصفة: ${_fmtMoney(rec.estimatedUnitFoodCostMinor, ws.currencyCode)} (${rec.foodCostPercent.toStringAsFixed(1)}%)',
                           style: const TextStyle(
@@ -1665,197 +1694,6 @@ class _RestaurantScreenState extends ConsumerState<RestaurantScreen>
             child: const Text('تأكيد نقل الطاولة'),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showRecipeEditorDialog(
-    BuildContext context,
-    RestaurantWorkspaceState ws,
-  ) {
-    if (ws.menuProducts.length < 2) return;
-    var selectedMenuProd = ws.menuProducts.first;
-    var selectedIngProd = ws.menuProducts.last;
-    final recipeNameCtrl = TextEditingController(
-      text: 'وصفة تحضير ${selectedMenuProd.product.nameAr}',
-    );
-    final yieldCtrl = TextEditingController(text: '1');
-    final ingQtyCtrl = TextEditingController(text: '1');
-    final wastagePctCtrl = TextEditingController(text: '5');
-    final notesCtrl = TextEditingController();
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            title: const Text('تعريف / تعديل وصفة صنف (BOM)'),
-            content: SizedBox(
-              width: 500,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: selectedMenuProd.product.id,
-                      decoration: const InputDecoration(
-                        labelText: 'الصنف الرئيسي في قائمة الطعام',
-                      ),
-                      items: ws.menuProducts
-                          .map(
-                            (p) => DropdownMenuItem(
-                              value: p.product.id,
-                              child: Text(
-                                p.product.nameAr,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() {
-                            selectedMenuProd = ws.menuProducts
-                                .firstWhere((p) => p.product.id == val);
-                            recipeNameCtrl.text =
-                                'وصفة تحضير ${selectedMenuProd.product.nameAr}';
-                          });
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: recipeNameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'اسم الوصفة المعيارية',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: yieldCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'كمية الإنتاج المعيارية للوصفة (Yield)',
-                      ),
-                    ),
-                    const Divider(height: 24),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: selectedIngProd.product.id,
-                      decoration: const InputDecoration(
-                        labelText: 'المكون الخام الأساسي (المخصوم من المستودع)',
-                      ),
-                      items: ws.menuProducts
-                          .map(
-                            (p) => DropdownMenuItem(
-                              value: p.product.id,
-                              child: Text(
-                                p.product.nameAr,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() {
-                            selectedIngProd = ws.menuProducts
-                                .firstWhere((p) => p.product.id == val);
-                          });
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: ingQtyCtrl,
-                            keyboardType:
-                                const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'كمية المكون لكل دفعة',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: wastagePctCtrl,
-                            keyboardType:
-                                const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'نسبة الهدر المعياري (%)',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: notesCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'ملاحظات التحضير (اختياري)',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final menuVar = selectedMenuProd.variants.firstOrNull;
-                  final ingVar = selectedIngProd.variants.firstOrNull;
-                  if (menuVar == null || ingVar == null) return;
-
-                  final yieldQty = double.tryParse(yieldCtrl.text) ?? 1.0;
-                  final ingQty = double.tryParse(ingQtyCtrl.text) ?? 1.0;
-                  final wastagePct =
-                      double.tryParse(wastagePctCtrl.text) ?? 0.0;
-
-                  ref.read(restaurantControllerProvider.notifier).saveRecipe(
-                        productId: selectedMenuProd.product.id,
-                        variantId: menuVar.id,
-                        nameAr: recipeNameCtrl.text.trim(),
-                        yieldQuantityScaled:
-                            (yieldQty * AppConstants.quantityScaleFactor)
-                                .round(),
-                        prepNotes: notesCtrl.text.trim().isEmpty
-                            ? null
-                            : notesCtrl.text.trim(),
-                        ingredients: [
-                          RecipeIngredientInput(
-                            ingredientProductId: selectedIngProd.product.id,
-                            ingredientVariantId: ingVar.id,
-                            ingredientUnitId:
-                                selectedIngProd.product.baseUnitId,
-                            conversionFactorScaled:
-                                AppConstants.quantityScaleFactor,
-                            quantityScaled:
-                                (ingQty * AppConstants.quantityScaleFactor)
-                                    .round(),
-                            wastagePercentBps: (wastagePct * 100).round(),
-                          ),
-                        ],
-                      );
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text('حفظ الوصفة واعتماد التكلفة'),
-              ),
-            ],
-          );
-        },
       ),
     );
   }

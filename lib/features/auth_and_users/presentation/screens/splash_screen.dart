@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
 
 /// Official RAWAJ Splash Screen matching the top-left reference panel:
 /// Soft silver-blue & ice-white wave backdrop, centered R monogram,

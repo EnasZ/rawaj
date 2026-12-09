@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/password_hasher.dart';
-import 'package:bizflow/features/auth_and_users/data/repositories/auth_repository_impl.dart';
-import 'package:bizflow/features/auth_and_users/domain/usecases/login_user_usecase.dart';
-import 'package:bizflow/features/company_and_branches/data/repositories/company_repository_impl.dart';
-import 'package:bizflow/features/company_and_branches/domain/usecases/setup_initial_company_usecase.dart';
-import 'package:bizflow/features/settings/data/repositories/settings_repository_impl.dart';
-import 'package:bizflow/features/settings/domain/entities/app_settings_entity.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/password_hasher.dart';
+import 'package:rawaj/features/auth_and_users/data/repositories/auth_repository_impl.dart';
+import 'package:rawaj/features/auth_and_users/domain/usecases/login_user_usecase.dart';
+import 'package:rawaj/features/company_and_branches/data/repositories/company_repository_impl.dart';
+import 'package:rawaj/features/company_and_branches/domain/usecases/setup_initial_company_usecase.dart';
+import 'package:rawaj/features/settings/data/repositories/settings_repository_impl.dart';
+import 'package:rawaj/features/settings/domain/entities/app_settings_entity.dart';
 
 void main() {
   group('Sprint 1 Foundation — Security, Settings & Multi-Company SQLite Tests', () {

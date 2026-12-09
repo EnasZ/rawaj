@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/invoice_numbering.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/invoice_numbering.dart';
 
 /// Allocates offline document numbers from the device's own counter.
 ///

@@ -1,17 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/company_and_branches/domain/entities/company_entity.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
-import 'package:bizflow/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
-import 'package:bizflow/features/purchases_and_suppliers/presentation/controllers/purchases_controller.dart';
-import 'package:bizflow/features/reports_and_dashboard/data/repositories/reports_repository_impl.dart';
-import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
-import 'package:bizflow/features/reports_and_dashboard/domain/repositories/i_reports_repository.dart';
-import 'package:bizflow/features/reports_and_dashboard/domain/services/i_report_export_service.dart';
-import 'package:bizflow/features/reports_and_dashboard/domain/usecases/generate_reports_usecases.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/company_and_branches/domain/entities/company_entity.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/features/purchases_and_suppliers/domain/entities/purchase_entities.dart';
+import 'package:rawaj/features/purchases_and_suppliers/presentation/controllers/purchases_controller.dart';
+import 'package:rawaj/features/reports_and_dashboard/data/repositories/reports_repository_impl.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/entities/report_entities.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/repositories/i_reports_repository.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/services/i_report_export_service.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/usecases/generate_reports_usecases.dart';
 
 final reportsRepositoryProvider = Provider<IReportsRepository>((ref) {
   return ReportsRepositoryImpl(ref.watch(appDatabaseProvider));

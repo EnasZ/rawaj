@@ -3,12 +3,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/sync_and_backend/data/repositories/sync_repository_impl.dart';
-import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/sync_and_backend/data/repositories/sync_repository_impl.dart';
+import 'package:rawaj/features/sync_and_backend/domain/entities/sync_entities.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
 
 void main() {
   late AppDatabase dbBranch1;

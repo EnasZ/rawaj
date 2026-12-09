@@ -1,5 +1,5 @@
-import 'package:bizflow/core/error/exceptions.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
+import 'package:rawaj/core/error/exceptions.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
 
 /// Scope mode for viewing and operating across branches in RAWAJ.
 enum BranchVisibilityScopeMode {

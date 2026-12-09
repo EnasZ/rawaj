@@ -1,4 +1,4 @@
-import 'package:bizflow/core/config/app_constants.dart';
+import 'package:rawaj/core/config/app_constants.dart';
 
 /// Lifecycle of a coffee roast batch.
 /// DRAFT -> ROASTING -> COOLING -> COMPLETED, or CANCELLED from any

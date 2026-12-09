@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/app.dart';
+import 'package:rawaj/app.dart';
 
 /// BizFlow — Application Entry Point
 /// Targets: Windows Desktop (x64) & Android (API 26+)

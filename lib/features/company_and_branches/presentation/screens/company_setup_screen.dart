@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/company_and_branches/domain/usecases/setup_initial_company_usecase.dart';
-import 'package:bizflow/features/company_and_branches/presentation/controllers/company_controller.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_text_field.dart';
+import 'package:rawaj/features/company_and_branches/domain/usecases/setup_initial_company_usecase.dart';
+import 'package:rawaj/features/company_and_branches/presentation/controllers/company_controller.dart';
 
 /// Initial Company Setup Screen (First-Run Onboarding) styled with RAWAJ Glassmorphism.
 /// Creates the Company, Main Branch, Default Warehouse, and Owner account atomically.

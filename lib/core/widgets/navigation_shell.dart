@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
 
 /// Responsive & Permission-Aware Navigation Shell for رَواج | RAWAJ:
 /// - Windows Desktop (>= 1100px): Collapsible RawajSidebar (expanded by default, user-collapsible).
@@ -83,6 +83,13 @@ class _BizNavigationShellState extends State<BizNavigationShell> {
           selectedIcon: Icons.restaurant_rounded,
           label: strings.navRestaurant,
         ),
+      if (can(PermissionKeys.restaurantManageRecipes))
+        (
+          route: RouteNames.recipes,
+          icon: Icons.menu_book_outlined,
+          selectedIcon: Icons.menu_book_rounded,
+          label: strings.isAr ? 'التوليفات' : 'Recipes',
+        ),
       if (can(PermissionKeys.purchasesManage))
         (
           route: RouteNames.purchases,
@@ -119,6 +126,13 @@ class _BizNavigationShellState extends State<BizNavigationShell> {
           icon: Icons.local_shipping_outlined,
           selectedIcon: Icons.local_shipping_rounded,
           label: strings.isAr ? 'مندوبو التوصيل' : 'Delivery Reps',
+        ),
+      if (can(PermissionKeys.posOperate))
+        (
+          route: RouteNames.deliveryOrders,
+          icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2_rounded,
+          label: strings.isAr ? 'طلبات التوصيل' : 'Delivery Orders',
         ),
       if (can(PermissionKeys.roastingOperate))
         (

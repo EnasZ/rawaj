@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
 
 /// Material 3 Theme configuration for رَواج | RAWAJ ERP.
 /// Supports Light, Dark, and System themes with Cairo (RTL) & Inter (LTR) typography.

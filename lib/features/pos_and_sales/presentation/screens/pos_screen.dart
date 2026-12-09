@@ -5,22 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/database_provider.dart';
-import 'package:bizflow/features/customer_messaging/domain/services/customer_messaging.dart';
-import 'package:bizflow/features/customer_messaging/presentation/widgets/customer_message_button.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/services/product_image_storage_service.dart';
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/auth_and_users/presentation/controllers/auth_controller.dart';
-import 'package:bizflow/features/catalog_and_products/domain/entities/catalog_entities.dart';
-import 'package:bizflow/features/pos_and_sales/domain/entities/pos_entities.dart';
-import 'package:bizflow/features/pos_and_sales/presentation/controllers/pos_controller.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/database_provider.dart';
+import 'package:rawaj/features/customer_messaging/domain/services/customer_messaging.dart';
+import 'package:rawaj/features/customer_messaging/presentation/widgets/customer_message_button.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/services/product_image_storage_service.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/core/widgets/biz_text_field.dart';
+import 'package:rawaj/features/auth_and_users/presentation/controllers/auth_controller.dart';
+import 'package:rawaj/features/catalog_and_products/domain/entities/catalog_entities.dart';
+import 'package:rawaj/features/pos_and_sales/domain/entities/pos_entities.dart';
+import 'package:rawaj/features/pos_and_sales/presentation/controllers/pos_controller.dart';
 
 /// RAWAJ Responsive Point of Sale (POS), Sales History, Partial/Full Returns, and Receipts Screen.
 class PosScreen extends ConsumerStatefulWidget {
@@ -824,11 +824,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
       accentColor: catVisual.accent,
       borderColor: catVisual.border,
       borderWidth: 2.0,
-      // Category colour, not a panel colour: each card is tinted by its own
-      // category so the grid groups by category at a glance.
-      backgroundColor: isDark
-          ? catVisual.tint.withValues(alpha: 0.18)
-          : catVisual.tint.withValues(alpha: 0.32),
       padding: const EdgeInsets.all(7),
       borderRadius: RawajRadius.md,
       onTap: () {
@@ -848,10 +843,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Compact image strip: with five cards per row the photo is a band at
-          // the top of the card, and the name/price get the space instead.
-          SizedBox(
-            height: 52,
+          // Large product visual banner occupying ~42% of card height (~1/3+ of square)
+          Expanded(
+            flex: 5,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Stack(
@@ -868,6 +862,49 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     )
                   else
                     _buildLargeProductFallbackBanner(catVisual, isCoffee),
+                  if (isCoffee)
+                    PositionedDirectional(
+                      top: 4,
+                      start: 4,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showAddCoffeeWithGramsDialog(
+                          context,
+                          agg,
+                          variant,
+                          state.currencyCode,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (isDark ? Colors.black : Colors.white)
+                                .withValues(alpha: 0.88),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: catVisual.accent.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.scale, size: 11, color: catVisual.accent),
+                              const SizedBox(width: 2),
+                              Text(
+                                'بالجرام',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: catVisual.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   PositionedDirectional(
                     top: 4,
                     end: 4,
@@ -952,38 +989,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 ),
               ],
-            ),
-          ),
-          // "بالجرام" sits under the price, not on top of the photo. The slot is
-          // always reserved so gram and non-gram cards keep the same height.
-          SizedBox(
-            height: 15,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: isCoffee
-                  ? Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: catVisual.accent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.scale, size: 9.5, color: catVisual.accent),
-                          const SizedBox(width: 2),
-                          Text(
-                            'بالجرام',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: catVisual.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
             ),
           ),
         ],

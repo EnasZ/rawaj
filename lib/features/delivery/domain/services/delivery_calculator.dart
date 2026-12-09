@@ -1,4 +1,4 @@
-import 'package:bizflow/features/delivery/domain/entities/delivery_entities.dart';
+import 'package:rawaj/features/delivery/domain/entities/delivery_entities.dart';
 
 /// Delivery arithmetic: counts per status, the delivery fees collected, and
 /// what the rep earned. Kept apart from the screens and the database so the

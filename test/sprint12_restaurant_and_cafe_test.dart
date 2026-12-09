@@ -1,13 +1,13 @@
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/inventory/data/repositories/inventory_repository_impl.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart';
-import 'package:bizflow/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/inventory/data/repositories/inventory_repository_impl.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/restaurant_and_cafe/data/repositories/restaurant_repository_impl.dart';
+import 'package:rawaj/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
 
 void main() {
   group('Sprint 12: Restaurant and Cafe Operations Test Suite', () {

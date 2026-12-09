@@ -28,7 +28,7 @@ docs/DATA_RESET_AND_SEED.md
 أضيفي الاستيراد مع باقي الاستيرادات:
 
 ```dart
-import 'package:bizflow/features/demo_data/presentation/widgets/device_data_tools_card.dart';
+import 'package:rawaj/features/demo_data/presentation/widgets/device_data_tools_card.dart';
 ```
 
 وأضيفي السطر التالي داخل `Column` بعد `RawajAppBar` مباشرة (قبل تعليق

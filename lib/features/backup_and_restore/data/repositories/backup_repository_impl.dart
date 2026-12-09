@@ -7,15 +7,15 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/backup_and_restore/domain/entities/backup_entities.dart';
-import 'package:bizflow/features/backup_and_restore/domain/repositories/i_backup_repository.dart';
-import 'package:bizflow/features/backup_and_restore/domain/services/backup_crypto_service.dart';
-import 'package:bizflow/features/backup_and_restore/domain/services/i_google_drive_backup_client.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/backup_and_restore/domain/entities/backup_entities.dart';
+import 'package:rawaj/features/backup_and_restore/domain/repositories/i_backup_repository.dart';
+import 'package:rawaj/features/backup_and_restore/domain/services/backup_crypto_service.dart';
+import 'package:rawaj/features/backup_and_restore/domain/services/i_google_drive_backup_client.dart';
 
 class BackupRepositoryImpl implements IBackupRepository {
   static const List<String> _requiredCoreTables = [
@@ -80,6 +80,9 @@ class BackupRepositoryImpl implements IBackupRepository {
     'purchase_invoices',
     'purchase_invoice_lines',
     'supplier_payments',
+    'shipping_companies',
+    'delivery_orders',
+    'delivery_order_lines',
     'dining_tables',
     'product_recipes',
     'product_recipe_ingredients',
@@ -536,8 +539,8 @@ class BackupRepositoryImpl implements IBackupRepository {
       // 3. Optionally encrypt with AES-256-GCM (never storing key/passphrase)
       final bool isEncrypted = input.shouldEncrypt;
       final baseFileName = isPreRestoreSafetyBackup
-          ? 'bizflow_pre_restore_safety_${nowMs}_$shortId'
-          : 'bizflow_backup_${nowMs}_$shortId';
+          ? 'rawaj_pre_restore_safety_${nowMs}_$shortId'
+          : 'rawaj_backup_${nowMs}_$shortId';
       final finalFileName =
           isEncrypted ? '$baseFileName.sqlite.enc' : '$baseFileName.sqlite';
       final finalBackupFile = File(p.join(backupDir.path, finalFileName));

@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/router/route_names.dart';
-import 'package:bizflow/core/services/refresh_connectivity_helper.dart';
-import 'package:bizflow/core/theme/design_tokens.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_button.dart';
-import 'package:bizflow/core/widgets/biz_dialogs.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/inventory/domain/entities/inventory_entities.dart';
-import 'package:bizflow/features/inventory/presentation/controllers/inventory_controller.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/router/route_names.dart';
+import 'package:rawaj/core/services/refresh_connectivity_helper.dart';
+import 'package:rawaj/core/theme/design_tokens.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_button.dart';
+import 'package:rawaj/core/widgets/biz_dialogs.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/core/widgets/biz_text_field.dart';
+import 'package:rawaj/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:rawaj/features/inventory/presentation/controllers/inventory_controller.dart';
 
 /// Sprint 4 Responsive Inventory, Stock Movements, Stocktaking, and Transfers Screen.
 class InventoryScreen extends ConsumerStatefulWidget {

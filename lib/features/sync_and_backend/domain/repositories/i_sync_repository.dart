@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/sync_and_backend/domain/entities/sync_entities.dart';
 
 /// Repository contract for Sprint 10: Multi-Branch Synchronization and Backend.
 abstract interface class ISyncRepository {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/features/dashboard/presentation/screens/dashboard_screen.dart';
-import 'package:bizflow/features/dashboard/presentation/screens/mobile_dashboard_screen.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:rawaj/features/dashboard/presentation/screens/mobile_dashboard_screen.dart';
 
 /// Chooses the dashboard layout for the available width.
 ///

@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/entities/report_entities.dart';
 
 /// Repository contract for Sprint 8 Business Reports & Dashboard.
 abstract class IReportsRepository {

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/features/delivery/domain/entities/delivery_entities.dart';
-import 'package:bizflow/features/delivery/domain/services/delivery_calculator.dart';
+import 'package:rawaj/features/delivery/domain/entities/delivery_entities.dart';
+import 'package:rawaj/features/delivery/domain/services/delivery_calculator.dart';
 
 DeliveryAssignmentEntity _assignment({
   required String id,

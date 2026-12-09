@@ -1,8 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/features/restaurant_and_cafe/domain/entities/restaurant_entities.dart';
 
 /// Repository contract for Sprint 12 Restaurant & Cafe Operations.
 /// Preserves Clean Architecture and integrates directly with the shared
@@ -43,6 +43,15 @@ abstract interface class IRestaurantRepository {
     String? prepNotes,
     required List<RecipeIngredientInput> ingredients,
     String? warehouseIdForCosting,
+  });
+
+  /// Soft-deletes the recipe of a menu variant. After this the variant goes
+  /// back to deducting itself from stock (or nothing, if it does not track
+  /// inventory) exactly as it did before a recipe existed.
+  Future<Either<Failure, Unit>> deleteProductRecipe({
+    required AccessContext accessContext,
+    required String companyId,
+    required String recipeId,
   });
 
   // 3. Open Orders & Order Item / Modifier Management

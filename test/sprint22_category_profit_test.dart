@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:bizflow/features/reports_and_dashboard/domain/entities/report_entities.dart';
+import 'package:rawaj/features/reports_and_dashboard/domain/entities/report_entities.dart';
 
 void main() {
   group('CategoryProfitReportItem.fromTotals', () {

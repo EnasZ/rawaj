@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:bizflow/core/localization/app_localizations.dart';
-import 'package:bizflow/core/theme/rawaj_design_system.dart';
-import 'package:bizflow/core/widgets/biz_state_views.dart';
-import 'package:bizflow/core/widgets/biz_text_field.dart';
-import 'package:bizflow/features/licensing/domain/entities/license_entities.dart';
-import 'package:bizflow/features/licensing/presentation/controllers/licensing_controller.dart';
+import 'package:rawaj/core/localization/app_localizations.dart';
+import 'package:rawaj/core/theme/rawaj_design_system.dart';
+import 'package:rawaj/core/widgets/biz_state_views.dart';
+import 'package:rawaj/core/widgets/biz_text_field.dart';
+import 'package:rawaj/features/licensing/domain/entities/license_entities.dart';
+import 'package:rawaj/features/licensing/presentation/controllers/licensing_controller.dart';
 
 /// الترخيص والأجهزة — activation, seat count and the activated device list.
 class LicensingScreen extends ConsumerWidget {

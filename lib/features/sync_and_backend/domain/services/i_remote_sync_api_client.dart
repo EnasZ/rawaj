@@ -3,11 +3,11 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/invoice_numbering.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/invoice_numbering.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 /// Remote payload returned when registering a device with the central server.
 class RemoteDeviceAuthSession {

@@ -4,17 +4,17 @@ import 'dart:math' as math;
 import 'package:drift/drift.dart';
 import 'package:fpdart/fpdart.dart';
 
-import 'package:bizflow/core/config/app_constants.dart';
-import 'package:bizflow/core/database/app_database.dart';
-import 'package:bizflow/core/error/failures.dart';
-import 'package:bizflow/core/security/permission_guard.dart';
-import 'package:bizflow/core/utils/id_generator.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/invoice_numbering.dart';
-import 'package:bizflow/features/pos_and_sales/domain/services/sale_sync_totals.dart';
-import 'package:bizflow/features/sync_and_backend/domain/entities/sync_entities.dart';
-import 'package:bizflow/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
-import 'package:bizflow/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
+import 'package:rawaj/core/config/app_constants.dart';
+import 'package:rawaj/core/database/app_database.dart';
+import 'package:rawaj/core/error/failures.dart';
+import 'package:rawaj/core/security/permission_guard.dart';
+import 'package:rawaj/core/utils/id_generator.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/invoice_numbering.dart';
+import 'package:rawaj/features/pos_and_sales/domain/services/sale_sync_totals.dart';
+import 'package:rawaj/features/sync_and_backend/domain/entities/sync_entities.dart';
+import 'package:rawaj/features/sync_and_backend/domain/repositories/i_sync_repository.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/i_remote_sync_api_client.dart';
+import 'package:rawaj/features/sync_and_backend/domain/services/sync_alignment_policy.dart';
 
 /// Concrete SQLite + Drift implementation of [ISyncRepository].
 ///
